@@ -1,278 +1,1343 @@
-\ProvidesExplFile{ztikz.library.wolfram.tex}{2026/05/08}
-  {1.2.0}{wolfram~library~for~ztikz}
+% This is file 'ztikz.library.wolfram.tex' of ztex bundle.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztikz.library.wolfram.tex}{2026/12/08}
+  {2.0.0}{Wolfram~execution~and~verified~result~caching~for~ztikz}
 
+% Load the static Wolfram v6 execution runtime generator.
+\ztool_library_load:n { token, replace }
+\__ztikz_load_library:n { wolfscript }
+\clist_if_in:NnF \g__ztikz_library_loaded_clist { error }
+  { \__ztikz_load_library:n { error } }
 
-
-% ==> init variables
-\ztool_shell_mkdir:n {ztikz_output/mma_data/}
-\tl_const:Nn \g__ztikz_wolfram_path_tl {ztikz_output/mma_data}
+% Each request is independent. Only standard exported results are cached;
+% arbitrary code may have side effects which cannot be inferred from its hash.
+\ztool_shell_mkdir:n { ztikz_output/mma_data/ }
+\tl_const:Nn \g__ztikz_wolfram_path_tl { ztikz_output/mma_data }
 \newcommand\wolframOutputPath{\g__ztikz_wolfram_path_tl}
+\newcommand\wolframOutputFile{}
+
+\clist_map_inline:nn
+  {
+    tmp_arg, tmp_res, source, extension, object, request, base, marker,
+    digest, quote, command, selected_base, tool_result, label, allowed,
+    policy_hash, inputs, init_code, meta_digest, process_exit, status,
+    elapsed, messages, kind, frame_kind, decoded, reference_kind,
+    reference_cols
+  }
+  { \tl_new:c { l__ztikz_wolfram_ #1 _tl } }
 
 \tl_new:N \l_part_table_data_tl
 \tl_new:N \l_full_table_data_tl
 \tl_new:N \l__wolfram_current_hash_tl
-\tl_new:N \l__ztikz_wolfram_tmp_arg_tl
-\tl_new:N \l__ztikz_wolfram_tmp_res_tl
+\tl_set:Nn \l__ztikz_wolfram_kind_tl { tex }
+
+\clist_map_inline:nn
+  {
+    last_status, last_elapsed, last_log, last_messages,
+    last_hash, last_request_hash, last_cache, last_cache_reason
+  }
+  { \tl_new:c { g__ztikz_wolfram_ #1 _tl } }
+
+\bool_new:N \l__ztikz_wolfram_run_bool
+\bool_new:N \l__ztikz_wolfram_success_bool
+\bool_new:N \l__ztikz_wolfram_valid_bool
+\bool_new:N \l__ztikz_wolfram_cache_valid_bool
+\bool_new:N \l__ztikz_wolfram_frame_bool
+\int_new:N \l__ztikz_wolfram_started_int
+\int_new:N \l__ztikz_wolfram_rows_int
+\int_new:N \l__ztikz_wolfram_cols_int
+\str_new:N \l__ztikz_wolfram_decoded_str
+
+\seq_new:N \g__ztikz_wolfram_pins_seq
 \seq_new:N \g_ztikz_wolfram_res_seq
+\seq_new:N \g__ztikz_wolfram_warned_seq
+\seq_new:N \l__ztikz_wolfram_allowed_seq
+\seq_new:N \l__ztikz_wolfram_receipt_seq
+\seq_new:N \l__ztikz_wolfram_frame_seq
+\seq_new:N \l__ztikz_wolfram_lines_seq
+\seq_new:N \l__ztikz_wolfram_reference_seq
+
+\prop_new:N \l__ztikz_wolfram_input_prop
+\prop_new:N \g__ztikz_wolfram_results_prop
+\prop_new:N \g__ztikz_wolfram_files_prop
+\prop_new:N \g__ztikz_wolfram_kinds_prop
+\prop_new:N \g__ztikz_wolfram_cols_prop
+
 \ior_new:N \g__ztikz_wolfram_ior
 \iow_new:N \g__ztikz_wolfram_iow
 
+\NewExpandableDocumentCommand \wolframLastStatus {}
+  { \g__ztikz_wolfram_last_status_tl }
+\NewExpandableDocumentCommand \wolframLastElapsed {}
+  { \g__ztikz_wolfram_last_elapsed_tl }
+\NewExpandableDocumentCommand \wolframLastLog {}
+  { \g__ztikz_wolfram_last_log_tl }
+\NewExpandableDocumentCommand \wolframLastMessages {}
+  { \g__ztikz_wolfram_last_messages_tl }
+\NewExpandableDocumentCommand \wolframLastHash {}
+  { \g__ztikz_wolfram_last_hash_tl }
+\NewExpandableDocumentCommand \wolframLastRequestHash {}
+  { \g__ztikz_wolfram_last_request_hash_tl }
+\NewExpandableDocumentCommand \wolframLastCache {}
+  { \g__ztikz_wolfram_last_cache_tl }
+\NewExpandableDocumentCommand \wolframLastCacheReason {}
+  { \g__ztikz_wolfram_last_cache_reason_tl }
 
-% ==> core function
-\cs_new_protected:Npn \__ztikz_wolfram_execute:nnnn #1#2#3#4
-  {% #1:contents(empty->not add); #2:extension; #3:output object; #4:label
-    \__ztikz_wolfram_execute_prehook:nnn { #1 }{ #2 }{ #3 }
-    \__ztikz_wolfram_execute_cli:nn      { #2 }{ #4 }
-    \__ztikz_wolfram_execute_posthook:n  { #2 }
-  }
-\cs_generate_variant:Nn \__ztikz_wolfram_execute:nnnn { e, o }
-
-% wolfram execute aux functions
-\cs_new:Npn \__ztikz_wolfram_execute_prehook:nnn #1#2#3
+\msg_new:nnn { ztikz } { wolfram-payload }
+  { Wolfram~result~#1~has~an~invalid~or~incomplete~payload. }
+\msg_new:nnn { ztikz } { wolfram-reference-missing }
+  { No~successful~Wolfram~result~was~registered~for~label~'#1'~in~this~run. }
+\msg_new:nnn { ztikz } { wolfram-reference-type }
+  { Wolfram~label~'#1'~has~the~wrong~result~type~for~this~reference. }
+\msg_new:nnn { ztikz } { wolfram-setting }
+  { Invalid~Wolfram~request~setting:~#1. }
+\msg_new:nnn { ztikz } { wolfram-dependency }
+  { Wolfram~dependency~'#1'~is~missing~or~changed~during~execution. }
+\msg_new:nnn { ztikz } { wolfram-diagnostic }
+  { Wolfram~label~'#1':~#2.~See~#3. }
+\msg_new:nnn { ztikz } { wolfram-warning }
+  { Wolfram~label~'#1'~returned~a~result~with~messages:~#2.~See~#3. }
+\msg_new:nnn { ztikz } { wolfram-label }
+  { Wolfram~label~'#1'~must~contain~only~letters,~digits,~hyphens~and~colons. }
+\msg_new:nnn { ztikz } { wolfram-shell }
+  { Wolfram~execution~requires~unrestricted~shell~escape. }
+\msg_new:nnn { ztikz } { wolfram-failed }
   {
-    \edef\@wolfram@tmp@file{\g__ztikz_wolfram_path_tl/t@mp}
+    Wolfram~request~#1~failed.~See~its~.wls~script~and~.log~file.~
+    No~successful~cache~entry~was~created.
+  }
+\msg_new:nnn { ztikz } { wolfram-cache-missing }
+  {
+    The~selected~Wolfram~cache~#1~is~missing,~changed~or~incompatible.~
+    Remove~the~force-skip~request~to~rebuild~it.
+  }
+\msg_new:nnn { ztikz } { wolfram-code-skip }
+  { wolframCode~always~executes~its~side~effects;~force-skip~is~unsupported. }
+\msg_new:nnn { ztikz } { wolfram-publish }
+  { Could~not~publish~the~verified~Wolfram~result~#1. }
+\msg_set:nnn { ztikz } { wolfram-arg_empty }
+  { wolfram~library~error:~argument~of~'\c_backslash_str #1'~cannot~be~empty. }
 
-    % add additional wolfram code - export process
-    \tl_if_empty:nF {#1}{
-      \__ztikz_addto_script:en { \@wolfram@tmp@file.wls }{ #1 }
-    }
+\cs_generate_variant:Nn \tl_set_rescan:Nnn { NnV }
+\cs_generate_variant:Nn \prop_get:NnNTF { Ne }
+\cs_generate_variant:Nn \prop_get:NnN { Ne }
+\cs_generate_variant:Nn \prop_gput:Nnn { NeV }
+\cs_generate_variant:Nn \tl_if_in:NnTF { NV }
+\cs_generate_variant:Nn \tl_if_in:NnF { NV }
+\cs_generate_variant:Nn \msg_error:nnnnn { nneee }
+\cs_generate_variant:Nn \msg_warning:nnnnn { nneee }
 
-    % add additional wolfram code - script path
-    \tl_if_empty:nT { #3 }
+% Quote literal file names for Wolfram source, separately from shell quoting.
+\cs_new_protected:Npn \__ztikz_wolfram_string:nN #1#2
+  {
+    \tl_set:Ne #2 { \exp_args:Ne \tl_to_str:n { #1 } }
+    \tl_replace_all:Nee #2 { \c_backslash_str }
+      { \c_backslash_str \c_backslash_str }
+    \tl_replace_all:Nee #2 { " } { \c_backslash_str " }
+    \tl_put_left:Nn #2 { " }
+    \tl_put_right:Nn #2 { " }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_setting_err:n #1
+  {
+    \bool_set_false:N \l__ztikz_wolfram_valid_bool
+    \msg_error:nnn { ztikz } { wolfram-setting } { #1 }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_validate_timeouts:
+  {
+    \clist_map_inline:nn { timeout, connect_timeout }
       {
-        \exp_args:Neee \ztool_insert_to_file:nnn
-          { \@wolfram@tmp@file.wls }{ 1 }
-          { scriptPath~=~"\g__ztikz_wolfram_path_tl/" }
+        \exp_args:Nnv \regex_match:nnF { \A[0-9]{1,6}\Z }
+          { l__ztikz_wolfram_ ##1 _tl }
+          { \__ztikz_wolfram_setting_err:n { ##1~must~be~0--999999~seconds } }
       }
-
-    % get script hash
-    \file_get_mdfive_hash:nN { \@wolfram@tmp@file.wls }\l__ztikz_current_hash_tl
-    \file_get_mdfive_hash:nN { \@wolfram@tmp@file.wls }\l__wolfram_current_hash_tl
-    \tl_set_rescan:Nne \l__wolfram_current_hash_tl
-      { \cctab_select:N \c_initex_cctab }
-      { \l__wolfram_current_hash_tl }
-    \xdef\wolfram@tmp@file{\g__ztikz_wolfram_path_tl/\l__ztikz_current_hash_tl}
-    \ztool_shell_mv:ee {\@wolfram@tmp@file.wls}{\wolfram@tmp@file.wls}
-
-    % add additional wolfram code - general export
-    \tl_if_empty:nF { #3 }
+    \regex_match:nVT { \A0+\Z } \l__ztikz_wolfram_connect_timeout_tl
       {
-        \__ztikz_addto_script:ee { \wolfram@tmp@file.wls }
-          { Export["\wolfram@tmp@file.#2", #3] }
-        \xdef\wolframOutputFile  {
-          \g__ztikz_wolfram_path_tl / \l__ztikz_current_hash_tl.#2
-        }
+        \__ztikz_wolfram_setting_err:n
+          { connect-timeout~must~be~at~least~1~second }
       }
-  }
-
-\cs_new:Npn \__ztikz_wolfram_execute_posthook:n #1
-  {
-    \ior_open:Ne  \g__ztikz_wolfram_ior { \wolframOutputFile }
-    \ior_get:NN   \g__ztikz_wolfram_ior \l__ztikz_wolfram_tmp_res_tl
-    \tl_set_rescan:Nno \l__ztikz_wolfram_tmp_res_tl
-      { \cctab_select:N \c_document_cctab }
-      { \l__ztikz_wolfram_tmp_res_tl }
-    \exp_args:NNe \seq_gset_split:NnV   \g_ztikz_wolfram_res_seq
-      { \c_atsign_str } \l__ztikz_wolfram_tmp_res_tl
-    \ior_close:N \g__ztikz_wolfram_ior
-  }
-
-\cs_new:Nn \__ztikz_wolfram_case_run:
-  {
-    \tl_if_eq:VnTF \g__ztikz_wolfram_engine_tl { wstp }
+    \tl_if_empty:NF \l__ztikz_wolfram_seed_tl
       {
-        % NOTE: 'wstp' is much faster than the other engines
-        \edef\wolfram@script
+        \regex_match:nVF { \A[0-9]{1,9}\Z } \l__ztikz_wolfram_seed_tl
           {
-            wstp~ '<<~ "\wolfram@tmp@file.wls"'
+            \__ztikz_wolfram_setting_err:n
+              { seed~must~be~empty~or~0--999999999 }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_validate_policy:
+  {
+    \seq_clear:N \l__ztikz_wolfram_allowed_seq
+    \str_if_eq:VnT \l__ztikz_wolfram_policy_tl { standard }
+      {
+        \seq_set_from_clist:Nn \l__ztikz_wolfram_allowed_seq
+          { DSolve::ifun, Solve::ifun, Reduce::ifun, InverseFunction::ifun }
+        \clist_map_inline:Nn \l__ztikz_wolfram_allowed_clist
+          {
+            \regex_match:nnTF
+              { \A[A-Za-z][A-Za-z0-9]*::[A-Za-z][A-Za-z0-9]*\Z } { ##1 }
+              { \seq_put_right:Nn \l__ztikz_wolfram_allowed_seq { ##1 } }
+              { \__ztikz_wolfram_setting_err:n { invalid~message~name~##1 } }
+          }
+      }
+    \seq_remove_duplicates:N \l__ztikz_wolfram_allowed_seq
+    \seq_sort:Nn \l__ztikz_wolfram_allowed_seq
+      {
+        \str_compare:nNnTF { ##1 } > { ##2 }
+          { \sort_return_swapped: } { \sort_return_same: }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_settings:
+  {
+    \__ztikz_wolfram_validate_timeouts:
+    \__ztikz_wolfram_validate_policy:
+    \tl_clear:N \l__ztikz_wolfram_allowed_tl
+    \seq_map_inline:Nn \l__ztikz_wolfram_allowed_seq
+      { \tl_put_right:Nn \l__ztikz_wolfram_allowed_tl { HoldForm[##1], } }
+    \tl_if_empty:NF \l__ztikz_wolfram_allowed_tl
+      {
+        \tl_set:Ne \l__ztikz_wolfram_allowed_tl
+          { \tl_range:Nnn \l__ztikz_wolfram_allowed_tl { 1 } { -2 } }
+      }
+    \tl_set:Ne \l__ztikz_wolfram_policy_hash_tl
+      { \str_mdfive_hash:e { \l__ztikz_wolfram_allowed_tl } }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_input:nn #1#2
+  {
+    \file_get_full_name:nNTF { #2 } \l_tmpa_tl
+      {
+        \file_get_mdfive_hash:nN { \l_tmpa_tl } \l_tmpb_tl
+        \prop_put:NVV \l__ztikz_wolfram_input_prop \l_tmpa_tl \l_tmpb_tl
+        \tl_put_right:Ne \l__ztikz_wolfram_inputs_tl
+          { |#1:\str_mdfive_hash:e { \l_tmpa_tl }:\l_tmpb_tl }
+        \str_if_eq:nnT { #1 } { init }
+          {
+            \__ztikz_wolfram_string:nN { \l_tmpa_tl } \l_tmpb_tl
+            \tl_put_right:Ne \l__ztikz_wolfram_init_code_tl { \l_tmpb_tl, }
           }
       }
       {
-        \edef\wolfram@script
+        \bool_set_false:N \l__ztikz_wolfram_valid_bool
+        \msg_error:nnn { ztikz } { wolfram-dependency } { #2 }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_inputs:
+  {
+    \tl_clear:N \l__ztikz_wolfram_inputs_tl
+    \tl_clear:N \l__ztikz_wolfram_init_code_tl
+    \prop_clear:N \l__ztikz_wolfram_input_prop
+    \clist_map_inline:Nn \l__ztikz_wolfram_dependencies_clist
+      { \__ztikz_wolfram_input:nn { data } { ##1 } }
+    \clist_map_inline:Nn \l__ztikz_wolfram_init_clist
+      { \__ztikz_wolfram_input:nn { init } { ##1 } }
+    \tl_if_empty:NF \l__ztikz_wolfram_init_code_tl
+      {
+        \tl_set:Ne \l__ztikz_wolfram_init_code_tl
+          { \tl_range:Nnn \l__ztikz_wolfram_init_code_tl { 1 } { -2 } }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_inputs_unchanged:
+  {
+    \prop_map_inline:Nn \l__ztikz_wolfram_input_prop
+      {
+        \str_if_eq:eeF { \file_mdfive_hash:n { ##1 } } { ##2 }
           {
-            \g__ztikz_wolfram_engine_tl\space
-            \bool_if:NT \g__ztikz_wolfram_cloud_bool {-cloud\space}
-            -script\space
-            \wolfram@tmp@file.wls
+            \bool_set_false:N \l__ztikz_wolfram_success_bool
+            \msg_error:nnn { ztikz } { wolfram-dependency } { ##1 }
           }
       }
+  }
+
+% Read markers as data; a cache file must never execute TeX commands.
+\cs_new_protected:Npn \__ztikz_wolfram_read_marker:nN #1#2
+  {
+    \tl_clear:N #2
+    \file_if_exist:nT { #1 }
+      {
+        \ior_open:Ne \g__ztikz_wolfram_ior { #1 }
+        \ior_str_get:NNF \g__ztikz_wolfram_ior #2 { \tl_clear:N #2 }
+        \ior_close:N \g__ztikz_wolfram_ior
+      }
+  }
+
+% Status receipts are data, never input as TeX. The fixed five-line format is
+% marker, stage, kernel seconds, message names, and actual kernel version.
+\cs_new_protected:Npn \__ztikz_wolfram_read_status:n #1
+  {
+    \tl_clear:N \l__ztikz_wolfram_status_tl
+    \tl_clear:N \l__ztikz_wolfram_elapsed_tl
+    \tl_clear:N \l__ztikz_wolfram_messages_tl
+    \file_if_exist:nT { #1 }
+      {
+        \ior_open:Ne \g__ztikz_wolfram_ior { #1 }
+        \ior_str_get:NNF \g__ztikz_wolfram_ior \l_tmpa_tl
+          { \tl_clear:N \l_tmpa_tl }
+        \str_if_eq:eeT { \l_tmpa_tl }
+          { ZTEX-WOLFRAM-6:\l__ztikz_current_hash_tl }
+          {
+            \ior_str_get:NNF \g__ztikz_wolfram_ior
+              \l__ztikz_wolfram_status_tl
+              { \tl_clear:N \l__ztikz_wolfram_status_tl }
+            \ior_str_get:NNF \g__ztikz_wolfram_ior
+              \l__ztikz_wolfram_elapsed_tl
+              { \tl_clear:N \l__ztikz_wolfram_elapsed_tl }
+            \ior_str_get:NNF \g__ztikz_wolfram_ior
+              \l__ztikz_wolfram_messages_tl
+              { \tl_clear:N \l__ztikz_wolfram_messages_tl }
+          }
+        \ior_close:N \g__ztikz_wolfram_ior
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_diagnostic:n #1
+  {
+    \tl_gset:Ne \g__ztikz_wolfram_last_status_tl { #1 }
+    \tl_gset_eq:NN \g__ztikz_wolfram_last_elapsed_tl
+      \l__ztikz_wolfram_elapsed_tl
+    \tl_gset_eq:NN \g__ztikz_wolfram_last_messages_tl
+      \l__ztikz_wolfram_messages_tl
+    \tl_gset:Ne \g__ztikz_wolfram_last_log_tl { \wolfram@tmp@file.log }
     \ztikz_term_info:e
       {
-        \g__ztikz_wolfram_engine_tl\space~is~running~on:
-          '\wolfram@tmp@file.wls'...\iow_newline:
+        Wolfram~label=\l__ztikz_wolfram_label_tl;~status=#1;~
+        elapsed=\l__ztikz_wolfram_elapsed_tl~s;~log=\wolfram@tmp@file.log
       }
-    \ztool_shell_escape:e { \wolfram@script }
   }
-\cs_new:Npn \__ztikz_wolfram_case_skip:n #1
-  {% #1: ext
-    % remove the skip wolframscript file and result
-    \clist_if_in:NnT \g__ztikz_library_loaded_clist {cache}
+
+\cs_new_protected:Npn \__ztikz_wolfram_cache_reject:n #1
+  {
+    \bool_set_false:N \l__ztikz_wolfram_cache_valid_bool
+    \tl_gset:Nn \g__ztikz_wolfram_last_cache_reason_tl { #1 }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_cache_field:nnn #1#2#3
+  {
+    \bool_if:NT \l__ztikz_wolfram_cache_valid_bool
+      { \str_if_eq:eeF { #1 } { #2 } { \__ztikz_wolfram_cache_reject:n { #3 } } }
+  }
+
+% Recover an interrupted publication before touching any request files.
+\cs_new_protected:Npn \__ztikz_wolfram_recover:n #1
+  {
+    \file_if_exist:nT { \g__ztikz_wolfram_path_tl/#1.transaction }
       {
-        \tl_if_eq:enT {\zcache@flag}{10}
+        \__ztikz_cache_tool:nN { recover~#1 } \l__ztikz_wolfram_tool_result_tl
+        \tl_if_in:NVF \l__ztikz_wolfram_tool_result_tl
+          \c__ztikz_cache_success_str
           {
-            \seq_if_in:NVF \g_ztikz_file_hash_seq \l__wolfram_current_hash_tl
+            \bool_set_false:N \l__ztikz_wolfram_valid_bool
+            \msg_error:nne { ztikz } { cache-tool }
+              { \l__ztikz_wolfram_tool_result_tl }
+          }
+      }
+  }
+
+\prg_new_protected_conditional:Npnn \__ztikz_wolfram_cache_valid:n #1 { T, F, TF }
+  {
+    \sys_if_shell_unrestricted:T { \__ztikz_wolfram_recover:n { #1 } }
+    \tl_set:Ne \l__ztikz_wolfram_base_tl { \g__ztikz_wolfram_path_tl/#1 }
+    \__ztikz_wolfram_cache_check:n { #1 }
+    % Offline queries never write; a half-published result can select a
+    % verified rollback triplet until the next online call restores it.
+    \bool_if:NF \l__ztikz_wolfram_cache_valid_bool
+      {
+        \file_if_exist:nT { \g__ztikz_wolfram_path_tl/#1.transaction }
+          {
+            \tl_set:Ne \l__ztikz_wolfram_base_tl
+              { \g__ztikz_wolfram_path_tl/#1.rollback }
+            \__ztikz_wolfram_cache_check:n { #1 }
+          }
+      }
+    \bool_if:NTF \l__ztikz_wolfram_cache_valid_bool
+      {
+        \tl_set_eq:NN \l__ztikz_wolfram_selected_base_tl
+          \l__ztikz_wolfram_base_tl
+        \prg_return_true:
+      }
+      { \prg_return_false: }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_check_files:
+  {
+    \file_if_exist:nF
+      { \l__ztikz_wolfram_base_tl.\l__ztikz_wolfram_extension_tl }
+      { \__ztikz_wolfram_cache_reject:n { artifact-missing } }
+    \bool_if:NT \l__ztikz_wolfram_cache_valid_bool
+      {
+        \file_if_exist:nF { \l__ztikz_wolfram_base_tl.ok }
+          { \__ztikz_wolfram_cache_reject:n { receipt-missing } }
+      }
+    \bool_if:NT \l__ztikz_wolfram_cache_valid_bool
+      {
+        \file_if_exist:nF { \l__ztikz_wolfram_base_tl.status }
+          { \__ztikz_wolfram_cache_reject:n { status-missing } }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_check_receipt:n #1
+  {
+    \__ztikz_wolfram_read_marker:nN { \l__ztikz_wolfram_base_tl.ok }
+      \l__ztikz_wolfram_marker_tl
+    \seq_set_split:NnV \l__ztikz_wolfram_receipt_seq { | }
+      \l__ztikz_wolfram_marker_tl
+    \int_compare:nNnF { \seq_count:N \l__ztikz_wolfram_receipt_seq } = { 5 }
+      { \__ztikz_wolfram_cache_reject:n { receipt-invalid } }
+    \__ztikz_wolfram_cache_field:nnn
+      { \seq_item:Nn \l__ztikz_wolfram_receipt_seq { 1 } }
+      { ZTEX-WOLFRAM-6 } { protocol-mismatch }
+    \__ztikz_wolfram_cache_field:nnn
+      { \seq_item:Nn \l__ztikz_wolfram_receipt_seq { 2 } }
+      { #1 } { hash-mismatch }
+    \__ztikz_wolfram_cache_field:nnn
+      { \seq_item:Nn \l__ztikz_wolfram_receipt_seq { 3 } }
+      { \l__ztikz_wolfram_policy_hash_tl } { policy-mismatch }
+    \__ztikz_wolfram_cache_field:nnn
+      { \seq_item:Nn \l__ztikz_wolfram_receipt_seq { 4 } }
+      {
+        \file_mdfive_hash:n
+          { \l__ztikz_wolfram_base_tl.\l__ztikz_wolfram_extension_tl }
+      }
+      { artifact-changed }
+    \__ztikz_wolfram_cache_field:nnn
+      { \seq_item:Nn \l__ztikz_wolfram_receipt_seq { 5 } }
+      { \file_mdfive_hash:n { \l__ztikz_wolfram_base_tl.status } }
+      { status-changed }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_cache_check:n #1
+  {
+    \bool_set_true:N \l__ztikz_wolfram_cache_valid_bool
+    \tl_gset:Nn \g__ztikz_wolfram_last_cache_reason_tl { hit }
+    \__ztikz_wolfram_check_files:
+    \bool_if:NT \l__ztikz_wolfram_cache_valid_bool
+      { \__ztikz_wolfram_check_receipt:n { #1 } }
+    \bool_if:NT \l__ztikz_wolfram_cache_valid_bool
+      {
+        \str_if_eq:VnT \l__ztikz_wolfram_extension_tl { txt }
+          {
+            \__ztikz_wolfram_decode:n { \l__ztikz_wolfram_base_tl.txt }
+            \bool_if:NF \l__ztikz_wolfram_frame_bool
+              { \__ztikz_wolfram_cache_reject:n { payload-invalid } }
+          }
+      }
+  }
+
+% Select a result without registering an unfinished request.
+\cs_new_protected:Npn \__ztikz_wolfram_select_skip:n #1
+  {
+    \bool_gset_false:N \g_ztikz_hashchg_norun_bool
+    \tl_gset:Nn \g__ztikz_wolfram_last_cache_tl { forced-skip }
+    \tl_gclear:N \g__ztikz_wolfram_last_hash_tl
+    \tl_if_empty:NTF \l__ztikz_wolfram_extension_tl
+      {
+        \bool_set_false:N \l__ztikz_wolfram_valid_bool
+        \tl_gset:Nn \g__ztikz_wolfram_last_cache_reason_tl { noncacheable }
+        \__ztikz_err_raise:n { wolfram-code-skip }
+      }
+      {
+        \tl_gset:Nn \g__ztikz_wolfram_last_cache_reason_tl { label-missing }
+        \__zcache_hash_extract_by_label:nnn
+          { ztikz_output/ztikz.hash } { #1 } { -1 }
+        \bool_if:NTF \l__zcache_hash_label_miss_bool
+          { \bool_set_false:N \l__ztikz_wolfram_valid_bool }
+          { \__ztikz_wolfram_select_skip_verify: }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_select_skip_verify:
+  {
+    \tl_gset_eq:NN \g__ztikz_wolfram_last_hash_tl \l__ztikz_current_hash_tl
+    \__ztikz_wolfram_cache_valid:nTF { \l__ztikz_current_hash_tl }
+      { \bool_set_false:N \l__ztikz_wolfram_run_bool }
+      {
+        \bool_set_false:N \l__ztikz_wolfram_valid_bool
+        \__ztikz_err_raise:ne { wolfram-cache-missing }
+          { \l__ztikz_current_hash_tl }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_select_normal:
+  {
+    \bool_if:NTF \g_ztikz_hash_nochg_run_bool
+      {
+        \bool_gset_false:N \g_ztikz_hash_nochg_run_bool
+        \tl_gset:Nn \g__ztikz_wolfram_last_cache_tl { forced-run }
+        \tl_gset:Nn \g__ztikz_wolfram_last_cache_reason_tl { forced-run }
+      }
+      {
+        \tl_if_empty:NF \l__ztikz_wolfram_extension_tl
+          {
+            \seq_if_in:NVT \g_ztikz_file_hash_seq \l__ztikz_current_hash_tl
               {
-                \ztikz_term_info:e {Removing~result~of~hash:\l__wolfram_current_hash_tl}
-                \ztool_shell_rm:e {\wolfram@tmp@file.wls}
-                \ztool_shell_rm:e {\wolfram@tmp@file.#1}
+                \__ztikz_wolfram_cache_valid:nT { \l__ztikz_current_hash_tl }
+                  {
+                    \bool_set_false:N \l__ztikz_wolfram_run_bool
+                    \tl_gset:Nn \g__ztikz_wolfram_last_cache_tl { hit }
+                  }
               }
           }
       }
-    \ztikz_term_info:e
-      {
-        Use~cache~result:'\g__ztikz_wolfram_path_tl/
-        \l__ztikz_current_hash_tl.#1'\iow_newline:
-      }
   }
-\cs_new:Npn \__ztikz_wolfram_execute_cli:nn #1#2
-  {% #1: ext; #2: hash label
-    \ztikz_if_run_again:nenTF { \c_false_bool }{ \l__ztikz_current_hash_tl }{ #2 }
+
+\cs_new_protected:Npn \__ztikz_wolfram_select:n #1
+  {
+    \tl_clear:N \l__ztikz_wolfram_selected_base_tl
+    \bool_set_true:N \l__ztikz_wolfram_run_bool
+    \tl_set_eq:NN \l__ztikz_current_hash_tl \l__ztikz_wolfram_request_tl
+    \tl_gset_eq:NN \g__ztikz_wolfram_last_request_hash_tl
+      \l__ztikz_wolfram_request_tl
+    \tl_gset_eq:NN \g__ztikz_wolfram_last_hash_tl \l__ztikz_current_hash_tl
+    \tl_gset:Nn \g__ztikz_wolfram_last_cache_tl { disabled }
+    \tl_gset:Nn \g__ztikz_wolfram_last_cache_reason_tl { cache-disabled }
+    \tl_if_empty:NT \l__ztikz_wolfram_extension_tl
       {
-        \__ztikz_wolfram_case_run:
-      }{
-        \__ztikz_wolfram_case_skip:n { #1 }
+        \tl_gset:Nn \g__ztikz_wolfram_last_cache_tl { always-run }
+        \tl_gset:Nn \g__ztikz_wolfram_last_cache_reason_tl { noncacheable }
+      }
+    \clist_if_in:NnT \g__ztikz_library_loaded_clist { cache }
+      {
+        \tl_if_empty:NF \l__ztikz_wolfram_extension_tl
+          {
+            \tl_gset:Nn \g__ztikz_wolfram_last_cache_tl { miss }
+            \tl_gset:Nn \g__ztikz_wolfram_last_cache_reason_tl { index-miss }
+          }
+        \exp_args:NnV \__zcache_hash_get:nn { \c_false_bool }
+          \l__ztikz_wolfram_request_tl
+        \bool_if:NTF \g_ztikz_hashchg_norun_bool
+          { \__ztikz_wolfram_select_skip:n { #1 } }
+          { \__ztikz_wolfram_select_normal: }
       }
   }
 
+% Hash arbitrary fields separately: literal delimiters inside code or metadata
+% must never move the boundary between fields. Labels remain outside the key.
+\cs_new_protected:Npn \__ztikz_wolfram_load_source:n #1
+  {
+    \tl_clear:N \l__ztikz_wolfram_source_tl
+    \tl_if_empty:nTF { #1 }
+      {
+        \ior_open:Ne \g__ztikz_wolfram_ior
+          { \g__ztikz_wolfram_path_tl/t@mp.wls }
+        \ior_str_map_inline:Nn \g__ztikz_wolfram_ior
+          {
+            \tl_put_right:Nn \l__ztikz_wolfram_source_tl { ##1 }
+            \tl_put_right:Ne \l__ztikz_wolfram_source_tl { \iow_newline: }
+          }
+        \ior_close:N \g__ztikz_wolfram_ior
+      }
+      { \tl_set:Ne \l__ztikz_wolfram_source_tl { \tl_to_str:n { #1 } } }
+  }
 
-% ==> user interface
-\msg_set:nnn {ztikz}{wolfram-arg_empty}
-  { wolfram~library~error:~argument~of~command~'\c_backslash_str #1'~can~NOT~be~empty. }
+\cs_new_protected:Npn \__ztikz_wolfram_prepare:nnn #1#2#3
+  {
+    \__ztikz_wolfram_settings:
+    \__ztikz_wolfram_inputs:
+    \tl_set:Nn \l__ztikz_wolfram_extension_tl { #2 }
+    \tl_set:Nn \l__ztikz_wolfram_object_tl { #3 }
+    \__ztikz_wolfram_load_source:n { #1 }
+    \tl_set:Ne \l__ztikz_wolfram_request_tl
+      {
+        \str_mdfive_hash:e
+          {
+            ztikz-wolfram-6-field-md5-1|
+            \str_mdfive_hash:e { \g__ztikz_wolfram_engine_tl }|
+            \bool_if:NTF \g__ztikz_wolfram_cloud_bool { cloud } { local }|
+            \str_mdfive_hash:n { #2 }|
+            \str_mdfive_hash:e { \tl_to_str:n { #3 } }|
+            \str_mdfive_hash:e { \l__ztikz_wolfram_kind_tl }|
+            \l__ztikz_wolfram_policy_hash_tl|
+            \str_mdfive_hash:e { \l__ztikz_wolfram_timeout_tl }|
+            \str_mdfive_hash:e { \l__ztikz_wolfram_seed_tl }|
+            \str_mdfive_hash:e
+              { \exp_args:NV \tl_to_str:n \l__ztikz_wolfram_environment_tl }|
+            \str_mdfive_hash:e { \l__ztikz_wolfram_inputs_tl }|
+            \str_mdfive_hash:e { \l__ztikz_wolfram_source_tl }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_write_source:
+  {
+    \iow_open:Ne \g__ztikz_wolfram_iow { \wolfram@tmp@file.source.wls }
+    \iow_now:Ne \g__ztikz_wolfram_iow
+      { scriptPath~=~DirectoryName[$InputFileName]~<>~"/"; }
+    \iow_now:NV \g__ztikz_wolfram_iow \l__ztikz_wolfram_source_tl
+    \iow_close:N \g__ztikz_wolfram_iow
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_write_script:
+  {
+    \__ztikz_wolfram_write_source:
+    \iow_open:Ne \g__ztikz_wolfram_iow { \wolfram@tmp@file.wls }
+    \iow_now:Nn \g__ztikz_wolfram_iow
+      {
+        Block[{$Context=$Context,$ContextPath={"System`"}},
+        Get[ExpandFileName["ztikz_output/scripts/ztex_wolfram_v6.wls"]]];
+      }
+    \iow_now:Ne \g__ztikz_wolfram_iow
+      {
+        ZTeXWolframRuntime`ZTeXWolframRun[<|
+        "hash"~->~"\l__ztikz_current_hash_tl",~
+        "base"~->~"\wolfram@tmp@file",~
+        "kind"~->~"\l__ztikz_wolfram_kind_tl",~
+        "ext"~->~"\l__ztikz_wolfram_extension_tl",~
+        "object"~->~"\l__ztikz_wolfram_object_tl",~
+        "timeout"~->~
+        \int_compare:nNnTF { \l__ztikz_wolfram_timeout_tl } = { 0 }
+          { Infinity } { \int_eval:n { \l__ztikz_wolfram_timeout_tl } },~
+        "seed"~->~
+        \tl_if_empty:NTF \l__ztikz_wolfram_seed_tl
+          { None } { \int_eval:n { \l__ztikz_wolfram_seed_tl } },~
+        "allowed"~->~{ \l__ztikz_wolfram_allowed_tl },~
+        "initPaths"~->~{ \l__ztikz_wolfram_init_code_tl }|>]
+      }
+    \iow_close:N \g__ztikz_wolfram_iow
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_clean_pending:
+  {
+    \ztool_shell_mkdir:n { ztikz_output/mma_data/ }
+    \clist_map_inline:nn { ok, exit, status }
+      { \ztool_shell_rm:e { \wolfram@tmp@file.pending.##1 } }
+    \tl_if_empty:NF \l__ztikz_wolfram_extension_tl
+      {
+        \ztool_shell_rm:e
+          { \wolfram@tmp@file.pending.\l__ztikz_wolfram_extension_tl }
+      }
+    \clist_map_inline:nn { ok, exit, status }
+      {
+        \file_if_exist:nT { \wolfram@tmp@file.pending.##1 }
+          { \bool_set_false:N \l__ztikz_wolfram_valid_bool }
+      }
+    \tl_if_empty:NF \l__ztikz_wolfram_extension_tl
+      {
+        \file_if_exist:nT
+          { \wolfram@tmp@file.pending.\l__ztikz_wolfram_extension_tl }
+          { \bool_set_false:N \l__ztikz_wolfram_valid_bool }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_build_cmd:
+  {
+    \str_if_eq:VnTF \g__ztikz_wolfram_engine_tl { wstp }
+      {
+        \exp_args:Ne \__ztool_shell_quote:nN
+          { Get["\wolfram@tmp@file.wls"] } \l__ztikz_wolfram_quote_tl
+        \tl_set:Ne \l__ztikz_wolfram_command_tl
+          {
+            wstp~--connect-timeout~
+            \int_eval:n { \l__ztikz_wolfram_connect_timeout_tl }
+            \c_space_tl --timeout~
+            \int_compare:nNnTF { \l__ztikz_wolfram_timeout_tl } = { 0 }
+              { 0 } { \int_eval:n { \l__ztikz_wolfram_timeout_tl + 5 } }
+            \c_space_tl \l__ztikz_wolfram_quote_tl
+          }
+      }
+      {
+        \exp_args:Ne \__ztool_shell_quote:nN
+          { \wolfram@tmp@file.wls } \l__ztikz_wolfram_quote_tl
+        \tl_set:Ne \l__ztikz_wolfram_command_tl
+          {
+            \g__ztikz_wolfram_engine_tl \c_space_tl
+            \bool_if:NT \g__ztikz_wolfram_cloud_bool { -cloud~ }
+            -script~\l__ztikz_wolfram_quote_tl
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_invoke_shell:
+  {
+    \__ztikz_wolfram_write_script:
+    \__ztikz_wolfram_build_cmd:
+    \exp_args:Ne \__ztool_shell_quote:nN
+      { \wolfram@tmp@file.log } \l__ztikz_wolfram_quote_tl
+    \tl_put_right:Ne \l__ztikz_wolfram_command_tl
+      { ~>~\l__ztikz_wolfram_quote_tl \c_space_tl 2>&1 }
+    \exp_args:Ne \__ztool_shell_quote:nN
+      { \wolfram@tmp@file.pending.exit } \l__ztikz_wolfram_quote_tl
+    \ztikz_term_info:e { Wolfram~running:~\wolfram@tmp@file.wls }
+    \ztool_shell_escape:e
+      {
+        \l__ztikz_wolfram_command_tl
+        \sys_if_platform_unix:TF
+          {
+            ;~ztikz_wolfram_exit=\c_dollar_str ?;~
+            echo~\c_dollar_str ztikz_wolfram_exit
+          }
+          { &~echo~\c_percent_str errorlevel\c_percent_str }
+        ~>~\l__ztikz_wolfram_quote_tl
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_case_run:
+  {
+    \sys_if_shell_unrestricted:TF
+      {
+        \__ztikz_wolfram_recover:n { \l__ztikz_current_hash_tl }
+        \bool_if:NT \l__ztikz_wolfram_valid_bool
+          {
+            \__ztikz_wolfram_clean_pending:
+            \bool_if:NTF \l__ztikz_wolfram_valid_bool
+              { \__ztikz_wolfram_invoke_shell: }
+              {
+                \__ztikz_err_raise:ne { wolfram-failed }
+                  { \l__ztikz_current_hash_tl }
+              }
+          }
+      }
+      {
+        \bool_set_false:N \l__ztikz_wolfram_valid_bool
+        \__ztikz_err_raise:n { wolfram-shell }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_verify_artifact:
+  {
+    \tl_if_empty:NTF \l__ztikz_wolfram_extension_tl
+      { \bool_set_true:N \l__ztikz_wolfram_success_bool }
+      {
+        \file_if_exist:nT
+          { \wolfram@tmp@file.pending.\l__ztikz_wolfram_extension_tl }
+          {
+            \bool_set_true:N \l__ztikz_wolfram_success_bool
+            \str_if_eq:VnT \l__ztikz_wolfram_extension_tl { pdf }
+              {
+                \__ztikz_wolfram_read_marker:nN
+                  { \wolfram@tmp@file.pending.pdf }
+                  \l__ztikz_wolfram_marker_tl
+                \regex_match:nVF { \A\x{25}PDF- } \l__ztikz_wolfram_marker_tl
+                  { \bool_set_false:N \l__ztikz_wolfram_success_bool }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_scan_log_failure:
+  {
+    \file_if_exist:nT { \wolfram@tmp@file.log }
+      {
+        \tl_clear:N \l_tmpa_tl
+        \ior_open:Ne \g__ztikz_wolfram_ior { \wolfram@tmp@file.log }
+        \ior_str_map_inline:Nn \g__ztikz_wolfram_ior
+          { \tl_put_right:Nn \l_tmpa_tl { ##1~ } }
+        \ior_close:N \g__ztikz_wolfram_ior
+        \tl_set:Ne \l_tmpa_tl { \str_lowercase:f { \l_tmpa_tl } }
+        \str_if_eq:VnF \l__ztikz_wolfram_status_tl { kernel-timeout }
+          {
+            \regex_match:nVT { timed\s+out|timeout } \l_tmpa_tl
+              { \tl_set:Nn \l__ztikz_wolfram_status_tl { client-timeout } }
+          }
+        \regex_match:nVT
+          { opening\s+wstp\s+link|activating\s+link } \l_tmpa_tl
+          { \tl_set:Nn \l__ztikz_wolfram_status_tl { connection-failed } }
+        \regex_match:nVT
+          { connection\s+was\s+lost|handshake } \l_tmpa_tl
+          { \tl_set:Nn \l__ztikz_wolfram_status_tl { connection-failed } }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_status_from_exit:
+  {
+    \tl_set:Ne \l__ztikz_wolfram_status_tl
+      {
+        \str_if_eq:VnTF \l__ztikz_wolfram_process_exit_tl { 0 }
+          { artifact-invalid } { process-failed }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_classify_failure:
+  {
+    \tl_if_empty:NT \l__ztikz_wolfram_status_tl
+      { \tl_set:Nn \l__ztikz_wolfram_status_tl { process-failed } }
+    \str_case:Vn \l__ztikz_wolfram_status_tl
+      {
+        { ok }      { \__ztikz_wolfram_status_from_exit: }
+        { warning } { \__ztikz_wolfram_status_from_exit: }
+      }
+    \__ztikz_wolfram_scan_log_failure:
+    \tl_if_empty:NT \l__ztikz_wolfram_elapsed_tl
+      {
+        \tl_set:Ne \l__ztikz_wolfram_elapsed_tl
+          {
+            \fp_eval:n
+              { round((\sys_timer: - \l__ztikz_wolfram_started_int) / 65536, 3) }
+          }
+      }
+    \__ztikz_wolfram_diagnostic:n { \l__ztikz_wolfram_status_tl }
+    \__ztikz_err_raise:neee { wolfram-diagnostic }
+      { \l__ztikz_wolfram_label_tl } { \l__ztikz_wolfram_status_tl }
+      { \wolfram@tmp@file.log }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_verify_run:
+  {
+    \bool_set_false:N \l__ztikz_wolfram_success_bool
+    \__ztikz_wolfram_read_status:n { \wolfram@tmp@file.pending.status }
+    \__ztikz_wolfram_read_marker:nN { \wolfram@tmp@file.pending.exit }
+      \l__ztikz_wolfram_process_exit_tl
+    \str_if_eq:VnT \l__ztikz_wolfram_process_exit_tl { 0 }
+      {
+        \__ztikz_wolfram_read_marker:nN { \wolfram@tmp@file.pending.ok }
+          \l__ztikz_wolfram_marker_tl
+        \str_if_eq:eeT { \l__ztikz_wolfram_marker_tl }
+          { ZTEX-WOLFRAM-6:\l__ztikz_current_hash_tl }
+          { \__ztikz_wolfram_verify_artifact: }
+      }
+    \regex_match:nVF { \A(ok|warning)\Z } \l__ztikz_wolfram_status_tl
+      { \bool_set_false:N \l__ztikz_wolfram_success_bool }
+    \regex_match:nVF { \A[0-9]+(\.[0-9]+)?([*][\^]-?[0-9]+)?\Z }
+      \l__ztikz_wolfram_elapsed_tl
+      { \bool_set_false:N \l__ztikz_wolfram_success_bool }
+    \bool_if:NF \l__ztikz_wolfram_success_bool
+      { \__ztikz_wolfram_classify_failure: }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_publish:
+  {
+    \tl_if_empty:NF \l__ztikz_wolfram_extension_tl
+      {
+        \file_get_mdfive_hash:nN
+          { \wolfram@tmp@file.pending.\l__ztikz_wolfram_extension_tl }
+          \l__ztikz_wolfram_digest_tl
+        \file_get_mdfive_hash:nN { \wolfram@tmp@file.pending.status }
+          \l__ztikz_wolfram_meta_digest_tl
+        \__ztikz_cache_tool:nN
+          {
+            publish~\l__ztikz_current_hash_tl \c_space_tl
+            \l__ztikz_wolfram_extension_tl \c_space_tl
+            \l__ztikz_wolfram_policy_hash_tl \c_space_tl
+            \l__ztikz_wolfram_digest_tl \c_space_tl
+            \l__ztikz_wolfram_meta_digest_tl
+          }
+          \l__ztikz_wolfram_tool_result_tl
+        \tl_if_in:NVF \l__ztikz_wolfram_tool_result_tl
+          \c__ztikz_cache_success_str
+          {
+            \bool_set_false:N \l__ztikz_wolfram_success_bool
+            \__ztikz_wolfram_recover:n { \l__ztikz_current_hash_tl }
+            \__ztikz_wolfram_diagnostic:n { publish-failed }
+            \__ztikz_err_raise:ne { wolfram-publish }
+              { \l__ztikz_current_hash_tl }
+          }
+      }
+  }
+
+% Pruning is explicit, Wolfram-only, and a preview unless apply=true is given.
+\tl_new:N \l__ztikz_wolfram_prune_keep_tl
+\bool_new:N \l__ztikz_wolfram_prune_apply_bool
+\ztikz_keys_define:nn { wolfram / prune }
+  {
+    keep  .tl_set:N   = \l__ztikz_wolfram_prune_keep_tl,
+    apply .bool_set:N = \l__ztikz_wolfram_prune_apply_bool,
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_write_pins:
+  {
+    \iow_open:Nn \g__ztikz_wolfram_iow { ztikz_output/wolfram-prune.pins }
+    \seq_map_inline:Nn \g__ztikz_wolfram_pins_seq
+      { \iow_now:Nn \g__ztikz_wolfram_iow { ##1 } }
+    \iow_close:N \g__ztikz_wolfram_iow
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_run_prune:
+  {
+    \__ztikz_wolfram_write_pins:
+    \__ztikz_cache_tool:nN
+      {
+        prune~--keep~\l__ztikz_wolfram_prune_keep_tl \c_space_tl
+        --pins~ztikz_output/wolfram-prune.pins
+        \bool_if:NT \l__ztikz_wolfram_prune_apply_bool { ~--apply }
+      }
+      \l__ztikz_wolfram_tool_result_tl
+    \iow_open:Nn \g__ztikz_wolfram_iow { ztikz_output/wolfram-prune.log }
+    \iow_now:NV \g__ztikz_wolfram_iow \l__ztikz_wolfram_tool_result_tl
+    \iow_close:N \g__ztikz_wolfram_iow
+    \tl_if_in:NVTF \l__ztikz_wolfram_tool_result_tl \c__ztikz_cache_success_str
+      {
+        \ztikz_term_info:e
+          { Wolfram~cache~prune:~\l__ztikz_wolfram_tool_result_tl }
+        \clist_if_in:NnT \g__ztikz_library_loaded_clist { cache }
+          {
+            \__zcache_hash_extract_all:nN
+              { ztikz_output/ztikz.hash } \g_ztikz_file_hash_seq
+          }
+      }
+      {
+        \msg_error:nne { ztikz } { cache-tool }
+          { \l__ztikz_wolfram_tool_result_tl }
+      }
+  }
+
+\NewDocumentCommand \wolframCachePrune { O{} }
+  {
+    \group_begin:
+      \tl_set:Nn \l__ztikz_wolfram_prune_keep_tl { all }
+      \bool_set_false:N \l__ztikz_wolfram_prune_apply_bool
+      \ztikz_keys_set:nn { wolfram / prune } { #1 }
+      \regex_match:nVTF { \A(all|[1-9][0-9]{0,5})\Z }
+        \l__ztikz_wolfram_prune_keep_tl
+        {
+          \sys_if_shell_unrestricted:TF
+            { \__ztikz_wolfram_run_prune: }
+            { \__ztikz_err_raise:n { wolfram-shell } }
+        }
+        {
+          \msg_error:nnn { ztikz } { wolfram-setting }
+            { prune~keep~must~be~all~or~1--999999 }
+        }
+    \group_end:
+  }
+
+% An ASCII envelope holds UTF-8 hex fields; punctuation never acts as a
+% delimiter inside a value. Decode/validate before publication or cache use.
+\cs_new_protected:Npn \__ztikz_wolfram_decode_text_cell:
+  {
+    \str_if_eq:VnF \l__ztikz_wolfram_frame_kind_tl { table }
+      {
+        \str_if_eq:VnF \l__ztikz_wolfram_frame_kind_tl { text }
+          { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+      }
+    \tl_set_eq:NN \l__ztikz_wolfram_decoded_tl \l__ztikz_wolfram_decoded_str
+    \tl_replace_all:Nee \l__ztikz_wolfram_decoded_tl
+      { \char_generate:nn { 10 } { 12 } } { \c_space_tl }
+    \tl_replace_all:Nee \l__ztikz_wolfram_decoded_tl
+      { \char_generate:nn { 13 } { 12 } } { \c_space_tl }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_decode_math_cell:
+  {
+    \str_if_eq:VnT \l__ztikz_wolfram_frame_kind_tl { text }
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+    \bool_if:NT \l__ztikz_wolfram_frame_bool
+      {
+        \tl_set_rescan:NnV \l__ztikz_wolfram_decoded_tl
+          { \cctab_select:N \c_document_cctab } \l__ztikz_wolfram_decoded_str
+        \str_if_eq:VnT \l__ztikz_wolfram_frame_kind_tl { table }
+          {
+            \tl_set:Ne \l__ztikz_wolfram_decoded_tl
+              {
+                \exp_not:N \ensuremath
+                  { \exp_not:V \l__ztikz_wolfram_decoded_tl }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_decode_field:n #1
+  {
+    \regex_match:nnTF { \A[MT]:([0-9a-fA-F]{2})*\Z } { #1 }
+      {
+        \tl_set:Ne \l_tmpa_tl { \tl_range:nnn { #1 } { 3 } { -1 } }
+        \sys_if_engine_pdftex:TF
+          {
+            \exp_args:NNV \str_set_convert:NnnnTF
+              \l__ztikz_wolfram_decoded_str \l_tmpa_tl { utf8/hex } { utf8 }
+              { } { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+          }
+          {
+            \exp_args:NNV \str_set_convert:NnnnTF
+              \l__ztikz_wolfram_decoded_str \l_tmpa_tl { utf8/hex } { }
+              { } { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+          }
+        \str_if_eq:eeTF { \tl_head:n { #1 } } { T }
+          { \__ztikz_wolfram_decode_text_cell: }
+          { \__ztikz_wolfram_decode_math_cell: }
+        \seq_put_right:NV \l__ztikz_wolfram_frame_seq
+          \l__ztikz_wolfram_decoded_tl
+      }
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_validate_dims:
+  {
+    \int_set:Nn \l__ztikz_wolfram_rows_int { \l_tmpa_tl }
+    \int_set:Nn \l__ztikz_wolfram_cols_int { \l_tmpb_tl }
+    \fp_compare:nNnF
+      { \l_tmpa_tl * \l_tmpb_tl } = { \seq_count:N \l__ztikz_wolfram_lines_seq }
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+    \str_case:VnF \l__ztikz_wolfram_frame_kind_tl
+      {
+        { tex } { \__ztikz_wolfram_require_scalar_dims: }
+        { text } { \__ztikz_wolfram_require_scalar_dims: }
+        { solutions }
+          {
+            \int_compare:nNnF { \l__ztikz_wolfram_cols_int } = { 1 }
+              { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+          }
+        { table } { \__ztikz_wolfram_require_table_dims: }
+      }
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_require_table_dims:
+  {
+    \int_compare:nNnTF { \l__ztikz_wolfram_rows_int } = { 0 }
+      {
+        \int_compare:nNnF { \l__ztikz_wolfram_cols_int } = { 0 }
+          { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+      }
+      {
+        \int_compare:nNnF { \l__ztikz_wolfram_cols_int } > { 0 }
+          { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_require_scalar_dims:
+  {
+    \int_compare:nNnF { \l__ztikz_wolfram_rows_int } = { 1 }
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+    \int_compare:nNnF { \l__ztikz_wolfram_cols_int } = { 1 }
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_parse_frame_header:
+  {
+    \seq_pop_left:NN \l__ztikz_wolfram_lines_seq \l_tmpa_tl
+    \str_if_eq:VnF \l_tmpa_tl { ZTEX-WOLFRAM-6 }
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+    \seq_pop_left:NN \l__ztikz_wolfram_lines_seq \l__ztikz_wolfram_frame_kind_tl
+    \str_if_eq:eeF { \l__ztikz_wolfram_frame_kind_tl }
+      { \l__ztikz_wolfram_kind_tl }
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+    \seq_pop_left:NN \l__ztikz_wolfram_lines_seq \l_tmpa_tl
+    \seq_pop_left:NN \l__ztikz_wolfram_lines_seq \l_tmpb_tl
+    \regex_match:nVF { \A[0-9]{1,6}\Z } \l_tmpa_tl
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+    \regex_match:nVF { \A[0-9]{1,6}\Z } \l_tmpb_tl
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+    \seq_pop_right:NN \l__ztikz_wolfram_lines_seq \l__ztikz_wolfram_marker_tl
+    \str_if_eq:VnF \l__ztikz_wolfram_marker_tl { END }
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_decode:n #1
+  {
+    \bool_set_true:N \l__ztikz_wolfram_frame_bool
+    \seq_clear:N \l__ztikz_wolfram_lines_seq
+    \seq_clear:N \l__ztikz_wolfram_frame_seq
+    \file_if_exist:nTF { #1 }
+      {
+        \ior_open:Ne \g__ztikz_wolfram_ior { #1 }
+        \ior_str_map_inline:Nn \g__ztikz_wolfram_ior
+          { \seq_put_right:Nn \l__ztikz_wolfram_lines_seq { ##1 } }
+        \ior_close:N \g__ztikz_wolfram_ior
+      }
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+    \int_compare:nNnTF { \seq_count:N \l__ztikz_wolfram_lines_seq } < { 5 }
+      { \bool_set_false:N \l__ztikz_wolfram_frame_bool }
+      {
+        \__ztikz_wolfram_parse_frame_header:
+        \bool_if:NT \l__ztikz_wolfram_frame_bool
+          { \__ztikz_wolfram_validate_dims: }
+        \bool_if:NT \l__ztikz_wolfram_frame_bool
+          {
+            \seq_map_inline:Nn \l__ztikz_wolfram_lines_seq
+              {
+                \__ztikz_wolfram_decode_field:n { ##1 }
+                \bool_if:NF \l__ztikz_wolfram_frame_bool { \seq_map_break: }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_accept_result:n #1
+  {
+    \seq_if_in:NVF \g__ztikz_wolfram_pins_seq \l__ztikz_current_hash_tl
+      { \seq_gput_right:NV \g__ztikz_wolfram_pins_seq \l__ztikz_current_hash_tl }
+    \seq_gset_eq:NN \g_ztikz_wolfram_res_seq \l__ztikz_wolfram_frame_seq
+    % Compatibility/debug value; never parsed to determine boundaries.
+    \tl_set:Ne \l__ztikz_wolfram_tmp_res_tl
+      { \seq_use:Nn \g_ztikz_wolfram_res_seq { @ } }
+    \str_if_eq:VnT \l__ztikz_wolfram_extension_tl { pdf }
+      { \seq_gclear:N \g_ztikz_wolfram_res_seq }
+    \exp_args:NNee \prop_gput:Nnn \g__ztikz_wolfram_files_prop
+      { #1 } { \wolframOutputFile }
+    \exp_args:NNee \prop_gput:Nnn \g__ztikz_wolfram_kinds_prop { #1 }
+      {
+        \str_if_eq:VnTF \l__ztikz_wolfram_extension_tl { pdf }
+          { pdf } { \l__ztikz_wolfram_frame_kind_tl }
+      }
+    \prop_gput:NeV \g__ztikz_wolfram_results_prop
+      { #1 } \g_ztikz_wolfram_res_seq
+    \exp_args:NNee \prop_gput:Nnn \g__ztikz_wolfram_cols_prop
+      { #1 } { \int_use:N \l__ztikz_wolfram_cols_int }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_reset_state:n #1
+  {
+    \seq_gclear:N \g_ztikz_wolfram_res_seq
+    \seq_clear:N \l__ztikz_wolfram_frame_seq
+    \int_zero:N \l__ztikz_wolfram_cols_int
+    \tl_clear:N \l__ztikz_wolfram_tmp_res_tl
+    \gdef\wolframOutputFile{}
+    \bool_set_true:N \l__ztikz_wolfram_valid_bool
+    \bool_set_false:N \l__ztikz_wolfram_success_bool
+    \tl_set:Ne \l__ztikz_wolfram_label_tl { #1 }
+    \tl_gclear:N \g__ztikz_wolfram_last_hash_tl
+    \tl_gclear:N \g__ztikz_wolfram_last_request_hash_tl
+    \tl_gset:Nn \g__ztikz_wolfram_last_cache_tl { invalid-request }
+    \tl_gset:Nn \g__ztikz_wolfram_last_cache_reason_tl { invalid-request }
+    \tl_gset:Nn \g__ztikz_wolfram_last_status_tl { invalid-request }
+    \tl_gclear:N \g__ztikz_wolfram_last_elapsed_tl
+    \tl_gclear:N \g__ztikz_wolfram_last_log_tl
+    \tl_gclear:N \g__ztikz_wolfram_last_messages_tl
+    \regex_match:nnF { \A[A-Za-z0-9:\x{2D}]+\Z } { #1 }
+      {
+        \bool_set_false:N \l__ztikz_wolfram_valid_bool
+        \msg_error:nnn { ztikz } { wolfram-label } { #1 }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_run_and_publish:
+  {
+    \int_set:Nn \l__ztikz_wolfram_started_int { \sys_timer: }
+    \__ztikz_wolfram_case_run:
+    \bool_if:NT \l__ztikz_wolfram_valid_bool
+      {
+        \__ztikz_wolfram_verify_run:
+        \bool_if:NT \l__ztikz_wolfram_success_bool
+          {
+            \str_if_eq:VnT \l__ztikz_wolfram_extension_tl { txt }
+              {
+                \__ztikz_wolfram_decode:n { \wolfram@tmp@file.pending.txt }
+                \bool_if:NF \l__ztikz_wolfram_frame_bool
+                  {
+                    \bool_set_false:N \l__ztikz_wolfram_success_bool
+                    \__ztikz_wolfram_diagnostic:n { artifact-invalid }
+                    \__ztikz_err_raise:ne { wolfram-payload }
+                      { \l__ztikz_current_hash_tl }
+                  }
+              }
+            \__ztikz_wolfram_inputs_unchanged:
+            \bool_if:NT \l__ztikz_wolfram_success_bool
+              { \__ztikz_wolfram_publish: }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_finalize_success:n #1
+  {
+    \__ztikz_wolfram_diagnostic:n { \l__ztikz_wolfram_status_tl }
+    \str_if_eq:VnT \l__ztikz_wolfram_status_tl { warning }
+      {
+        \seq_if_in:NVF \g__ztikz_wolfram_warned_seq \l__ztikz_current_hash_tl
+          {
+            \seq_gput_right:NV \g__ztikz_wolfram_warned_seq
+              \l__ztikz_current_hash_tl
+            \msg_warning:nneee { ztikz } { wolfram-warning }
+              { \l__ztikz_wolfram_label_tl } { \l__ztikz_wolfram_messages_tl }
+              { \wolfram@tmp@file.log }
+          }
+      }
+    \tl_if_empty:NF \l__ztikz_wolfram_extension_tl
+      {
+        \clist_if_in:NnT \g__ztikz_library_loaded_clist { cache }
+          {
+            \str_gset:Nn \g__zcache_latest_cache_label_tl { #1 }
+            \exp_args:Nne \__zcache_hash_add:nn { #1 }
+              { \l__ztikz_current_hash_tl }
+          }
+        \xdef\wolframOutputFile
+          { \wolfram@tmp@file.\l__ztikz_wolfram_extension_tl }
+        \__ztikz_wolfram_accept_result:n { #1 }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_wolfram_execute:nnnn #1#2#3#4
+  {
+    \__ztikz_wolfram_reset_state:n { #4 }
+    \bool_if:NT \l__ztikz_wolfram_valid_bool
+      {
+        \__ztikz_wolfram_prepare:nnn { #1 } { #2 } { #3 }
+        \bool_if:NT \l__ztikz_wolfram_valid_bool
+          { \__ztikz_wolfram_select:n { #4 } }
+        \tl_set:Ne \l__wolfram_current_hash_tl { \l__ztikz_current_hash_tl }
+        \tl_if_empty:NTF \l__ztikz_wolfram_selected_base_tl
+          {
+            \xdef\wolfram@tmp@file
+              { \g__ztikz_wolfram_path_tl/\l__ztikz_current_hash_tl }
+          }
+          { \xdef\wolfram@tmp@file { \l__ztikz_wolfram_selected_base_tl } }
+        \bool_if:NT \l__ztikz_wolfram_valid_bool
+          {
+            \bool_if:NTF \l__ztikz_wolfram_run_bool
+              { \__ztikz_wolfram_run_and_publish: }
+              {
+                \ztikz_term_info:e
+                  { Wolfram~cache~hit:~\l__ztikz_current_hash_tl }
+                \bool_set_true:N \l__ztikz_wolfram_success_bool
+                \__ztikz_wolfram_read_status:n { \wolfram@tmp@file.status }
+              }
+            \bool_if:NT \l__ztikz_wolfram_success_bool
+              { \__ztikz_wolfram_finalize_success:n { #4 } }
+          }
+      }
+  }
+\cs_generate_variant:Nn \__ztikz_wolfram_execute:nnnn { e, o }
+
+% User interface
 \cs_new:Npn \__ztikz_wolfram_arg_empty_assert:nn #1#2
   {
     \exp_args:No \tl_if_empty:nT { #2 }
+      { \msg_error:nnn { ztikz } { wolfram-arg_empty } { #1 } }
+  }
+
+\NewDocumentCommand \wolframResult { s o }
+  {
+    \IfBooleanTF { #1 }
       {
-        \msg_error:nnn {ztikz}{wolfram-arg_empty}{#1}
+        \seq_item:Nn \g_ztikz_wolfram_res_seq
+          { \IfValueTF { #2 } { \int_eval:n { #2 } } { 1 } }
       }
+      { \seq_use:Nn \g_ztikz_wolfram_res_seq { \IfValueTF { #2 } { #2 } { , } } }
   }
 
-% --> load result
-\NewDocumentCommand\wolframResult{so}
+\NewDocumentEnvironment { wolframCode } { m }
   {
-    \IfBooleanTF{#1}
-      {% must be integer expression, or it will raise bug.
-        \seq_item:Ne \g_ztikz_wolfram_res_seq
-          {\IfValueTF {#2}{\int_eval:n {#2}}{1}}
-      }{
-        \seq_use:Nn \g_ztikz_wolfram_res_seq
-          { \IfValueTF {#2}{#2}{,} }
-      }
+    \ztool_file_write_verb_start:ne { \c_true_bool }
+      { \g__ztikz_wolfram_path_tl/t@mp.wls }
+  }
+  {
+    \ztool_file_write_verb_stop:
+    \__ztikz_wolfram_execute:nnnn { } { } { } { #1 }
   }
 
-% --> wolfram code
-\NewDocumentEnvironment{wolframCode}{m}
+\NewDocumentEnvironment { wolframGraphics } { m !o }
   {
-    \xsim_file_write_start:ne {\c_false_bool}{\g__ztikz_wolfram_path_tl/t@mp.wls}
-  }{
-    \xsim_file_write_stop:
-    \__ztikz_wolfram_execute:nnnn
-      {}{}{}{#1}
+    \IfValueTF { #2 } { \gdef\zgraphics@spec{#2} } { \gdef\zgraphics@spec{} }
+    \ztool_file_write_verb_start:ne
+      { \IfValueTF { #2 } { \c_true_bool } { \c_false_bool } }
+      { \g__ztikz_wolfram_path_tl/t@mp.wls }
   }
-
-% --> wolfram graphicx
-\NewDocumentEnvironment{wolframGraphics}{mO{}}
   {
-    \gdef\zgraphics@spec{#2}
-    \xsim_file_write_start:ne {\c_false_bool}{\g__ztikz_wolfram_path_tl/t@mp.wls}
-  }{
-    \xsim_file_write_stop:
-    \__ztikz_wolfram_execute:nnnn {}{pdf}{FIGURE}{#1}
-    \tl_if_empty:eF {\zgraphics@spec}
+    \ztool_file_write_verb_stop:
+    \__ztikz_wolfram_execute:nnnn { } { pdf } { FIGURE } { #1 }
+    \bool_if:NTF \l__ztikz_wolfram_success_bool
       {
-        \exp_after:wN \includegraphics \exp_after:wN
-          [\zgraphics@spec]{\wolfram@tmp@file.pdf}
+        \tl_if_empty:eF { \zgraphics@spec }
+          {
+            \exp_after:wN \includegraphics \exp_after:wN
+              [ \zgraphics@spec ] { \wolframOutputFile }
+          }
+      }
+      {
+        \tl_if_empty:eF { \zgraphics@spec }
+          {
+            \__ztikz_err_figure:nVVVn { mma } \l__ztikz_current_hash_tl
+              \g__ztikz_wolfram_last_status_tl
+              \g__ztikz_wolfram_last_log_tl { 0.6\linewidth }
+          }
       }
   }
 
-% --> wolfram simple code
-\NewDocumentCommand\wolfram{smm}
+\NewDocumentCommand \wolfram { s m m }
   {
-    \__ztikz_wolfram_arg_empty_assert:nn {wolfram}{#3}
+    \__ztikz_wolfram_arg_empty_assert:nn { wolfram } { #3 }
+    \tl_set:Ne \l__ztikz_wolfram_kind_tl { \IfBooleanTF { #1 } { text } { tex } }
     \__ztikz_wolfram_execute:ennn
       {
-        \IfBooleanTF{#1}
-          { TeXResult = ToString[#3]; }
-          { TeXResult = ToString[TeXForm[#3]]; }
-      }{txt}{TeXResult}{#2}
+        \IfBooleanTF { #1 }
+          {
+            TeXResult = #3;
+            If[!FreeQ[TeXResult,$Failed|$Aborted|_Failure],$Failed,
+              TeXResult = ToString[TeXResult]];
+          }
+          {
+            TeXResult = #3;
+            If[!FreeQ[TeXResult,$Failed|$Aborted|_Failure],$Failed,
+              TeXResult = ToString[TeXForm[TeXResult]]];
+          }
+      } { txt } { TeXResult } { #2 }
+    \bool_if:NF \l__ztikz_wolfram_success_bool
+      { \__ztikz_err_inline:nV { mma } \l__ztikz_current_hash_tl }
+    \tl_set:Nn \l__ztikz_wolfram_kind_tl { tex }
   }
 
-% --> wolfram tex code(expandable token replace)
-\group_begin:
-  \char_set_catcode_escape:n { 36 }
-  \char_set_catcode_letter:n { 92 }
-  $cs_gset:Nn $__double_backslash:n
-    { $tl_if_eq:NNTF #1\ {\\}{#1} }
-  $gdef$wolframTex{
-    $char_set_catcode_letter:n { 92 }
-    $wolframTex@getarg
-  }
-  $gdef$wolframTex@getarg#1#2{
-    $__ztikz_wolfram_arg_empty_assert:nn {wolframTex}{#2}
-    $tl_set:Ne $l_tmpa_tl
-      {
-        $tl_map_function:nN {#2}
-          $__double_backslash:n
-      }
-    $__ztikz_wolfram_execute:onnn
-      {TeXResult = TeXForm[ToExpression["$l_tmpa_tl", TeXForm]]}
-      {txt}{TeXResult}{#1}
-    $char_set_catcode_escape:n { 92 }
-  }
-  $char_set_catcode_escape:n { 92 }
-  $char_set_catcode_letter:n { 36 }
-\group_end:
-
-% --> wolfram table (extended the interface of 'latexalpha2')
-\cs_set:Npn \__table_item_handle:n #1
-  {% the inner '\exp_not:N' prevent expansion from 'tabularray'.
-    \exp_not:n {
-      \exp_not:N \__wolfram_table_cell_cmd:n {#1}
-    },
-  }
-\cs_set:Npn \__table_row_handle:n #1 % #1='{1, 2, 3}'
+% Wolfram TeX code (precompiled ztool string replacers).
+\tl_new:N \l__ztikz_wolfram_tex_tl
+\exp_args:NNe \ztool_str_new_replace_all_raw:Nn
+  \__ztikz_wolfram_escape_bs:nn { \ztool_token_gen:nn { 92 } { 12 } }
+\exp_args:NNe \ztool_str_new_replace_all_raw:Nn
+  \__ztikz_wolfram_escape_dq:nn { \ztool_token_gen:nn { 34 } { 12 } }
+\cs_new_protected:Npn \__ztikz_wolfram_tex_escape:nN #1#2
   {
-    \clist_use:en
-      {
-        \clist_map_function:oN #1
-          \__table_item_handle:n
-      }{ & } \\
-  }
-\cs_generate_variant:Nn \clist_use:nn { en }
-\cs_generate_variant:Nn \clist_map_function:nN { oN }
-\cs_new:Npn \__part_table_from_file:nN #1#2
-  {% #1:file;  #2:data var
-    \ztool_gread_file_as_seq:neN {\c_true_bool}
-      { #1 } \l_tmpa_seq
+    \str_set:Nn #2 { #1 }
     \tl_set:Ne #2
       {
-        \seq_map_function:NN \l_tmpa_seq
-          \__table_row_handle:n
+        \exp_args:NV \__ztikz_wolfram_escape_bs:nn #2
+          { \c_backslash_str \c_backslash_str }
+      }
+    \tl_set:Ne #2
+      {
+        \exp_args:NV \__ztikz_wolfram_escape_dq:nn #2
+          { \c_backslash_str " }
       }
   }
-\cs_set:Npn \__full_table_from_file:nn #1#2
-  {% #1:file;  #2:table header
-    \__part_table_from_file:nN
-      { #1 } \l_part_table_data_tl
+\NewDocumentCommand \wolframTex { m m }
+  {
+    \__ztikz_wolfram_arg_empty_assert:nn { wolframTex } { #2 }
+    \__ztikz_wolfram_tex_escape:nN { #2 } \l__ztikz_wolfram_tex_tl
+    \__ztikz_wolfram_execute:ennn
+      {
+        TeXResult = TeXForm[ToExpression["\l__ztikz_wolfram_tex_tl", TeXForm]]
+      }
+      { txt } { TeXResult } { #1 }
+    \bool_if:NF \l__ztikz_wolfram_success_bool
+      { \__ztikz_err_inline:nV { mma } \l__ztikz_current_hash_tl }
+  }
+
+% Wolfram table (extended interface of 'latexalpha2')
+\cs_new_protected:Npn \__ztikz_wolfram_table_data:NN #1#2
+  {
+    \tl_clear:N \l_part_table_data_tl
+    \int_zero:N \l_tmpa_int
+    \seq_map_inline:Nn #1
+      {
+        \int_incr:N \l_tmpa_int
+        \tl_put_right:Ne \l_part_table_data_tl
+          { \exp_not:o { \__wolfram_table_cell_cmd:n { ##1 } } }
+        \int_compare:nNnTF { \l_tmpa_int } = { #2 }
+          { \tl_put_right:Nn \l_part_table_data_tl { \\ } \int_zero:N \l_tmpa_int }
+          { \tl_put_right:Nn \l_part_table_data_tl { & } }
+      }
     \tl_set:Ne \l_full_table_data_tl
       {
-        \tl_if_empty:eF {#2}{#2 \\}
-        \l_part_table_data_tl
+        \tl_if_empty:NF \l__ztikz_wolfram_table_header_tl
+          { \exp_not:V \l__ztikz_wolfram_table_header_tl \exp_not:N \\ }
+        \exp_not:V \l_part_table_data_tl
       }
-    \tl_set:Ne \l_part_table_data_tl
-      { \l_part_table_data_tl }
   }
-\cs_generate_variant:Nn \__full_table_from_file:nn { VV }
+
 \cs_set:Npn \__typeset_table:nnn #1#2#3
-  {% #1:table format; #2:table header; #3:table part data
+  {
     \begin{tabular}{#1}
       \hline
         \bool_if:NT \l_wolfram_table_hdbt_rule_bool
-          { #2\\ \hline }
+          { #2 \\ \hline }
         #3
       \hline
     \end{tabular}
   }
 \cs_generate_variant:Nn \__typeset_table:nnn { VVV }
+
 \ztikz_keys_define:nn { wolfram / table }
   {
     format    .tl_set:N   = \l__ztikz_wolfram_table_format_tl,
@@ -281,88 +1346,167 @@
     header    .initial:n  = { },
     hdbt-rule .bool_set:N = \l_wolfram_table_hdbt_rule_bool,
     hdbt-rule .initial:n  = { false },
-    hdbt-rule .default:n  = { true  },
-    cell-cmd  .cs_gset:Np = \__wolfram_table_cell_cmd:n #1,
+    hdbt-rule .default:n  = { true },
+    cell-cmd  .cs_set:Np  = \__wolfram_table_cell_cmd:n #1,
     cell-cmd  .initial:n  = { #1 },
   }
-\NewDocumentCommand{\wolframTable}{smO{}m}
-  {% #1:if typeset; #2:key-value; #3:code
-    \__ztikz_wolfram_arg_empty_assert:nn { wolframTable }{ #4 }
+
+\NewDocumentCommand { \wolframTable } { s m O{} m }
+  {
+    \__ztikz_wolfram_arg_empty_assert:nn { wolframTable } { #4 }
     \group_begin:
-      \ztikz_keys_set:nn { wolfram/table }{ #3 }
-      \__ztikz_wolfram_execute:ennn
-        { TeXResult = #4;  }{ txt }
-        { TeXResult }{ #2 }
-      \__full_table_from_file:VV \wolframOutputFile
-        \l__ztikz_wolfram_table_header_tl
-      \IfBooleanT{#1}
+      \tl_set:Nn \l__ztikz_wolfram_kind_tl { table }
+      \ztikz_keys_set:nn { wolfram / table } { #3 }
+      \__ztikz_wolfram_execute:ennn { TeXResult = #4; } { txt }
+        { TeXResult } { #2 }
+      \bool_if:NT \l__ztikz_wolfram_success_bool
         {
-          \__typeset_table:VVV
-            \l__ztikz_wolfram_table_format_tl
-            \l__ztikz_wolfram_table_header_tl
-            \l_part_table_data_tl
+          \__ztikz_wolfram_table_data:NN \g_ztikz_wolfram_res_seq
+            \l__ztikz_wolfram_cols_int
+          \IfBooleanT { #1 }
+            {
+              \__typeset_table:VVV
+                \l__ztikz_wolfram_table_format_tl
+                \l__ztikz_wolfram_table_header_tl
+                \l_part_table_data_tl
+            }
+          \cs_gset:Npe \wolframTablePData
+            { \exp_not:V \l_part_table_data_tl }
+          \cs_gset:Npe \wolframTableFData
+            { \exp_not:V \l_full_table_data_tl }
         }
-      \exp_args:NNo \gdef\wolframTablePData{ \l_part_table_data_tl }
-      \exp_args:NNo \gdef\wolframTableFData{ \l_full_table_data_tl }
     \group_end:
   }
 
-% --> equation solve
-\ztikz_keys_define:nn { wolfram/solve }
+% Equation solve
+\ztikz_keys_define:nn { wolfram / solve }
   {
-    var     .tl_set:N  = \l__ztikz_wolfram_var_tl,
-    var     .initial:n = {},
-    domain  .tl_set:N  = \l__ztikz_wolfram_domain_tl,
-    domain  .initial:n = {},
+    var    .tl_set:N  = \l__ztikz_wolfram_var_tl,
+    var    .initial:n = { },
+    domain .tl_set:N  = \l__ztikz_wolfram_domain_tl,
+    domain .initial:n = { },
   }
-\NewDocumentCommand\wolframSolve{smom}
-  { 
-    \__ztikz_wolfram_arg_empty_assert:nn { wolframSolve }{ #4 }
+
+\NewDocumentCommand \wolframSolve { s m o m }
+  {
+    \__ztikz_wolfram_arg_empty_assert:nn { wolframSolve } { #4 }
     \group_begin:
-    \IfValueT {#3} { \ztikz_keys_set:nn { wolfram/solve } {#3} }
-    \tl_if_empty:VF \l__ztikz_wolfram_domain_tl
-      { \tl_set:Ne \l__ztikz_wolfram_tmp_arg_tl {,\l__ztikz_wolfram_domain_tl} }
-    \__ztikz_wolfram_execute:ennn
-      {
-        \IfBooleanTF {#1}{
-          TeXResult = Row[Solve[#4]//Flatten, "@"]
-                    /.{Rule -> Equal}//TeXForm//ToString;
-        }{
-          TeXResult = Row[
-            Solve[#4, {\l__ztikz_wolfram_var_tl} \l__ztikz_wolfram_tmp_arg_tl]//Flatten,
-            "@"
-          ]/.{Rule -> Equal}//TeXForm//ToString;
-        }
-      }{txt}{TeXResult}{#2}
+      \tl_set:Nn \l__ztikz_wolfram_kind_tl { solutions }
+      \IfValueT { #3 } { \ztikz_keys_set:nn { wolfram / solve } { #3 } }
+      \tl_if_empty:VF \l__ztikz_wolfram_domain_tl
+        { \tl_set:Ne \l__ztikz_wolfram_tmp_arg_tl { ,\l__ztikz_wolfram_domain_tl } }
+      \__ztikz_wolfram_execute:ennn
+        {
+          \IfBooleanTF { #1 }
+            { TeXResult = Solve[#4]; }
+            {
+              TeXResult = Solve[#4,
+                {\l__ztikz_wolfram_var_tl}\l__ztikz_wolfram_tmp_arg_tl];
+            }
+          If[!ListQ[TeXResult]||!FreeQ[TeXResult,$Failed|$Aborted|_Failure],
+            TeXResult=$Failed,
+            TeXResult=Map[Function[ztRule,
+              ToString[TeXForm[ztRule/.{Rule->Equal}]]],Flatten[TeXResult]]];
+        } { txt } { TeXResult } { #2 }
     \group_end:
   }
 
-% --> differential equation solve
-\ztikz_keys_define:nn { wolfram/dsolve }
+% Differential equation solve
+\ztikz_keys_define:nn { wolfram / dsolve }
   {
-    depend    .tl_set:N  = \l__ztikz_wolfram_de_var_tl,
-    depend    .initial:n = { y[x] },
-    independ  .tl_set:N  = \l__ztikz_wolfram_in_var_tl,
-    independ  .initial:n = { x },
+    depend   .tl_set:N  = \l__ztikz_wolfram_de_var_tl,
+    depend   .initial:n = { y[x] },
+    independ .tl_set:N  = \l__ztikz_wolfram_in_var_tl,
+    independ .initial:n = { x },
   }
-\NewDocumentCommand\wolframDSolve{smom}
+
+\NewDocumentCommand \wolframDSolve { s m o m }
   {
-    \__ztikz_wolfram_arg_empty_assert:nn { wolframDSolve }{ #4 }
+    \__ztikz_wolfram_arg_empty_assert:nn { wolframDSolve } { #4 }
     \group_begin:
-    \IfValueT {#3} { \ztikz_keys_set:nn { wolfram/dsolve } {#3} }
-    \tl_if_empty:VF \l__ztikz_wolfram_in_var_tl
-      { \tl_set:Ne \l__ztikz_wolfram_in_var_tl {,\l__ztikz_wolfram_in_var_tl} }
-    \__ztikz_wolfram_execute:ennn
+      \tl_set:Nn \l__ztikz_wolfram_kind_tl { solutions }
+      \IfValueT { #3 } { \ztikz_keys_set:nn { wolfram / dsolve } { #3 } }
+      \tl_if_empty:VF \l__ztikz_wolfram_in_var_tl
+        { \tl_set:Ne \l__ztikz_wolfram_in_var_tl { ,\l__ztikz_wolfram_in_var_tl } }
+      \__ztikz_wolfram_execute:ennn
+        {
+          \IfBooleanTF { #1 }
+            { TeXResult = DSolve[#4]; }
+            {
+              TeXResult = DSolve[{#4},
+                {\l__ztikz_wolfram_de_var_tl}\l__ztikz_wolfram_in_var_tl];
+            }
+          If[!ListQ[TeXResult]||!FreeQ[TeXResult,$Failed|$Aborted|_Failure],
+            TeXResult=$Failed,
+            TeXResult=Map[Function[ztRule,
+              ToString[TeXForm[ztRule/.{Rule->Equal}]]],Flatten[TeXResult]]];
+        } { txt } { TeXResult } { #2 }
+    \group_end:
+  }
+
+% Label references read snapshots registered by successful calls in this run.
+\prg_new_protected_conditional:Npnn \__ztikz_wolfram_reference:n #1 { T }
+  {
+    \prop_get:NeNTF \g__ztikz_wolfram_kinds_prop { #1 }
+      \l__ztikz_wolfram_reference_kind_tl
       {
-        \IfBooleanTF {#1}{
-          TeXResult = Row[DSolve[#4]//Flatten, ","]
-                    /.{Rule -> Equal}//TeXForm//ToString;
-        }{
-          TeXResult = Row[
-            DSolve[{#4}, {\l__ztikz_wolfram_de_var_tl}\l__ztikz_wolfram_in_var_tl]//Flatten,
-            "@"
-          ]/.{Rule -> Equal}//TeXForm//ToString;
+        \prop_get:NeN \g__ztikz_wolfram_results_prop { #1 } \l_tmpa_tl
+        \seq_set_eq:NN \l__ztikz_wolfram_reference_seq \l_tmpa_tl
+        \prg_return_true:
+      }
+      {
+        \__ztikz_err_raise:ne { wolfram-reference-missing } { #1 }
+        \prg_return_false:
+      }
+  }
+
+\NewDocumentCommand \wolframResultRef { s m o }
+  {
+    \group_begin:
+      \__ztikz_wolfram_reference:nT { #2 }
+        {
+          \bool_lazy_or:nnTF
+            { \str_if_eq_p:Vn \l__ztikz_wolfram_reference_kind_tl { table } }
+            { \str_if_eq_p:Vn \l__ztikz_wolfram_reference_kind_tl { pdf } }
+            { \msg_error:nne { ztikz } { wolfram-reference-type } { #2 } }
+            {
+              \IfBooleanTF { #1 }
+                {
+                  \seq_item:Nn \l__ztikz_wolfram_reference_seq
+                    { \IfValueTF { #3 } { \int_eval:n { #3 } } { 1 } }
+                }
+                {
+                  \seq_use:Nn \l__ztikz_wolfram_reference_seq
+                    { \IfValueTF { #3 } { #3 } { , } }
+                }
+            }
         }
-      }{txt}{TeXResult}{#2}
+    \group_end:
+  }
+
+\NewExpandableDocumentCommand \wolframFileRef { m }
+  {
+    \exp_args:NNe \prop_if_in:NnTF \g__ztikz_wolfram_files_prop { #1 }
+      { \exp_args:NNe \prop_item:Nn \g__ztikz_wolfram_files_prop { #1 } }
+      { \msg_expandable_error:nnn { ztikz } { wolfram-reference-missing } { #1 } }
+  }
+
+\NewDocumentCommand \wolframTableRef { m O{} }
+  {
+    \group_begin:
+      \__ztikz_wolfram_reference:nT { #1 }
+        {
+          \str_if_eq:VnTF \l__ztikz_wolfram_reference_kind_tl { table }
+            {
+              \ztikz_keys_set:nn { wolfram / table } { #2 }
+              \prop_get:NeN \g__ztikz_wolfram_cols_prop { #1 }
+                \l__ztikz_wolfram_reference_cols_tl
+              \__ztikz_wolfram_table_data:NN \l__ztikz_wolfram_reference_seq
+                \l__ztikz_wolfram_reference_cols_tl
+              \__typeset_table:VVV \l__ztikz_wolfram_table_format_tl
+                \l__ztikz_wolfram_table_header_tl \l_part_table_data_tl
+            }
+            { \msg_error:nne { ztikz } { wolfram-reference-type } { #1 } }
+        }
     \group_end:
   }

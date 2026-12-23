@@ -1,181 +1,931 @@
-\ProvidesExplFile{ztikz.library.gnuplot.tex}{2025/12/02}
-  {1.0.0}{gnuplot~library~for~ztikz}
+% This is file 'ztikz.library.gnuplot.tex' of ztex bundle.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztikz.library.gnuplot.tex}{2026/12/10}
+  {2.1.0}{Gnuplot~plotting~library~for~ztikz}
 
+\clist_if_in:NnF \g__ztikz_library_loaded_clist { basic }
+  { \__ztikz_load_library:n { basic } }
+\clist_if_in:NnF \g__ztikz_library_loaded_clist { error }
+  { \__ztikz_load_library:n { error } }
+\ztool_shell_mkdir:n { ztikz_output/gnuplot_data/ }
 
+% Counters, streams, and state variables.
+\int_new:N \g__ztikz_gnu_env_index_int
+\int_new:N \g__ztikz_gnu_data_index_int
+\int_new:N \g__ztikz_gnu_code_seq_int
+\prop_new:N \g__ztikz_gnu_data_prop
+\tl_const:Nn \c__ztikz_gnu_dir_tl { ztikz_output/gnuplot_data }
 
-% ==> init variables 
-\ztool_shell_mkdir:n {ztikz_output/gnuplot_data/}
-\__ztikz_load_library:n {gnuscript}
-\int_new:N   \g__tikz_env_index_int
-\int_new:N   \g__gnu_data_index_int
-\int_new:N   \g__gnu_plotz_index_int
-\int_gadd:Nn \g__gnu_plotz_index_int {1}
-\tl_const:Nn \g__ztikz_gnu_path_tl {ztikz_output/gnuplot_data} 
-\pretocmd{\tikzpicture}{
-  \int_gincr:N \g__tikz_env_index_int
-  \int_gset:Nn \g__gnu_data_index_int {0}
-}{}{}
+\iow_new:N \l__ztikz_gnu_iow
+\ior_new:N \l__ztikz_gnu_ior
+\seq_new:N \l__ztikz_gnu_dom_seq
+\seq_new:N \l__ztikz_gnu_vec_seq
+\seq_new:N \l__ztikz_gnu_row_seq
+\bool_new:N \l__ztikz_gnu_smooth_bool
+\bool_new:N \l__ztikz_gnu_pm_bool
+\bool_new:N \l__ztikz_gnu_hidden_bool
+\bool_new:N \l__ztikz_gnu_grid_bool
+\bool_new:N \l__ztikz_gnu_run_bool
+\bool_new:N \l__ztikz_gnu_success_bool
+\bool_new:N \l__ztikz_gnu_vec_valid_bool
+\dim_new:N \l__ztikz_gnu_width_dim
 
-% plot args
-\tl_new:N \l__pairs_x_domain_tl
-\tl_new:N \l__pairs_y_domain_tl
+\clist_map_inline:nn
+  {
+    domain, style, marker, samples, yrange, zrange, preamble, label,
+    palette, view, contour, xlabel, ylabel, zlabel, scale,
+    code_mode, code_term, code_size, tmp,
+    xdom, ydom, zdom, script, hash, base, gp, target, log, exit,
+    qgp, qlog, qexit, status, marker_line,
+    vec_u, vec_v, row_x, row_y, row_dx, row_dy
+  }
+  { \tl_new:c { l__ztikz_gnu_ #1 _tl } }
+
+\tl_new:N \g__ztikz_gnu_last_hash_tl
+\tl_new:N \g__ztikz_gnu_last_file_tl
+\tl_new:N \g__ztikz_gnu_last_script_tl
+\tl_new:N \g__ztikz_gnu_last_status_tl
+\tl_new:N \g__ztikz_gnu_last_log_tl
+
+\hook_gput_code:nnn { env/tikzpicture/begin } { ztikz/gnuplot }
+  {
+    \int_gincr:N \g__ztikz_gnu_env_index_int
+    \int_gset:Nn \g__ztikz_gnu_data_index_int { 0 }
+  }
+
+% Messages.
+\msg_new:nnn { ztikz } { ztikz-plot-type }
+  {
+    Valid~plot~types~are:~'plot',~'param',~'polar',~'contour',~
+    'plotz',~'paramz',~and~'vector'.
+  }
+\msg_new:nnn { ztikz } { gnuplot-shell }
+  { Gnuplot~requires~unrestricted~shell~escape~to~run~#1. }
+\msg_new:nnn { ztikz } { gnuplot-failed }
+  { Gnuplot~failed~(#1)~for~'#2';~see~'#3'. }
+\msg_new:nnn { ztikz } { gnuplot-cache-missing }
+  {
+    Cached~gnuplot~output~'#1'~is~missing.~
+    Remove~\string\ztikzForceToSkip.
+  }
+\msg_new:nnn { ztikz } { gnuplot-preserve-warning }
+  {
+    Preserving~file~'#1'~(#2);~please~inspect~and~clean~manually.
+  }
+\msg_new:nnn { ztikz } { gnuplot-vector-syntax }
+  { \string\VectorFieldPlot~expects~'u(x,y);~v(x,y)'~separated~by~';'. }
+
+% Per-plot-type default precision (samples).
+\clist_map_inline:nn { plot, contour, param, polar }
+  {
+    \bool_new:c { g__ztikz_gnu_ #1 _restore_bool }
+    \tl_new:c { g__ztikz_gnu_ #1 _default_tl }
+    \tl_new:c { g__ztikz_gnu_ #1 _current_tl }
+    \tl_gset:cn { g__ztikz_gnu_ #1 _default_tl } { 100 }
+    \tl_gset:cn { g__ztikz_gnu_ #1 _current_tl } { 100 }
+  }
+\clist_map_inline:nn { plotz, paramz }
+  {
+    \bool_new:c { g__ztikz_gnu_ #1 _restore_bool }
+    \tl_new:c { g__ztikz_gnu_ #1 _default_tl }
+    \tl_new:c { g__ztikz_gnu_ #1 _current_tl }
+    \tl_gset:cn { g__ztikz_gnu_ #1 _default_tl } { 50 }
+    \tl_gset:cn { g__ztikz_gnu_ #1 _current_tl } { 50 }
+  }
+\bool_new:N \g__ztikz_gnu_vector_restore_bool
+\tl_new:N \g__ztikz_gnu_vector_default_tl
+\tl_new:N \g__ztikz_gnu_vector_current_tl
+\tl_gset:Nn \g__ztikz_gnu_vector_default_tl { 12 }
+\tl_gset:Nn \g__ztikz_gnu_vector_current_tl { 12 }
+
+\NewDocumentCommand \PlotPrecise { s m m }
+  {
+    \clist_if_in:nnF
+      { plot, param, polar, contour, plotz, paramz, vector } { #2 }
+      { \msg_error:nn { ztikz } { ztikz-plot-type } }
+    \tl_gset:cn { g__ztikz_gnu_ #2 _current_tl } { #3 }
+    \IfBooleanTF { #1 }
+      {
+        \bool_gset_false:c { g__ztikz_gnu_ #2 _restore_bool }
+        \tl_gset:cn { g__ztikz_gnu_ #2 _default_tl } { #3 }
+      }
+      { \bool_gset_true:c { g__ztikz_gnu_ #2 _restore_bool } }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_resolve_samples:n #1
+  {
+    \tl_if_blank:VT \l__ztikz_gnu_samples_tl
+      {
+        \tl_set_eq:Nc \l__ztikz_gnu_samples_tl
+          { g__ztikz_gnu_ #1 _current_tl }
+      }
+    \bool_if:cT { g__ztikz_gnu_ #1 _restore_bool }
+      {
+        \tl_gset_eq:cc
+          { g__ztikz_gnu_ #1 _current_tl }
+          { g__ztikz_gnu_ #1 _default_tl }
+        \bool_gset_false:c { g__ztikz_gnu_ #1 _restore_bool }
+      }
+  }
+
+% Key-value definitions.
 \ztikz_keys_define:nn { 2dplot }
   {
-    domain  .tl_set:N  = \l__ztikz_plot_domain_tl,
-    domain  .initial:n = { -5:5; },
-    style   .tl_set:N  = \l__ztikz_plot_style_tl,
-    marker  .tl_set:N  = \l__ztikz_plot_marker_tl,
+    domain   .tl_set:N   = \l__ztikz_gnu_domain_tl,
+    domain   .initial:n  = { -5:5 },
+    style    .tl_set:N   = \l__ztikz_gnu_style_tl,
+    style    .initial:n  = { color=black },
+    marker   .tl_set:N   = \l__ztikz_gnu_marker_tl,
+    samples  .tl_set:N   = \l__ztikz_gnu_samples_tl,
+    yrange   .tl_set:N   = \l__ztikz_gnu_yrange_tl,
+    smooth   .bool_set:N = \l__ztikz_gnu_smooth_bool,
+    smooth   .initial:n  = { true },
+    smooth   .default:n  = { true },
+    preamble .tl_set:N   = \l__ztikz_gnu_preamble_tl,
+    label    .tl_set:N   = \l__ztikz_gnu_label_tl,
+    on-error .choices:nn = { fallback, error }
+      { \tl_set_eq:NN \l__ztikz_err_mode_tl \l_keys_choice_tl },
   }
+
 \ztikz_keys_define:nn { 3dplot }
   {
-    domain      .tl_set:N   = \l__ztikz_plotz_domain_tl,
-    domain      .initial:n  = {-5:5; -5:5},
-    palette     .tl_set:N   = \l__ztikz_plotz_palette_tl,
-    palette     .initial:n  = {rgbformulae~ 22,13,-31},
-    pm3d        .bool_set:N = \l__ztikz_plotz_pm_bool,
-    pm3d        .initial:n  = {true},
-    pm3d        .default:n  = {true},
-    width       .dim_set:N  = \l__ztikz_plotz_width_dim,
-    width       .initial:n  = {0.75\linewidth},
-  }
-\cs_new:Npn \__ztikz_pairs_domain_parse:w #1; #2\q_stop
-  {
-    \tl_set:Nn \l__pairs_x_domain_tl {#1}
-    \tl_if_empty:nTF {#2}
-      { \tl_set:Nn \l__pairs_y_domain_tl {*:*} }
-      { \tl_set:Nn \l__pairs_y_domain_tl {#2} }
+    domain   .tl_set:N   = \l__ztikz_gnu_domain_tl,
+    domain   .initial:n  = { -5:5; -5:5 },
+    palette  .tl_set:N   = \l__ztikz_gnu_palette_tl,
+    palette  .initial:n  = { rgbformulae~22,13,-31 },
+    pm3d     .bool_set:N = \l__ztikz_gnu_pm_bool,
+    pm3d     .initial:n  = { true },
+    pm3d     .default:n  = { true },
+    width    .dim_set:N  = \l__ztikz_gnu_width_dim,
+    width    .initial:n  = { 0.75\linewidth },
+    view     .tl_set:N   = \l__ztikz_gnu_view_tl,
+    view     .initial:n  = { 75,336 },
+    samples  .tl_set:N   = \l__ztikz_gnu_samples_tl,
+    contour  .choices:nn = { none, base, surface, both }
+      { \tl_set_eq:NN \l__ztikz_gnu_contour_tl \l_keys_choice_tl },
+    contour  .initial:n  = { none },
+    zrange   .tl_set:N   = \l__ztikz_gnu_zrange_tl,
+    xlabel   .tl_set:N   = \l__ztikz_gnu_xlabel_tl,
+    xlabel   .initial:n  = { x },
+    ylabel   .tl_set:N   = \l__ztikz_gnu_ylabel_tl,
+    ylabel   .initial:n  = { y },
+    zlabel   .tl_set:N   = \l__ztikz_gnu_zlabel_tl,
+    zlabel   .initial:n  = { z },
+    hidden3d .bool_set:N = \l__ztikz_gnu_hidden_bool,
+    hidden3d .initial:n  = { true },
+    hidden3d .default:n  = { true },
+    grid     .bool_set:N = \l__ztikz_gnu_grid_bool,
+    grid     .initial:n  = { false },
+    grid     .default:n  = { true },
+    preamble .tl_set:N   = \l__ztikz_gnu_preamble_tl,
+    label    .tl_set:N   = \l__ztikz_gnu_label_tl,
+    on-error .choices:nn = { fallback, error }
+      { \tl_set_eq:NN \l__ztikz_err_mode_tl \l_keys_choice_tl },
   }
 
-
-% ==> plot precise
-\bool_new:N \g__plot_precise_restore_bool
-\bool_new:N \g__contour_precise_restore_bool
-\bool_new:N \g__param_precise_restore_bool
-\bool_new:N \g__polar_precise_restore_bool
-\NewDocumentCommand\PlotPrecise{ smm }
+\ztikz_keys_define:nn { vectorplot }
   {
-    \tl_if_in:nnF {plot, param, polar, contour}{#2}
-      {
-        \msg_new:nnn {ztikz}{ztikz-plot-type}
-          {Valid~plot~type~are:~'plot',~'param',~'polar'~and~'contour'}
-        \msg_error:nn {ztikz}{ztikz-plot-type}
-      }
-    \IfBooleanF{#1}{ \bool_gset_true:c {g__#2_precise_restore_bool} }
-    \tl_if_eq:nnTF {contour}{#2}{
-      \__ztikz_sed_script:nnn {contour_plot.gp}{2}{set~samples~#3}
-      \__ztikz_sed_script:nnn {contour_plot.gp}{3}{set~isosamples~#3,#3}
-    }{
-      \__ztikz_sed_script:nnn {#2_plot.gp}{3}{set~samples~#3}
-    }
+    domain   .tl_set:N   = \l__ztikz_gnu_domain_tl,
+    domain   .initial:n  = { -3:3; -3:3 },
+    samples  .tl_set:N   = \l__ztikz_gnu_samples_tl,
+    scale    .tl_set:N   = \l__ztikz_gnu_scale_tl,
+    scale    .initial:n  = { 0.25 },
+    style    .tl_set:N   = \l__ztikz_gnu_style_tl,
+    style    .initial:n  = { ->, color=black },
+    preamble .tl_set:N   = \l__ztikz_gnu_preamble_tl,
+    label    .tl_set:N   = \l__ztikz_gnu_label_tl,
+    on-error .choices:nn = { fallback, error }
+      { \tl_set_eq:NN \l__ztikz_err_mode_tl \l_keys_choice_tl },
   }
-% data plot, precise, style
-\cs_new_protected:Npn \__ztikz_gnu_data_plot:nnn #1#2#3 
+
+\ztikz_keys_define:nn { gnuplot/code }
   {
-    \ztool_shell_escape:e {gnuplot~ \g__ztikz_scripts_path_tl/#1_plot.gp}
-    \int_gadd:Nn \g__gnu_data_index_int {1}
-    \tl_set:Ne \l__gnu_data_new_name_tl 
+    mode     .choices:nn = { figure, table }
+      { \tl_set_eq:NN \l__ztikz_gnu_code_mode_tl \l_keys_choice_tl },
+    mode     .initial:n  = { figure },
+    label    .tl_set:N   = \l__ztikz_gnu_label_tl,
+    width    .dim_set:N  = \l__ztikz_gnu_width_dim,
+    width    .initial:n  = { 0.75\linewidth },
+    terminal .tl_set:N   = \l__ztikz_gnu_code_term_tl,
+    terminal .initial:n  =
+      { pdfcairo~enhanced~color~font~"Times~New~Roman,~16" },
+    size     .tl_set:N   = \l__ztikz_gnu_code_size_tl,
+    size     .initial:n  = { 8,8 },
+    style    .tl_set:N   = \l__ztikz_gnu_style_tl,
+    style    .initial:n  = { color=black },
+    marker   .tl_set:N   = \l__ztikz_gnu_marker_tl,
+    smooth   .bool_set:N = \l__ztikz_gnu_smooth_bool,
+    smooth   .initial:n  = { true },
+    smooth   .default:n  = { true },
+    on-error .choices:nn = { fallback, error }
+      { \tl_set_eq:NN \l__ztikz_err_mode_tl \l_keys_choice_tl },
+  }
+
+% Safe domain parsing supporting 1, 2, or 3 semicolon-separated ranges.
+\cs_new_protected:Npn \__ztikz_gnu_parse_domain:V #1
+  {
+    \seq_set_split:NnV \l__ztikz_gnu_dom_seq { ; } #1
+    \tl_set:Ne \l__ztikz_gnu_xdom_tl
+      { \tl_trim_spaces:e { \seq_item:Nn \l__ztikz_gnu_dom_seq { 1 } } }
+    \tl_set:Ne \l__ztikz_gnu_ydom_tl
+      { \tl_trim_spaces:e { \seq_item:Nn \l__ztikz_gnu_dom_seq { 2 } } }
+    \tl_set:Ne \l__ztikz_gnu_zdom_tl
+      { \tl_trim_spaces:e { \seq_item:Nn \l__ztikz_gnu_dom_seq { 3 } } }
+    \tl_if_blank:VT \l__ztikz_gnu_xdom_tl
+      { \tl_set:Nn \l__ztikz_gnu_xdom_tl { -5:5 } }
+    \tl_if_blank:VT \l__ztikz_gnu_ydom_tl
+      { \tl_set:Nn \l__ztikz_gnu_ydom_tl { *:* } }
+    \tl_if_blank:VT \l__ztikz_gnu_zdom_tl
+      { \tl_set:Nn \l__ztikz_gnu_zdom_tl { *:* } }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_line:e #1
+  { \tl_put_right:Ne \l__ztikz_gnu_script_tl { #1 \iow_newline: } }
+
+\cs_new_protected:Npn \__ztikz_gnu_append_preamble:
+  {
+    \tl_if_blank:VF \l__ztikz_gnu_preamble_tl
+      { \__ztikz_gnu_line:e { \tl_to_str:V \l__ztikz_gnu_preamble_tl } }
+  }
+
+% Content hashing, safe cleanup, cache lookup, and gnuplot execution.
+\cs_new_protected:Npn \__ztikz_gnu_prepare_paths:nn #1#2
+  {
+    \tl_set:Ne \l__ztikz_gnu_hash_tl
       {
-        gnu_data_\int_use:N \g__tikz_env_index_int 
-        _\int_use:N \g__gnu_data_index_int.table
+        \str_mdfive_hash:e
+          { ZTEX-GNUPLOT-1 | #1 | \tl_to_str:V \l__ztikz_gnu_script_tl }
       }
-    \tl_set:Ne \l__gnu_data_full_path_tl 
-      { \g__ztikz_gnu_path_tl/\l__gnu_data_new_name_tl }
-    \ztool_shell_mv:ee 
-      {\g__ztikz_gnu_path_tl/gnu_data.table}
-      {\l__gnu_data_full_path_tl}
-    \tl_if_empty:nTF {#3}
+    \tl_set:Ne \l__ztikz_gnu_base_tl
+      { \c__ztikz_gnu_dir_tl / gnu_ \l__ztikz_gnu_hash_tl }
+    \tl_set:Ne \l__ztikz_gnu_gp_tl { \l__ztikz_gnu_base_tl .gp }
+    \tl_set:Ne \l__ztikz_gnu_target_tl { \l__ztikz_gnu_base_tl . #2 }
+    \tl_set:Ne \l__ztikz_gnu_log_tl { \l__ztikz_gnu_base_tl .log }
+    \tl_set:Ne \l__ztikz_gnu_exit_tl { \l__ztikz_gnu_base_tl .exit }
+    \tl_gset_eq:NN \g__ztikz_gnu_last_hash_tl \l__ztikz_gnu_hash_tl
+    \tl_gset_eq:NN \g__ztikz_gnu_last_file_tl \l__ztikz_gnu_target_tl
+    \tl_gset_eq:NN \g__ztikz_gnu_last_script_tl \l__ztikz_gnu_gp_tl
+    \tl_gset_eq:NN \g__ztikz_gnu_last_log_tl \l__ztikz_gnu_log_tl
+    \tl_gclear:N \g__ztikz_gnu_last_status_tl
+  }
+
+\prg_new_conditional:Npnn \__ztikz_gnu_target_valid: { p, T, F, TF }
+  {
+    \file_if_exist:VTF \l__ztikz_gnu_target_tl
       {
-        \draw[#2] plot[smooth] file {\l__gnu_data_full_path_tl};
-      }{
-        \group_begin:
-        \ztikz_keys_set:nn { point } { #3 }
-        \draw[#2] plot [
-          mark = \str_use:N \l__point_type_str, 
-          mark~ size = \dim_use:N \l__point_radius_dim,
-          mark~ options = {
-            rotate  = \fp_use:N \l__point_rotate_angle, 
-            opacity = \tl_use:N \l__point_opacity_tl, 
-            color   = \tl_use:N \l__point_color_tl,
-            ball~ color = \tl_use:N \l__point_color_tl,
+        \int_compare:nNnTF { \file_size:V \l__ztikz_gnu_target_tl } > { 0 }
+          { \prg_return_true: }
+          { \prg_return_false: }
+      }
+      { \prg_return_false: }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_safe_rm:nn #1#2
+  {
+    \file_if_exist:nT { #1 }
+      {
+        \regex_match:nnTF
+          {
+            \A ztikz_output/gnuplot_data/gnu_[0-9A-Fa-f]{32}
+            \.(pdf|table|exit|log)\Z
           }
-        ] file {\l__gnu_data_full_path_tl};
-        \group_end:
+          { #1 }
+          { \__ztikz_gnu_safe_rm_checked:nn { #1 } { #2 } }
+          {
+            \msg_warning:nnnn { ztikz } { gnuplot-preserve-warning }
+              { #1 } { invalid-path }
+          }
       }
-    \bool_if:cT {g__#1_precise_restore_bool}
-      { \PlotPrecise{#1}{100} }
   }
-\cs_generate_variant:Nn \__ztikz_gnu_data_plot:nnn {nee}
+\cs_generate_variant:Nn \__ztikz_gnu_safe_rm:nn { Vn }
 
-
-% ==> simple 2d function plot
-\NewDocumentCommand\Plot{ O{}m }
+\cs_new_protected:Npn \__ztikz_gnu_safe_rm_checked:nn #1#2
   {
-    \group_begin:
-    \ztikz_keys_set:nn { 2dplot } { domain=-5:5, style={color=black}, marker= }
-    \ztikz_keys_set:nn { 2dplot } { #1 }
-    \__ztikz_sed_script:nne {plot_plot.gp}{8}{set~xr~[\l__ztikz_plot_domain_tl]}
-    \__ztikz_sed_script:nne {plot_plot.gp}{7}{f(x)~=~#2}
-    \__ztikz_gnu_data_plot:nee {plot}{\l__ztikz_plot_style_tl}{\l__ztikz_plot_marker_tl}
-    \group_end:
-  }
-\NewDocumentCommand\ContourPlot{ O{}m }
-  {
-    \group_begin:
-    \ztikz_keys_set:nn { 2dplot } { domain={-5:5;}, style={color=black}, marker= }
-    \ztikz_keys_set:nn { 2dplot } { #1 }
-    \exp_last_unbraced:Nf \__ztikz_pairs_domain_parse:w \l__ztikz_plot_domain_tl\q_stop
-    \__ztikz_sed_script:nne {contour_plot.gp}{11}{set~xr~[\l__pairs_x_domain_tl]}
-    \__ztikz_sed_script:nne {contour_plot.gp}{12}{set~yr~[\l__pairs_y_domain_tl]}
-    \__ztikz_sed_script:nne {contour_plot.gp}{14}{f(x,~y)~=~#2}
-    \__ztikz_gnu_data_plot:nee {contour}{\l__ztikz_plot_style_tl}{\l__ztikz_plot_marker_tl}
-    \group_end:
-  }
-\NewDocumentCommand\ParamPlot{ O{domain=0:2*pi, style=black, marker=}m }
-  {
-    \group_begin:
-    \ztikz_keys_set:nn { 2dplot } { domain=0:2*pi, style=black, marker= }
-    \ztikz_keys_set:nn { 2dplot } { #1 }
-    \__ztikz_sed_script:nne {param_plot.gp}{8}{set~trange~[\l__ztikz_plot_domain_tl]}
-    \__ztikz_sed_script:nne {param_plot.gp}{9}{plot~#2}
-    \__ztikz_gnu_data_plot:nee {param}{\l__ztikz_plot_style_tl}{\l__ztikz_plot_marker_tl}
-    \group_end:
-  }
-\NewDocumentCommand\PolarPlot{ O{}m }
-  {
-    \group_begin:
-    \ztikz_keys_set:nn { 2dplot } { domain=0:2*pi, style=black, marker= }
-    \ztikz_keys_set:nn { 2dplot } { #1 }
-    \__ztikz_sed_script:nne {polar_plot.gp}{8}{set~trange~[\l__ztikz_plot_domain_tl]}
-    \__ztikz_sed_script:nne {polar_plot.gp}{9}{plot~#2}
-    \__ztikz_gnu_data_plot:nee {polar}{\l__ztikz_plot_style_tl}{\l__ztikz_plot_marker_tl}
-    \group_end:
-  }
-\NewDocumentCommand\Plotz{ O{}m }
-  {
-    \group_begin:
-    \ztikz_keys_set:nn { 3dplot } { #1 }
-    \bool_if:NTF \l__ztikz_plotz_pm_bool {\def\plotz@pm{with~pm3d}}{\def\plotz@pm{}}
-    \exp_last_unbraced:Nf \__ztikz_pairs_domain_parse:w \l__ztikz_plotz_domain_tl\q_stop
-    \__ztikz_sed_script:nne {3d_plot.gp}{18}{set~palette~\l__ztikz_plotz_palette_tl}
-    \__ztikz_sed_script:nne {3d_plot.gp}{23}{set~xr~[\l__pairs_x_domain_tl]}
-    \__ztikz_sed_script:nne {3d_plot.gp}{24}{set~yr~[\l__pairs_y_domain_tl]}
-    \__ztikz_sed_script:nne {3d_plot.gp}{25}{splot~#2~\plotz@pm}
-    \ztool_shell_escape:e {gnuplot~ ./ztikz_output/scripts/3d_plot.gp}
-    \tl_set:Ne \l_tmpa_tl {./ztikz_output/gnuplot_data/plot_3d_\int_use:N \g__gnu_plotz_index_int.pdf}
-    \ztool_shell_mv:ne {./ztikz_output/gnuplot_data/plot_3d.pdf}{\l_tmpa_tl}
-    \includegraphics[width=\dim_use:N \l__ztikz_plotz_width_dim]{\l_tmpa_tl}
-    \int_gadd:Nn \g__gnu_plotz_index_int {1}
-    \group_end:
+    \str_if_eq:nnTF { #2 } { empty-only }
+      {
+        \int_compare:nNnTF { \file_size:n { #1 } } = { 0 }
+          { \ztool_shell_rm:e { #1 } }
+          {
+            \msg_warning:nnnn { ztikz } { gnuplot-preserve-warning }
+              { #1 } { non-empty }
+          }
+      }
+      { \ztool_shell_rm:e { #1 } }
   }
 
+\cs_new_protected:Npn \__ztikz_gnu_write_gp:nn #1#2
+  {
+    \iow_open:Ne \l__ztikz_gnu_iow { \l__ztikz_gnu_gp_tl }
+    \str_if_eq:nnTF { #1 } { table }
+      {
+        \iow_now:Ne \l__ztikz_gnu_iow
+          { set~table~"\l__ztikz_gnu_target_tl" }
+        \iow_now:Ne \l__ztikz_gnu_iow { set~format~"\c_percent_str.5f" }
+      }
+      {
+        \iow_now:Ne \l__ztikz_gnu_iow
+          { set~output~"\l__ztikz_gnu_target_tl" }
+      }
+    \iow_now:Ne \l__ztikz_gnu_iow { \tl_to_str:V \l__ztikz_gnu_script_tl }
+    \str_if_eq:nnTF { #1 } { table }
+      { \iow_now:Nn \l__ztikz_gnu_iow { unset~table } }
+      { \iow_now:Nn \l__ztikz_gnu_iow { unset~output } }
+    \iow_close:N \l__ztikz_gnu_iow
+  }
 
-% ==> users' interface
-\NewDocumentCommand{\currentTikzIndex}{}
+\cs_new_protected:Npn \__ztikz_gnu_decide:
   {
-    \int_use:N \g__tikz_env_index_int
+    \bool_set_true:N \l__ztikz_gnu_run_bool
+    \clist_if_in:NnTF \g__ztikz_library_loaded_clist { cache }
+      { \__ztikz_gnu_decide_cached: }
+      {
+        \__ztikz_gnu_target_valid:T
+          { \bool_set_false:N \l__ztikz_gnu_run_bool }
+      }
   }
-\def\gnudata#1
+
+\cs_new_protected:Npn \__ztikz_gnu_decide_cached:
   {
-    \tl_use:N \g__ztikz_gnu_path_tl/gnu_data_ 
-      \int_use:N \g__tikz_env_index_int _#1.table
+    \tl_if_blank:VT \l__ztikz_gnu_label_tl
+      { \tl_set:Ne \l__ztikz_gnu_label_tl { gnu: \l__ztikz_gnu_hash_tl } }
+    \exp_args:NnV \__zcache_hash_get:nn
+      { \c_false_bool } \l__ztikz_gnu_hash_tl
+    \bool_if:NTF \g_ztikz_hashchg_norun_bool
+      { \__ztikz_gnu_decide_skip: }
+      {
+        \bool_if:NTF \g_ztikz_hash_nochg_run_bool
+          { \bool_gset_false:N \g_ztikz_hash_nochg_run_bool }
+          {
+            \seq_if_in:NVT \g_ztikz_file_hash_seq \l__ztikz_current_hash_tl
+              {
+                \__ztikz_gnu_target_valid:T
+                  { \bool_set_false:N \l__ztikz_gnu_run_bool }
+              }
+          }
+      }
   }
+
+\cs_new_protected:Npn \__ztikz_gnu_decide_skip:
+  {
+    \bool_gset_false:N \g_ztikz_hashchg_norun_bool
+    \bool_set_false:N \l__ztikz_gnu_run_bool
+    \exp_args:NnV \__zcache_hash_extract_by_label:nnn
+      { ztikz_output/ztikz.hash } \l__ztikz_gnu_label_tl { -1 }
+    \__ztikz_gnu_target_valid:F
+      {
+        \tl_set:Nn \l__ztikz_gnu_status_tl { cache-missing }
+        \tl_gset_eq:NN \g__ztikz_gnu_last_status_tl \l__ztikz_gnu_status_tl
+        \__ztikz_err_raise:ne { gnuplot-cache-missing }
+          { \l__ztikz_gnu_target_tl }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_exec_shell:
+  {
+    \__ztikz_gnu_safe_rm:Vn \l__ztikz_gnu_exit_tl { any }
+    \__ztikz_gnu_safe_rm:Vn \l__ztikz_gnu_log_tl { any }
+    \__ztikz_gnu_safe_rm:Vn \l__ztikz_gnu_target_tl { empty-only }
+    \exp_args:NV \__ztool_shell_quote:nN \l__ztikz_gnu_gp_tl \l__ztikz_gnu_qgp_tl
+    \exp_args:NV \__ztool_shell_quote:nN \l__ztikz_gnu_log_tl \l__ztikz_gnu_qlog_tl
+    \exp_args:NV \__ztool_shell_quote:nN
+      \l__ztikz_gnu_exit_tl \l__ztikz_gnu_qexit_tl
+    \ztool_shell_escape:e
+      {
+        gnuplot~\l__ztikz_gnu_qgp_tl~>~\l__ztikz_gnu_qlog_tl~2>&1~&&~
+        echo~ZTEX-GP-OK~>~\l__ztikz_gnu_qexit_tl
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_verify_run:
+  {
+    \bool_set_false:N \l__ztikz_gnu_success_bool
+    \tl_clear:N \l__ztikz_gnu_marker_line_tl
+    \file_if_exist:VT \l__ztikz_gnu_exit_tl
+      {
+        \ior_open:Ne \l__ztikz_gnu_ior { \l__ztikz_gnu_exit_tl }
+        \ior_str_get:NN \l__ztikz_gnu_ior \l__ztikz_gnu_marker_line_tl
+        \ior_close:N \l__ztikz_gnu_ior
+        \tl_trim_spaces:N \l__ztikz_gnu_marker_line_tl
+      }
+    \str_if_eq:VnTF \l__ztikz_gnu_marker_line_tl { ZTEX-GP-OK }
+      {
+        \__ztikz_gnu_target_valid:TF
+          {
+            \bool_set_true:N \l__ztikz_gnu_success_bool
+            \tl_set:Nn \l__ztikz_gnu_status_tl { ok }
+          }
+          { \tl_set:Nn \l__ztikz_gnu_status_tl { empty-output } }
+      }
+      { \tl_set:Nn \l__ztikz_gnu_status_tl { exit-nonzero } }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_commit_cache:
+  {
+    \clist_if_in:NnT \g__ztikz_library_loaded_clist { cache }
+      {
+        \str_gset:NV \g__zcache_latest_cache_label_tl \l__ztikz_gnu_label_tl
+        \exp_args:NVV \__zcache_hash_add:nn
+          \l__ztikz_gnu_label_tl \l__ztikz_current_hash_tl
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_handle_failure:
+  {
+    \__ztikz_gnu_safe_rm:Vn \l__ztikz_gnu_target_tl { empty-only }
+    \tl_gset_eq:NN \g__ztikz_gnu_last_status_tl \l__ztikz_gnu_status_tl
+    \__ztikz_err_raise:neee { gnuplot-failed }
+      { \l__ztikz_gnu_status_tl }
+      { \l__ztikz_gnu_hash_tl }
+      { \l__ztikz_gnu_log_tl }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_run:nn #1#2
+  {
+    \__ztikz_gnu_prepare_paths:nn { #1 } { #2 }
+    \__ztikz_gnu_decide:
+    \bool_if:NTF \l__ztikz_gnu_run_bool
+      { \__ztikz_gnu_run_fresh:nn { #1 } { #2 } }
+      {
+        \__ztikz_gnu_target_valid:T
+          {
+            \bool_set_true:N \l__ztikz_gnu_success_bool
+            \tl_set:Nn \l__ztikz_gnu_status_tl { cached }
+            \tl_gset:Nn \g__ztikz_gnu_last_status_tl { cached }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_run_fresh:nn #1#2
+  {
+    \__ztikz_gnu_write_gp:nn { #1 } { #2 }
+    \sys_if_shell_unrestricted:TF
+      {
+        \__ztikz_gnu_exec_shell:
+        \__ztikz_gnu_verify_run:
+        \bool_if:NTF \l__ztikz_gnu_success_bool
+          {
+            \tl_gset:Nn \g__ztikz_gnu_last_status_tl { ok }
+            \__ztikz_gnu_commit_cache:
+          }
+          { \__ztikz_gnu_handle_failure: }
+      }
+      {
+        \bool_set_false:N \l__ztikz_gnu_success_bool
+        \tl_set:Nn \l__ztikz_gnu_status_tl { shell-disabled }
+        \tl_gset:Nn \g__ztikz_gnu_last_status_tl { shell-disabled }
+        \__ztikz_err_raise:ne { gnuplot-shell } { \l__ztikz_gnu_gp_tl }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_register_data:
+  {
+    \int_gincr:N \g__ztikz_gnu_data_index_int
+    \prop_gput:Nee \g__ztikz_gnu_data_prop
+      {
+        \int_use:N \g__ztikz_gnu_env_index_int _
+        \int_use:N \g__ztikz_gnu_data_index_int
+      }
+      { \l__ztikz_gnu_target_tl }
+  }
+
+% TikZ table rendering (smooth curve or custom point markers).
+\cs_new_protected:Npn \__ztikz_gnu_draw_table:
+  {
+    \bool_if:NTF \l__ztikz_gnu_success_bool
+      { \__ztikz_gnu_draw_table_ok: }
+      { \__ztikz_err_tikz:nV { gnu } \l__ztikz_gnu_hash_tl }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_draw_table_ok:
+  {
+    \__ztikz_gnu_register_data:
+    \tl_if_blank:VTF \l__ztikz_gnu_marker_tl
+      {
+        \bool_if:NTF \l__ztikz_gnu_smooth_bool
+          { \exp_args:NV \__ztikz_gnu_draw_smooth:n \l__ztikz_gnu_style_tl }
+          { \exp_args:NV \__ztikz_gnu_draw_linear:n \l__ztikz_gnu_style_tl }
+      }
+      { \__ztikz_gnu_draw_marked: }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_draw_figure:
+  {
+    \bool_if:NTF \l__ztikz_gnu_success_bool
+      {
+        \includegraphics [ width = \dim_use:N \l__ztikz_gnu_width_dim ]
+          { \l__ztikz_gnu_target_tl }
+      }
+      {
+        \__ztikz_err_figure:nVVVV { gnu } \l__ztikz_gnu_hash_tl
+          \l__ztikz_gnu_status_tl \l__ztikz_gnu_log_tl \l__ztikz_gnu_width_dim
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_draw_smooth:n #1
+  { \draw [ #1 ] plot [ smooth ] file { \l__ztikz_gnu_target_tl }; }
+
+\cs_new_protected:Npn \__ztikz_gnu_draw_linear:n #1
+  { \draw [ #1 ] plot file { \l__ztikz_gnu_target_tl }; }
+
+\cs_new_protected:Npn \__ztikz_gnu_draw_marked:
+  {
+    \group_begin:
+    \exp_args:NnV \ztikz_keys_set:nn { point } \l__ztikz_gnu_marker_tl
+    \exp_args:NV \__ztikz_gnu_draw_marked_aux:n \l__ztikz_gnu_style_tl
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_draw_marked_aux:n #1
+  {
+    \draw [ #1 ] plot
+      [
+        mark = \str_use:N \l__ztikz_basic_point_type_str,
+        mark~size = \dim_use:N \l__ztikz_basic_point_radius_dim,
+        mark~options =
+          {
+            rotate = \fp_use:N \l__ztikz_basic_point_rotate_fp,
+            opacity = \tl_use:N \l__ztikz_basic_point_opacity_tl,
+            color = \tl_use:N \l__ztikz_basic_point_color_tl,
+            ball~color = \tl_use:N \l__ztikz_basic_point_color_tl,
+          }
+      ] file { \l__ztikz_gnu_target_tl };
+  }
+
+% 2D script builders.
+\cs_new_protected:Npn \__ztikz_gnu_build_twod_plot:n #1
+  {
+    \tl_clear:N \l__ztikz_gnu_script_tl
+    \__ztikz_gnu_line:e { set~samples~\l__ztikz_gnu_samples_tl }
+    \__ztikz_gnu_line:e { set~xr~[\l__ztikz_gnu_domain_tl] }
+    \tl_if_blank:VF \l__ztikz_gnu_yrange_tl
+      { \__ztikz_gnu_line:e { set~yr~[\l__ztikz_gnu_yrange_tl] } }
+    \__ztikz_gnu_append_preamble:
+    \__ztikz_gnu_line:e { f(x)~=~\tl_to_str:n { #1 } }
+    \__ztikz_gnu_line:e { plot~f(x) }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_build_contour:n #1
+  {
+    \__ztikz_gnu_parse_domain:V \l__ztikz_gnu_domain_tl
+    \tl_clear:N \l__ztikz_gnu_script_tl
+    \__ztikz_gnu_line:e
+      { set~samples~\l__ztikz_gnu_samples_tl,\l__ztikz_gnu_samples_tl }
+    \__ztikz_gnu_line:e
+      { set~isosamples~\l__ztikz_gnu_samples_tl,\l__ztikz_gnu_samples_tl }
+    \__ztikz_gnu_line:e { set~cont~base }
+    \__ztikz_gnu_line:e { set~cntrparam~levels~discrete~0,0 }
+    \__ztikz_gnu_line:e { unset~surface }
+    \__ztikz_gnu_line:e { set~xr~[\l__ztikz_gnu_xdom_tl] }
+    \tl_if_blank:VTF \l__ztikz_gnu_yrange_tl
+      { \__ztikz_gnu_line:e { set~yr~[\l__ztikz_gnu_ydom_tl] } }
+      { \__ztikz_gnu_line:e { set~yr~[\l__ztikz_gnu_yrange_tl] } }
+    \__ztikz_gnu_line:e { set~zr~[*:*] }
+    \__ztikz_gnu_append_preamble:
+    \__ztikz_gnu_line:e { f(x,~y)~=~\tl_to_str:n { #1 } }
+    \__ztikz_gnu_line:e { splot~f(x,y) }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_build_param:n #1
+  {
+    \tl_clear:N \l__ztikz_gnu_script_tl
+    \__ztikz_gnu_line:e { set~samples~\l__ztikz_gnu_samples_tl }
+    \__ztikz_gnu_line:e { set~parametric }
+    \__ztikz_gnu_line:e { set~trange~[\l__ztikz_gnu_domain_tl] }
+    \tl_if_blank:VF \l__ztikz_gnu_yrange_tl
+      { \__ztikz_gnu_line:e { set~yr~[\l__ztikz_gnu_yrange_tl] } }
+    \__ztikz_gnu_append_preamble:
+    \__ztikz_gnu_line:e { plot~\tl_to_str:n { #1 } }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_build_polar:n #1
+  {
+    \tl_clear:N \l__ztikz_gnu_script_tl
+    \__ztikz_gnu_line:e { set~samples~\l__ztikz_gnu_samples_tl }
+    \__ztikz_gnu_line:e { set~polar }
+    \__ztikz_gnu_line:e { set~trange~[\l__ztikz_gnu_domain_tl] }
+    \tl_if_blank:VF \l__ztikz_gnu_yrange_tl
+      { \__ztikz_gnu_line:e { set~yr~[\l__ztikz_gnu_yrange_tl] } }
+    \__ztikz_gnu_append_preamble:
+    \__ztikz_gnu_line:e { plot~\tl_to_str:n { #1 } }
+  }
+
+% 3D script builders.
+\cs_new_protected:Npn \__ztikz_gnu_build_threed_header:
+  {
+    \__ztikz_gnu_line:e
+      {
+        set~terminal~pdfcairo~enhanced~color~size~8,8~
+        font~"Times~New~Roman,~16"
+      }
+    \__ztikz_gnu_line:e { set~isosamples~\l__ztikz_gnu_samples_tl }
+    \__ztikz_gnu_line:e { set~xlabel~'\l__ztikz_gnu_xlabel_tl' }
+    \__ztikz_gnu_line:e { set~ylabel~'\l__ztikz_gnu_ylabel_tl' }
+    \__ztikz_gnu_line:e { set~zlabel~'\l__ztikz_gnu_zlabel_tl' }
+    \str_if_eq:VnTF \l__ztikz_gnu_view_tl { map }
+      { \__ztikz_gnu_line:e { set~view~map } }
+      { \__ztikz_gnu_line:e { set~view~\l__ztikz_gnu_view_tl } }
+    \__ztikz_gnu_line:e { unset~key }
+    \__ztikz_gnu_line:e { set~xyplane~at~0 }
+    \bool_if:NT \l__ztikz_gnu_hidden_bool
+      {
+        \__ztikz_gnu_line:e { set~hidden3d }
+        \__ztikz_gnu_line:e { set~hidden3d~front }
+      }
+    \bool_if:NT \l__ztikz_gnu_grid_bool
+      { \__ztikz_gnu_line:e { set~grid } }
+    \str_if_eq:VnF \l__ztikz_gnu_contour_tl { none }
+      { \__ztikz_gnu_line:e { set~contour~\l__ztikz_gnu_contour_tl } }
+    \__ztikz_gnu_line:e { set~palette~\l__ztikz_gnu_palette_tl }
+    \__ztikz_gnu_line:e { unset~colorbox }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_build_plotz:n #1
+  {
+    \__ztikz_gnu_parse_domain:V \l__ztikz_gnu_domain_tl
+    \tl_clear:N \l__ztikz_gnu_script_tl
+    \__ztikz_gnu_build_threed_header:
+    \__ztikz_gnu_line:e { set~xr~[\l__ztikz_gnu_xdom_tl] }
+    \__ztikz_gnu_line:e { set~yr~[\l__ztikz_gnu_ydom_tl] }
+    \tl_if_blank:VTF \l__ztikz_gnu_zrange_tl
+      {
+        \str_if_eq:VnF \l__ztikz_gnu_zdom_tl { *:* }
+          { \__ztikz_gnu_line:e { set~zr~[\l__ztikz_gnu_zdom_tl] } }
+      }
+      { \__ztikz_gnu_line:e { set~zr~[\l__ztikz_gnu_zrange_tl] } }
+    \__ztikz_gnu_append_preamble:
+    \bool_if:NTF \l__ztikz_gnu_pm_bool
+      { \__ztikz_gnu_line:e { splot~\tl_to_str:n { #1 }~with~pm3d } }
+      { \__ztikz_gnu_line:e { splot~\tl_to_str:n { #1 } } }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_build_paramz:n #1
+  {
+    \__ztikz_gnu_parse_domain:V \l__ztikz_gnu_domain_tl
+    \tl_clear:N \l__ztikz_gnu_script_tl
+    \__ztikz_gnu_build_threed_header:
+    \__ztikz_gnu_line:e { set~parametric }
+    \__ztikz_gnu_line:e { set~urange~[\l__ztikz_gnu_xdom_tl] }
+    \str_if_eq:VnF \l__ztikz_gnu_ydom_tl { *:* }
+      { \__ztikz_gnu_line:e { set~vrange~[\l__ztikz_gnu_ydom_tl] } }
+    \tl_if_blank:VF \l__ztikz_gnu_zrange_tl
+      { \__ztikz_gnu_line:e { set~zr~[\l__ztikz_gnu_zrange_tl] } }
+    \__ztikz_gnu_append_preamble:
+    \bool_if:NTF \l__ztikz_gnu_pm_bool
+      { \__ztikz_gnu_line:e { splot~\tl_to_str:n { #1 }~with~pm3d } }
+      { \__ztikz_gnu_line:e { splot~\tl_to_str:n { #1 } } }
+  }
+
+% 2D vector field script builder and TikZ arrow drawer.
+\cs_new_protected:Npn \__ztikz_gnu_build_vector:n #1
+  {
+    \seq_set_split:Nnn \l__ztikz_gnu_vec_seq { ; } { #1 }
+    \int_compare:nNnTF { \seq_count:N \l__ztikz_gnu_vec_seq } = { 2 }
+      {
+        \bool_set_true:N \l__ztikz_gnu_vec_valid_bool
+        \__ztikz_gnu_build_vector_ok:
+      }
+      {
+        \bool_set_false:N \l__ztikz_gnu_vec_valid_bool
+        \bool_set_false:N \l__ztikz_gnu_success_bool
+        \tl_set:Nn \l__ztikz_gnu_hash_tl { syntax }
+        \tl_set:Nn \l__ztikz_gnu_status_tl { vector-syntax }
+        \tl_gset:Nn \g__ztikz_gnu_last_status_tl { vector-syntax }
+        \__ztikz_err_raise:ne { gnuplot-vector-syntax } { #1 }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_build_vector_ok:
+  {
+    \tl_set:Ne \l__ztikz_gnu_vec_u_tl
+      { \tl_trim_spaces:e { \seq_item:Nn \l__ztikz_gnu_vec_seq { 1 } } }
+    \tl_set:Ne \l__ztikz_gnu_vec_v_tl
+      { \tl_trim_spaces:e { \seq_item:Nn \l__ztikz_gnu_vec_seq { 2 } } }
+    \__ztikz_gnu_parse_domain:V \l__ztikz_gnu_domain_tl
+    \tl_clear:N \l__ztikz_gnu_script_tl
+    \__ztikz_gnu_line:e { set~samples~\l__ztikz_gnu_samples_tl }
+    \__ztikz_gnu_line:e { set~isosamples~\l__ztikz_gnu_samples_tl }
+    \__ztikz_gnu_line:e { set~xr~[\l__ztikz_gnu_xdom_tl] }
+    \__ztikz_gnu_line:e { set~yr~[\l__ztikz_gnu_ydom_tl] }
+    \__ztikz_gnu_line:e { set~urange~[\l__ztikz_gnu_xdom_tl] }
+    \__ztikz_gnu_line:e { set~vrange~[\l__ztikz_gnu_ydom_tl] }
+    \__ztikz_gnu_append_preamble:
+    \__ztikz_gnu_line:e { u(x,y)~=~\tl_to_str:V \l__ztikz_gnu_vec_u_tl }
+    \__ztikz_gnu_line:e { v(x,y)~=~\tl_to_str:V \l__ztikz_gnu_vec_v_tl }
+    \__ztikz_gnu_line:e
+      {
+        plot~'++'~using~1:2:
+        (\l__ztikz_gnu_scale_tl*u(\c_dollar_str 1,\c_dollar_str 2)):
+        (\l__ztikz_gnu_scale_tl*v(\c_dollar_str 1,\c_dollar_str 2))~
+        with~vectors
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_draw_vectors:
+  {
+    \bool_if:NTF \l__ztikz_gnu_success_bool
+      {
+        \__ztikz_gnu_register_data:
+        \ior_open:Ne \l__ztikz_gnu_ior { \l__ztikz_gnu_target_tl }
+        \ior_str_map_inline:Nn \l__ztikz_gnu_ior
+          { \__ztikz_gnu_draw_vector_line:n { ##1 } }
+        \ior_close:N \l__ztikz_gnu_ior
+      }
+      { \__ztikz_err_tikz:nV { gnu } \l__ztikz_gnu_hash_tl }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_draw_vector_line:n #1
+  {
+    \tl_if_blank:nF { #1 }
+      {
+        \str_if_eq:eeF { \str_head:n { #1 } } { \c_hash_str }
+          {
+            \seq_set_split:Nnn \l__ztikz_gnu_row_seq { ~ } { #1 }
+            \seq_remove_all:Nn \l__ztikz_gnu_row_seq { }
+            \int_compare:nNnT { \seq_count:N \l__ztikz_gnu_row_seq } > { 3 }
+              {
+                \tl_set:Ne \l__ztikz_gnu_row_x_tl
+                  { \seq_item:Nn \l__ztikz_gnu_row_seq { 1 } }
+                \tl_set:Ne \l__ztikz_gnu_row_y_tl
+                  { \seq_item:Nn \l__ztikz_gnu_row_seq { 2 } }
+                \tl_set:Ne \l__ztikz_gnu_row_dx_tl
+                  { \seq_item:Nn \l__ztikz_gnu_row_seq { 3 } }
+                \tl_set:Ne \l__ztikz_gnu_row_dy_tl
+                  { \seq_item:Nn \l__ztikz_gnu_row_seq { 4 } }
+                \exp_args:NV \__ztikz_gnu_draw_arrow:n \l__ztikz_gnu_style_tl
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_gnu_draw_arrow:n #1
+  {
+    \draw [ #1 ]
+      ( \l__ztikz_gnu_row_x_tl , \l__ztikz_gnu_row_y_tl ) --
+      ++( \l__ztikz_gnu_row_dx_tl , \l__ztikz_gnu_row_dy_tl );
+  }
+
+% User plotting commands.
+\NewDocumentCommand \Plot { O{} m }
+  {
+    \group_begin:
+    \ztikz_keys_set:nn { 2dplot }
+      { domain=-5:5, style={color=black}, marker=, samples=, yrange=, #1 }
+    \__ztikz_gnu_resolve_samples:n { plot }
+    \__ztikz_gnu_build_twod_plot:n { #2 }
+    \__ztikz_gnu_run:nn { table } { table }
+    \__ztikz_gnu_draw_table:
+    \group_end:
+  }
+
+\NewDocumentCommand \ContourPlot { O{} m }
+  {
+    \group_begin:
+    \ztikz_keys_set:nn { 2dplot }
+      { domain={-5:5;}, style={color=black}, marker=, samples=, yrange=, #1 }
+    \__ztikz_gnu_resolve_samples:n { contour }
+    \__ztikz_gnu_build_contour:n { #2 }
+    \__ztikz_gnu_run:nn { table } { table }
+    \__ztikz_gnu_draw_table:
+    \group_end:
+  }
+
+\NewDocumentCommand \ParamPlot { O{} m }
+  {
+    \group_begin:
+    \ztikz_keys_set:nn { 2dplot }
+      { domain=0:2*pi, style=black, marker=, samples=, yrange=, #1 }
+    \__ztikz_gnu_resolve_samples:n { param }
+    \__ztikz_gnu_build_param:n { #2 }
+    \__ztikz_gnu_run:nn { table } { table }
+    \__ztikz_gnu_draw_table:
+    \group_end:
+  }
+
+\NewDocumentCommand \PolarPlot { O{} m }
+  {
+    \group_begin:
+    \ztikz_keys_set:nn { 2dplot }
+      { domain=0:2*pi, style=black, marker=, samples=, yrange=, #1 }
+    \__ztikz_gnu_resolve_samples:n { polar }
+    \__ztikz_gnu_build_polar:n { #2 }
+    \__ztikz_gnu_run:nn { table } { table }
+    \__ztikz_gnu_draw_table:
+    \group_end:
+  }
+
+\NewDocumentCommand \Plotz { O{} m }
+  {
+    \group_begin:
+    \ztikz_keys_set:nn { 3dplot } { samples=, #1 }
+    \__ztikz_gnu_resolve_samples:n { plotz }
+    \__ztikz_gnu_build_plotz:n { #2 }
+    \__ztikz_gnu_run:nn { figure } { pdf }
+    \__ztikz_gnu_draw_figure:
+    \group_end:
+  }
+
+\NewDocumentCommand \ParamPlotz { O{} m }
+  {
+    \group_begin:
+    \ztikz_keys_set:nn { 3dplot } { domain={0:2*pi; 0:2*pi}, samples=, #1 }
+    \__ztikz_gnu_resolve_samples:n { paramz }
+    \__ztikz_gnu_build_paramz:n { #2 }
+    \__ztikz_gnu_run:nn { figure } { pdf }
+    \__ztikz_gnu_draw_figure:
+    \group_end:
+  }
+
+\NewDocumentCommand \VectorFieldPlot { O{} m }
+  {
+    \group_begin:
+    \ztikz_keys_set:nn { vectorplot } { samples=, #1 }
+    \__ztikz_gnu_resolve_samples:n { vector }
+    \__ztikz_gnu_build_vector:n { #2 }
+    \bool_if:NT \l__ztikz_gnu_vec_valid_bool
+      { \__ztikz_gnu_run:nn { table } { table } }
+    \__ztikz_gnu_draw_vectors:
+    \group_end:
+  }
+
+% Raw gnuplot code environment.
+\cs_new_protected:Npn \__ztikz_gnu_process_code:
+  {
+    \tl_clear:N \l__ztikz_gnu_script_tl
+    \str_if_eq:VnT \l__ztikz_gnu_code_mode_tl { figure }
+      {
+        \__ztikz_gnu_line:e
+          {
+            set~terminal~\l__ztikz_gnu_code_term_tl
+            \c_space_tl size~\l__ztikz_gnu_code_size_tl
+          }
+      }
+    \ior_open:Ne \l__ztikz_gnu_ior { \l__ztikz_gnu_tmp_tl }
+    \ior_str_map_inline:Nn \l__ztikz_gnu_ior
+      { \__ztikz_gnu_line:e { \exp_not:n { ##1 } } }
+    \ior_close:N \l__ztikz_gnu_ior
+    \str_if_eq:VnTF \l__ztikz_gnu_code_mode_tl { figure }
+      {
+        \__ztikz_gnu_run:nn { figure } { pdf }
+        \__ztikz_gnu_draw_figure:
+      }
+      {
+        \__ztikz_gnu_run:nn { table } { table }
+        \__ztikz_gnu_draw_table:
+      }
+  }
+
+\NewDocumentEnvironment { gnuplotCode } { !o }
+  {
+    \int_gincr:N \g__ztikz_gnu_code_seq_int
+    \tl_set:Ne \l__ztikz_gnu_tmp_tl
+      {
+        \c__ztikz_gnu_dir_tl / _code_
+        \int_use:N \g__ztikz_gnu_code_seq_int .gp
+      }
+    \IfValueT { #1 } { \ztikz_keys_set:nn { gnuplot/code } { #1 } }
+    \IfValueTF { #1 }
+      { \ztool_file_write_verb_start:ne { \c_true_bool } { \l__ztikz_gnu_tmp_tl } }
+      { \ztool_file_write_verb_start:ne { \c_false_bool } { \l__ztikz_gnu_tmp_tl } }
+  }
+  {
+    \ztool_file_write_verb_stop:
+    \__ztikz_gnu_process_code:
+  }
+
+% Expandable query interfaces.
+\NewExpandableDocumentCommand \currentTikzIndex { }
+  { \int_use:N \g__ztikz_gnu_env_index_int }
+\NewExpandableDocumentCommand \gnudata { m }
+  {
+    \prop_item:Ne \g__ztikz_gnu_data_prop
+      { \int_use:N \g__ztikz_gnu_env_index_int _ #1 }
+  }
+\NewExpandableDocumentCommand \gnuplotLastHash { }
+  { \g__ztikz_gnu_last_hash_tl }
+\NewExpandableDocumentCommand \gnuplotLastFile { }
+  { \g__ztikz_gnu_last_file_tl }
+\NewExpandableDocumentCommand \gnuplotLastScript { }
+  { \g__ztikz_gnu_last_script_tl }
+\NewExpandableDocumentCommand \gnuplotLastStatus { }
+  { \g__ztikz_gnu_last_status_tl }
+\NewExpandableDocumentCommand \gnuplotLastLog { }
+  { \g__ztikz_gnu_last_log_tl }
+
+\cs_generate_variant:Nn \file_if_exist:nTF { VTF }
+\cs_generate_variant:Nn \file_if_exist:nT { VT }
+\cs_generate_variant:Nn \file_if_exist:nF { VF }
+\cs_generate_variant:Nn \file_size:n { V }
+\cs_generate_variant:Nn \prop_gput:Nnn { Nee }
+\cs_generate_variant:Nn \prop_item:Nn { Ne }

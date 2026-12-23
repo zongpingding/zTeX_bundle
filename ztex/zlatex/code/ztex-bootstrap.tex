@@ -1,0 +1,115 @@
+% ztex-bootstrap.tex
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+%
+% Minimal self-contained base class for zTeX (decoupled from article.cls).
+\NeedsTeXFormat{LaTeX2e}[2020/10/01]
+\ProvidesFile{ztex-bootstrap.tex}[2026/12/02 v1.3 Minimal self-contained kernel bootstrap for zTeX]
+
+% Kernel standard state and boolean contracts.
+\newcommand\@ptsize{2}
+\newif\if@restonecol
+\@restonecolfalse
+\newif\if@titlepage
+\@titlepagefalse
+\newif\if@openright
+\@openrightfalse
+\newif\if@mainmatter
+\@mainmattertrue
+\@twosidefalse
+\@mparswitchfalse
+\@twocolumnfalse
+
+% Global kernel switches (draft/final/leqno/fleqn) are handled by ztex.cls.
+\setlength\overfullrule{0\p@}
+
+% Safe initial paper size before layout module commits geometry.
+\setlength\paperwidth{210mm}
+\setlength\paperheight{297mm}
+
+% Bootstrap \normalsize before font module installs full size ladders.
+\DeclareRobustCommand\normalsize{\@setfontsize\normalsize\@xiipt{14.5}}
+\normalsize
+
+% Base line skips, paragraph skip, and break penalties.
+\setlength\lineskip{1\p@}
+\setlength\normallineskip{1\p@}
+\renewcommand\baselinestretch{}
+\setlength\parskip{0\p@ \@plus \p@}
+\@lowpenalty   51
+\@medpenalty  151
+\@highpenalty 301
+
+% Vertical skip amounts.
+\setlength\smallskipamount{3\p@ \@plus 1\p@ \@minus 1\p@}
+\setlength\medskipamount{6\p@ \@plus 2\p@ \@minus 2\p@}
+\setlength\bigskipamount{12\p@ \@plus 4\p@ \@minus 4\p@}
+
+% Array, tabular, tabbing, box, column, and equation defaults.
+\setlength\arraycolsep{5\p@}
+\setlength\tabcolsep{6\p@}
+\setlength\arrayrulewidth{.4\p@}
+\setlength\doublerulesep{2\p@}
+\setlength\leftmargini{2.5em}
+\setlength\tabbingsep{.5em}
+\setlength\fboxsep{3\p@}
+\setlength\fboxrule{.4\p@}
+\setlength\columnsep{10\p@}
+\setlength\columnseprule{0\p@}
+\renewcommand\theequation{\@arabic\c@equation}
+
+% Minimal display-block environments required by LaTeX2e / DocumentMetadata tagging hooks.
+\newenvironment{quote}
+  {\list{}{\rightmargin\leftmargin}\item\relax}
+  {\endlist}
+\newenvironment{quotation}
+  {\list{}{\listparindent 1.5em \itemindent\listparindent
+    \rightmargin\leftmargin \parsep\z@ \@plus\p@}\item\relax}
+  {\endlist}
+\newenvironment{verse}
+  {\let\\\@centercr
+   \list{}{\itemsep\z@ \itemindent -1.5em \listparindent\itemindent
+     \rightmargin\leftmargin \advance\leftmargin 1.5em}\item\relax}
+  {\endlist}
+
+% Native \cleardoublepage ensuring blank even pages use empty style.
+\renewcommand\cleardoublepage{%
+  \clearpage
+  \if@twoside
+    \ifodd\c@page\else
+      \hbox{}%
+      \thispagestyle{empty}%
+      \newpage
+      \if@twocolumn
+        \hbox{}%
+        \newpage
+      \fi
+    \fi
+  \fi
+}
+
+% Default English \today (overridden by lang module for cn/fr/custom languages).
+\def\today{\ifcase\month\or
+  January\or February\or March\or April\or May\or June\or
+  July\or August\or September\or October\or November\or December\fi
+  \space\number\day, \number\year}
+
+% Initial page style, numbering, bottom alignment, and column mode.
+\pagestyle{plain}
+\pagenumbering{arabic}
+\raggedbottom
+\onecolumn
+% Minimal kernel contract for \footnote in bare classes (overridden by class-page-defaults).
+\long\def\@makefntext#1{\noindent\hb@xt@ 1.8em{\hss\@makefnmark}#1}
+\endinput

@@ -1,0 +1,127 @@
+\documentclass{zbook}
+\zsetuplayout{sides=twoside}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper={170mm,230mm},margin=20mm,include-head-foot,
+  head-height=28pt,head-sep=6mm,foot-skip=10mm}
+\zdefinepagestyle{review}{head-inner-width=36mm,head-gap=4mm,head-rule-width=.4pt,
+  head-format={\small\sffamily},foot-format=\small}
+\zpageihead[review]{Box / marks review}
+\zpageohead[review]{\ztexleftmark\quad\(\Rightarrow\)\quad\ztexrightmark}
+\zpageofoot*[review]{\thepage}
+\newcommand\samplebox[1]{\fbox{\strut #1}}
+\newcommand\mode[1]{\par\medskip\noindent\texttt{#1}\par\smallskip
+  \noindent\fbox{\zboxspread[fill=#1,ratio={1,2}]{110mm}
+    {{\samplebox{A}}{\samplebox{Middle}}{\samplebox{gyp}}}}\par}
+\newcommand\columnmode[1]{\begin{minipage}[t]{.18\linewidth}\centering
+  \texttt{#1}\par\smallskip
+  \fbox{\zboxspread[axis=vertical,fill=#1,ratio={1,2},baseline=top]{65mm}
+    {{\samplebox{A}}{\samplebox{Middle}}{\samplebox{gyp}}}}\end{minipage}}
+\newcommand\picturecontent{\colorbox{cyan!25}{\rule[-6mm]{0pt}{22mm}\Huge ABCDgy}}
+\NewMarkClass{review-custom}
+\newsavebox\ReviewOpaque
+\begin{document}
+\pagestyle{review}
+\section{Collected frames and baselines}
+\subsection{Native and collected frames}
+Each pair should share its baseline and dimensions. The collected form reads verbatim directly.
+\par\bigskip
+\noindent\fbox{\texttt{x\_y}}\quad\zfbox{\verb|x_y|}\quad baseline\par\bigskip
+\noindent\fcolorbox{purple}{cyan!15}{\texttt{x\_y}}\quad
+\zfcolorbox{purple}{cyan!15}{\verb|x_y|}\quad baseline\par\bigskip
+\noindent\fbox{A\fbox{gyp}}\quad\zfbox{A\zfbox{gyp}}\quad baseline\par\bigskip
+\noindent\fbox{\parbox[b]{36mm}{Two lines of\par paragraph text.}}\quad
+\zfbox{\parbox[b]{36mm}{Two lines of\par paragraph text.}}\quad baseline\par\bigskip
+\noindent\zfcolorbox{blue}{yellow!20}{\color{red}Red inside\zfbox{nested}}
+Normal black after the box.
+\par\bigskip
+\noindent The content is not read as a macro argument by the frame itself.
+An outer command that already read the content still prevents normal verbatim scanning.
+\clearpage
+\section{Horizontal spacing}
+\subsection{Five modes, three different item widths}
+The text size stays constant. Only free space changes. Ratio uses left:right = 1:2.
+\mode{between}\mode{start}\mode{end}\mode{center}\mode{ratio}
+\bigskip\noindent Single between item (centered):\par
+\fbox{\zboxspread[fill=between]{110mm}{{\samplebox{Only one}}}}\par\medskip
+\noindent Empty list (fixed width):\par
+\fbox{\zboxspread[fill=between]{110mm}{}}
+\clearpage
+\section{Vertical spacing}
+\subsection{Same modes from top to bottom}
+The height is 65mm in all five columns. Top baseline is used to align the outer boxes.
+\par\bigskip\noindent
+\columnmode{between}\hfill\columnmode{start}\hfill\columnmode{end}\hfill
+\columnmode{center}\hfill\columnmode{ratio}
+\par\bigskip The rules around the items belong to the example and do not participate in the free-space allocation.
+\clearpage
+\section{Fixed containers and nesting}
+\subsection{Content keeps its natural size}
+\noindent\fbox{\zboxpack[fill=ratio,ratio={1,3}]{110mm}{A fixed object}}\par\bigskip
+\noindent\fbox{\zboxpack[axis=vertical,content-width=80mm,fill=center]{50mm}{%
+  First paragraph inside a fixed-height container. It can wrap to the requested content width.
+  \par Second paragraph. The free height is shared above and below.}}\par\bigskip
+\noindent\fbox{\zboxspread[fill=between]{110mm}
+  {{A}{\zfbox{\zboxspread[fill=between]{45mm}{{Inner A}{Inner B}}}}{C}}}\par\bigskip
+\noindent Item formatting (spaces inside names stay intact):\par
+\zboxspread[fill=between,item-format={\textbf{#1}}]{110mm}{{Tom}{Amy Lee}{Jennery}}
+\clearpage
+\section{Bounds and visual clipping}
+\subsection{Trim alone versus trim and clip}
+First row: original. Second: bounds trimmed by 8mm on each side, ink still visible.
+Third: same bounds plus clipping. The outer fbox follows the new bounds.
+\par\bigskip\noindent\fbox{\picturecontent}\par\bigskip
+\noindent\fbox{\zboxtrim{8mm,2mm,8mm,2mm}{\picturecontent}}\par\bigskip
+\noindent\fbox{\zboxtrim*{8mm,2mm,8mm,2mm}{\picturecontent}}\par\bigskip
+\noindent Viewport from the left baseline point: x = 4--30mm, y = -2--12mm.\par\bigskip
+\noindent\fbox{\zboxviewport*{4mm,-2mm,30mm,12mm}{\picturecontent}}
+\clearpage
+\section{Resize and scale}
+\subsection{Enlargement is separate from spacing}
+Original: \fbox{gyp}\par\bigskip
+Proportional width 55mm: \wscale{55mm}{\fbox{gyp}}\par\bigskip
+Single-axis width 55mm: \wscale*{55mm}{\fbox{gyp}}\par\bigskip
+Height above baseline 12mm: \hscale{12mm}{\fbox{gyp}}\par\bigskip
+Single-axis height 12mm: \hscale*{12mm}{\fbox{gyp}}\par\bigskip
+Shrink-only width bound 55mm (original stays small):
+\ExplSyntaxOn\ztool_shrink_to_wd:nn{55mm}{\fbox{gyp}}\ExplSyntaxOff
+\clearpage
+\section{Native marks and frame transfer}
+\subsection{Direct writes and custom classes}
+\InsertMark{ztex-left}{Manual parent}\InsertMark{ztex-right}{Direct child}
+\begin{zframed}[style=leftbar]
+\InsertMark{ztex-right}{Framed child}\InsertMark{review-custom}{Custom inside frame}
+A direct navigation write inside a frame must reach the page header, with no second expansion of its payload.
+\end{zframed}
+\begin{zframeboxcapture}{review:opaque}
+\global\setbox\ReviewOpaque=\vbox{\hsize=80mm
+  An opaque box explicitly exports its mark.
+  \zframeboxmark{review-custom}{Exported custom mark}\par}
+\end{zframeboxcapture}
+\begin{zframed}
+\zframeboxuse{review:opaque}{\usebox\ReviewOpaque}
+\end{zframed}
+\clearpage
+\InsertMark{ztex-right}{}
+An empty direct write clears the child in the header, while retaining the nonempty history.
+Custom class on this continuation: \LastMark{review-custom}.
+\par\bigskip The parent remains present because direct writes do not clear other levels.
+\clearpage
+\section{Multiple columns and independent templates}
+\subsection{Columns preserve native mark classes}
+\begin{zframecolumns}{2}
+\InsertMark{ztex-right}{First column}
+\begin{zframed}[style=leftbar]A frame within a column. Its mark belongs to the actual output page.\end{zframed}
+\zcolumnbreak
+\InsertMark{ztex-right}{Second column}A direct write in the second column.
+\end{zframecolumns}
+\par\bigskip
+The generic template module is independent of section formatting:
+\ExplSyntaxOn
+\ztex_new_templatetype:nn {review-greeting}{1}
+\ztex_declare_template_interface:nnnn {review-greeting}{plain}{1}{}
+\ztex_declare_template_code:nnnnn {review-greeting}{plain}{1}{}
+  {\AssignTemplateKeys\par\medskip\textbf{#1}\par}
+\ztex_declare_instance:nnnn {review-greeting}{welcome}{plain}{}
+\ztex_use_instance:nn {review-greeting}{welcome}{Hello, independent template!}
+\ExplSyntaxOff
+\end{document}

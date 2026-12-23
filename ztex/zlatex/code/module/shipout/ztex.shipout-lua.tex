@@ -1,0 +1,381 @@
+% This is file 'ztex.shipout-lua.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { shipout } { lua }
+  { 2026/12/13 } { LuaTeX~page~collection,~transform,~and~imposition }
+
+\zlog_define:nnn { shipout } { shipout-lua-engine }
+  { LuaTeX~shipout~collection~requires~LuaTeX~in~PDF~mode. }
+
+\hook_new:n { ztex/shipout/sheet/before }
+\hook_new:n { ztex/shipout/sheet/after }
+
+\box_new:N  \l__zshipout_lua_cap_box
+\box_new:N  \l__zshipout_lua_sheet_box
+\box_new:N  \l__zshipout_lua_scratch_box
+\box_new:N  \l__zshipout_lua_hook_box
+\bool_new:N \g__zshipout_lua_hooked_bool
+\bool_new:N \g__zshipout_lua_bypass_bool
+\dim_new:N  \l__zshipout_lua_saved_wd_dim
+\dim_new:N  \l__zshipout_lua_saved_ht_dim
+\tl_new:N   \l__zshipout_lua_tmp_tl
+\seq_new:N  \l__zshipout_lua_trim_seq
+
+\cs_new_protected:Npn \__zshipout_lua_load:
+  {
+    \lua_now:n
+      {
+        if~not~_G.ztex_lua_core~then~
+          local~p=kpse.find_file("module/ztex-lua-core.lua","tex")
+            ~or~kpse.find_file("ztex-lua-core.lua","tex")
+            ~or~kpse.find_file("ztex-lua-core.lua","lua")
+          if~not~p~then~
+            local~ip=token.get_macro("input@path")~or~""~
+            for~d~in~string.gmatch(ip,"{(.-)}")~do~
+              for~_,s~in~ipairs({"module/",""})~do~
+                local~c=d..s.."ztex-lua-core.lua"~
+                local~f=io.open(c,"r")~
+                if~f~then~f:close()~p=c~break~end~
+              end~
+              if~p~then~break~end~
+            end~
+          end~
+          dofile(assert(p,"ztex-lua-core.lua~not~found"))
+        end~
+        ztex_shipout_lua=ztex_lua_core.load_module(
+          "ztex_shipout_lua","module/shipout/ztex-shipout-lua.lua")
+      }
+  }
+\sys_if_engine_luatex:T { \__zshipout_lua_load: }
+
+\prg_new_protected_conditional:Npnn \__zshipout_lua_check: { TF }
+  {
+    \bool_if:nTF { \sys_if_engine_luatex_p: && \sys_if_output_pdf_p: }
+      { \prg_return_true: }
+      {
+        \zlog_error:nn { shipout } { shipout-lua-engine }
+        \prg_return_false:
+      }
+  }
+
+\cs_new_protected:Npn \__zshipout_lua_set_str:nn #1#2
+  {
+    \lua_now:e
+      { ztex_shipout_lua.set_opt("#1","\lua_escape:e {#2}") }
+  }
+
+\cs_new_protected:Npn \__zshipout_lua_set_bool:nn #1#2
+  {
+    \str_if_eq:eeTF {#2} { true }
+      { \lua_now:n { ztex_shipout_lua.set_opt("#1",true) } }
+      { \lua_now:n { ztex_shipout_lua.set_opt("#1",false) } }
+  }
+
+\cs_new_protected:Npn \__zshipout_lua_set_num:nn #1#2
+  {
+    \lua_now:e { ztex_shipout_lua.set_opt("#1",\fp_eval:n {#2}) }
+  }
+
+\cs_new_protected:Npn \__zshipout_lua_set_dim:nn #1#2
+  {
+    \lua_now:e
+      { ztex_shipout_lua.set_opt("#1",\dim_to_decimal_in_sp:n {#2}) }
+  }
+
+\cs_new_protected:Npn \__zshipout_lua_set_trim:n #1
+  {
+    \seq_set_split:Nnn \l__zshipout_lua_trim_seq { ~ } {#1}
+    \seq_remove_all:Nn \l__zshipout_lua_trim_seq { }
+    \int_case:nnF { \seq_count:N \l__zshipout_lua_trim_seq }
+      {
+        { 1 }
+          {
+            \lua_now:e
+              {
+                local~v=\dim_to_decimal_in_sp:n
+                  {\seq_item:Nn \l__zshipout_lua_trim_seq {1}}
+                ztex_shipout_lua.set_trim(v,v,v,v)
+              }
+          }
+        { 4 }
+          {
+            \lua_now:e
+              {
+                ztex_shipout_lua.set_trim(
+                  \dim_to_decimal_in_sp:n
+                    {\seq_item:Nn \l__zshipout_lua_trim_seq {1}},
+                  \dim_to_decimal_in_sp:n
+                    {\seq_item:Nn \l__zshipout_lua_trim_seq {2}},
+                  \dim_to_decimal_in_sp:n
+                    {\seq_item:Nn \l__zshipout_lua_trim_seq {3}},
+                  \dim_to_decimal_in_sp:n
+                    {\seq_item:Nn \l__zshipout_lua_trim_seq {4}})
+              }
+          }
+      }
+      { \lua_now:n { ztex_shipout_lua.set_trim(0,0,0,0) } }
+  }
+
+\ztex_keys_define:nn { shipout-lua }
+  {
+    active .code:n = { \__zshipout_lua_set_bool:nn { active } {#1} },
+    active .default:n = { true },
+    render .code:n = { \__zshipout_lua_set_str:nn { render } {#1} },
+    discard-writes .code:n =
+      { \__zshipout_lua_set_str:nn { discard_writes } {#1} },
+    select .code:n = { \__zshipout_lua_set_str:nn { select_spec } {#1} },
+    discard .code:n = { \__zshipout_lua_set_str:nn { discard_spec } {#1} },
+    duplicate .code:n = { \__zshipout_lua_set_num:nn { duplicate } {#1} },
+    reverse .code:n = { \__zshipout_lua_set_bool:nn { reverse } {#1} },
+    reverse .default:n = { true },
+    order .code:n = { \__zshipout_lua_set_str:nn { order_spec } {#1} },
+    pad-to-multiple .code:n =
+      { \__zshipout_lua_set_num:nn { pad_to_multiple } {#1} },
+    scale .code:n = { \__zshipout_lua_set_num:nn { scale } {#1} },
+    fit .code:n = { \__zshipout_lua_set_str:nn { fit } {#1} },
+    offset-x .code:n = { \__zshipout_lua_set_dim:nn { offset_x } {#1} },
+    offset-y .code:n = { \__zshipout_lua_set_dim:nn { offset_y } {#1} },
+    rotate .code:n = { \__zshipout_lua_set_num:nn { rotate } {#1} },
+    flip .code:n = { \__zshipout_lua_set_str:nn { flip } {#1} },
+    trim .code:n = { \__zshipout_lua_set_trim:n {#1} },
+    clip .code:n = { \__zshipout_lua_set_bool:nn { clip } {#1} },
+    clip .default:n = { true },
+    nup .code:n =
+      { \lua_now:e { ztex_shipout_lua.set_nup("\lua_escape:e {#1}") } },
+    flow .code:n = { \__zshipout_lua_set_str:nn { flow } {#1} },
+    gutter-x .code:n = { \__zshipout_lua_set_dim:nn { gutter_x } {#1} },
+    gutter-y .code:n = { \__zshipout_lua_set_dim:nn { gutter_y } {#1} },
+    margin .code:n =
+      {
+        \__zshipout_lua_set_dim:nn { margin_x } {#1}
+        \__zshipout_lua_set_dim:nn { margin_y } {#1}
+      },
+    margin-x .code:n = { \__zshipout_lua_set_dim:nn { margin_x } {#1} },
+    margin-y .code:n = { \__zshipout_lua_set_dim:nn { margin_y } {#1} },
+    sheet-paper .code:n =
+      { \__zshipout_lua_set_str:nn { sheet_paper } {#1} },
+    sheet-width .code:n =
+      { \__zshipout_lua_set_dim:nn { sheet_width } {#1} },
+    sheet-height .code:n =
+      { \__zshipout_lua_set_dim:nn { sheet_height } {#1} },
+    sheet-landscape .code:n =
+      { \__zshipout_lua_set_bool:nn { sheet_landscape } {#1} },
+    sheet-landscape .default:n = { true },
+    frame .code:n = { \__zshipout_lua_set_bool:nn { frame } {#1} },
+    frame .default:n = { true },
+    frame-width .code:n =
+      { \__zshipout_lua_set_dim:nn { frame_width } {#1} },
+    frame-gray .code:n = { \__zshipout_lua_set_num:nn { frame_gray } {#1} },
+    crop-marks .code:n =
+      { \__zshipout_lua_set_bool:nn { crop_marks } {#1} },
+    crop-marks .default:n = { true },
+    crop-length .code:n =
+      { \__zshipout_lua_set_dim:nn { crop_length } {#1} },
+    crop-offset .code:n =
+      { \__zshipout_lua_set_dim:nn { crop_offset } {#1} },
+    booklet .code:n = { \__zshipout_lua_set_bool:nn { booklet } {#1} },
+    booklet .default:n = { true },
+    signature .code:n = { \__zshipout_lua_set_num:nn { signature } {#1} },
+    binding .code:n = { \__zshipout_lua_set_str:nn { binding } {#1} },
+    duplex .code:n = { \__zshipout_lua_set_str:nn { duplex } {#1} },
+    creep .code:n = { \__zshipout_lua_set_dim:nn { creep } {#1} },
+    handout .code:n = { \__zshipout_lua_set_bool:nn { handout } {#1} },
+    handout .default:n = { true },
+    handout-rows .code:n =
+      { \__zshipout_lua_set_num:nn { handout_rows } {#1} },
+    handout-side .code:n =
+      { \__zshipout_lua_set_str:nn { handout_side } {#1} },
+    handout-ratio .code:n =
+      { \__zshipout_lua_set_num:nn { handout_ratio } {#1} },
+    handout-lines .code:n =
+      { \__zshipout_lua_set_num:nn { handout_lines } {#1} },
+    handout-line-gray .code:n =
+      { \__zshipout_lua_set_num:nn { handout_line_gray } {#1} },
+    handout-line-width .code:n =
+      { \__zshipout_lua_set_dim:nn { handout_line_width } {#1} },
+  }
+
+\sys_if_engine_luatex:TF
+  {
+    \cs_new:Npn \zshipout_sheet_value:n #1
+      {
+        \lua_now:e
+          { tex.sprint(ztex_shipout_lua.get_meta("\lua_escape:e {#1}")) }
+      }
+  }
+  { \cs_new:Npn \zshipout_sheet_value:n #1 { } }
+
+\cs_new_protected:Npn \__zshipout_lua_emit_one:
+  {
+    \lua_now:n { ztex_shipout_lua.apply_sheet_pagesize() }
+    \hbox_set:Nn \l__zshipout_lua_hook_box
+      {
+        \cs_set_eq:NN \protect \relax
+        \hook_use:n { ztex/shipout/sheet/before }
+      }
+    \lua_now:e
+      {
+        ztex_shipout_lua.finalize_sheet(
+          \int_use:N \l__zshipout_lua_sheet_box,
+          \int_use:N \l__zshipout_lua_hook_box)
+      }
+    \bool_gset_true:N \g__zshipout_lua_bypass_bool
+    \g__zshipout_orig_shipout_cs \box_use_drop:N \l__zshipout_lua_sheet_box
+    \bool_gset_false:N \g__zshipout_lua_bypass_bool
+    \lua_now:n { ztex_shipout_lua.restore_pagesize() }
+    \group_begin:
+      \cs_set_eq:NN \protect \relax
+      \hook_use:n { ztex/shipout/sheet/after }
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__zshipout_lua_drain_sheets:
+  {
+    \tl_set:Ne \l__zshipout_lua_tmp_tl
+      {
+        \lua_now:e
+          {
+            ztex_shipout_lua.pop_sheet(
+              \int_use:N \l__zshipout_lua_sheet_box)
+          }
+      }
+    \str_if_eq:VnT \l__zshipout_lua_tmp_tl { 1 }
+      {
+        \__zshipout_lua_emit_one:
+        \__zshipout_lua_drain_sheets:
+      }
+  }
+
+\cs_new_protected:Npn \__zshipout_lua_on_captured:
+  {
+    \tex_deadcycles:D \c_zero_int
+    \lua_now:e
+      {
+        ztex_shipout_lua.capture(
+          \int_use:N \l__zshipout_lua_cap_box,
+          \int_use:N \l__zshipout_lua_scratch_box)
+      }
+    \__zshipout_lua_drain_sheets:
+  }
+
+\cs_new_protected:Npn \__zshipout_lua_shipout_wrap:
+  {
+    \bool_if:NTF \g__zshipout_lua_bypass_bool
+      { \g__zshipout_orig_shipout_cs }
+      {
+        \tex_afterassignment:D \__zshipout_lua_on_captured:
+        \tex_setbox:D \l__zshipout_lua_cap_box =
+      }
+  }
+
+\cs_new_protected:Npn \__zshipout_lua_install:
+  {
+    \bool_if:NF \g__zshipout_lua_hooked_bool
+      {
+        \cs_gset_eq:NN \g__zshipout_orig_shipout_cs \tex_shipout:D
+        \cs_gset_eq:NN \tex_shipout:D \__zshipout_lua_shipout_wrap:
+        \bool_gset_true:N \g__zshipout_lua_hooked_bool
+      }
+  }
+
+\cs_new_protected:Npn \__zshipout_lua_uninstall:
+  {
+    \bool_if:NT \g__zshipout_lua_hooked_bool
+      {
+        \cs_gset_eq:NN \tex_shipout:D \g__zshipout_orig_shipout_cs
+        \bool_gset_false:N \g__zshipout_lua_hooked_bool
+      }
+  }
+
+\cs_new_protected:Npn \__zshipout_lua_sync_hook:
+  {
+    \tl_set:Ne \l__zshipout_lua_tmp_tl
+      { \lua_now:n { tex.sprint(ztex_shipout_lua.is_active()~and~"1"~or~"0") } }
+    \str_if_eq:VnTF \l__zshipout_lua_tmp_tl { 1 }
+      { \__zshipout_lua_install: }
+      { \__zshipout_lua_uninstall: }
+  }
+
+\cs_new_protected:Npn \zshipout_lua_flush:
+  {
+    \__zshipout_lua_check:TF
+      {
+        \lua_now:e
+          { ztex_shipout_lua.flush(\int_use:N \l__zshipout_lua_scratch_box) }
+        \__zshipout_lua_drain_sheets:
+      }
+      { }
+  }
+
+\cs_new_protected:Npn \zshipout_lua_setup:n #1
+  {
+    \__zshipout_lua_check:TF
+      {
+        \ztex_keys_set:nn { shipout-lua } {#1}
+        \__zshipout_lua_sync_hook:
+      }
+      { }
+  }
+
+\cs_new_protected:Npn \zshipout_lua_collect_begin:n #1
+  {
+    \__zshipout_lua_check:TF
+      {
+        \clearpage
+        \zshipout_lua_flush:
+        \lua_now:n { ztex_shipout_lua.push_scope() }
+        \ztex_keys_set:nn { shipout-lua } {#1}
+        \__zshipout_lua_sync_hook:
+      }
+      { }
+  }
+
+\cs_new_protected:Npn \zshipout_lua_collect_end:
+  {
+    \__zshipout_lua_check:TF
+      {
+        \clearpage
+        \zshipout_lua_flush:
+        \lua_now:n { ztex_shipout_lua.pop_scope() }
+        \__zshipout_lua_sync_hook:
+      }
+      { }
+  }
+
+\cs_new_protected:Npn \__zshipout_lua_at_end:
+  {
+    \bool_if:NT \g__zshipout_lua_hooked_bool
+      {
+        \zshipout_lua_flush:
+        \__zshipout_lua_uninstall:
+      }
+  }
+
+\AddToHook { enddocument/afterlastpage } [ ztex-shipout-lua ]
+  { \__zshipout_lua_at_end: }
+
+\NewDocumentCommand \zshipoutsetup { m }
+  { \zshipout_lua_setup:n {#1} }
+\NewDocumentCommand \zshipoutcollectbegin { m }
+  { \zshipout_lua_collect_begin:n {#1} }
+\NewDocumentCommand \zshipoutcollectend { }
+  { \zshipout_lua_collect_end: }
+\NewDocumentCommand \zshipoutflush { }
+  { \zshipout_lua_flush: }
+\NewExpandableDocumentCommand \zshipoutsheetvalue { m }
+  { \zshipout_sheet_value:n {#1} }
+\NewDocumentEnvironment { zshipoutcollect } { m }
+  { \zshipout_lua_collect_begin:n {#1} }
+  { \zshipout_lua_collect_end: }

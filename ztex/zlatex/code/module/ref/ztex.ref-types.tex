@@ -1,0 +1,186 @@
+% This is file 'ztex.ref-types.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { ref } { types }
+  { 2026/11/20 } { Reference~types~and~counter~contexts }
+\prop_new:N \g__zref_types_prop
+\prop_new:N \l__zref_names_prop
+\prop_new:N \g__zref_counter_type_prop
+\prop_new:N \g__zref_counter_parent_prop
+\prop_new:N \g__zref_counter_epoch_prop
+\tl_new:N \l__zref_setup_type_tl
+\tl_new:N \l__zref_setup_counter_tl
+\seq_new:N \l__zref_family_seen_seq
+\bool_new:N \l__zref_subequations_bool
+\zlog_define:nnn { ref } { ref-type-duplicate }{Reference~type~'#1'~already~exists.}
+\zlog_define:nnn { ref } { ref-counter-cycle }{Invalid~reference~counter~parent~chain~at~'#1'.}
+\ztex_keys_define:nn { ref/type }
+  {
+    name-cn .code:n =
+      {\prop_put:Nen \l__zref_names_prop {\l__zref_setup_type_tl/name-cn}{#1}},
+    name-en .code:n =
+      {\prop_put:Nen \l__zref_names_prop {\l__zref_setup_type_tl/name-en}{#1}},
+    plural-cn .code:n =
+      {\prop_put:Nen \l__zref_names_prop {\l__zref_setup_type_tl/plural-cn}{#1}},
+    plural-en .code:n =
+      {\prop_put:Nen \l__zref_names_prop {\l__zref_setup_type_tl/plural-en}{#1}},
+    name-fr .code:n =
+      {\prop_put:Nen \l__zref_names_prop {\l__zref_setup_type_tl/name-fr}{#1}},
+    plural-fr .code:n =
+      {\prop_put:Nen \l__zref_names_prop {\l__zref_setup_type_tl/plural-fr}{#1}},
+    number-format .code:n =
+      {\cs_set_protected:cpn {__zref_number_\l__zref_setup_type_tl :n} ##1 {#1}},
+  }
+\cs_new_protected:Npn \zref_type_new:nn #1#2
+  {\prop_if_in:NnTF \g__zref_types_prop {#1}
+    {\zlog_fatal:nnn { ref } { ref-type-duplicate }{#1}}
+    {\prop_gput:Nnn \g__zref_types_prop {#1}{true}
+     \zsetupreftype{#1}{#2}}}
+\NewDocumentCommand \zdefinereftype { m m }
+  { \zref_type_new:nn { #1 } { #2 } }
+\NewDocumentCommand \zsetupreftype {mm}
+  {\tl_set:Nn \l__zref_setup_type_tl {#1}
+   \keys_set:nn {ztex/ref/type}{#2}}
+\ztex_keys_define:nn { ref/counter }
+  {
+    type .code:n =
+      {\prop_gput:Nen \g__zref_counter_type_prop {\l__zref_setup_counter_tl}{#1}},
+    parent .code:n =
+      {\prop_gput:Nen \g__zref_counter_parent_prop {\l__zref_setup_counter_tl}{#1}},
+  }
+\cs_new_protected:Npn \zref_counter_register:nn #1#2
+  {
+    \tl_set:Nn \l__zref_setup_counter_tl { #1 }
+    \prop_gput:Nnn \g__zref_counter_type_prop { #1 } { #1 }
+    \prop_gput:Nne \g__zref_counter_parent_prop { #1 }
+      { \zcnt_parent_of:n { #1 } }
+    \prop_if_in:NnF \g__zref_counter_epoch_prop { #1 }
+      { \prop_gput:Nnn \g__zref_counter_epoch_prop { #1 } { 0 } }
+    \keys_set:nn { ztex/ref/counter } { #2 }
+  }
+\cs_generate_variant:Nn \zref_counter_register:nn {ee}
+
+\cs_new_protected:Npn \__zref_counter_within_sync:nn #1#2
+  {
+    \prop_if_in:NnT \g__zref_counter_type_prop { #1 }
+      { \prop_gput:Nnn \g__zref_counter_parent_prop { #1 } { #2 } }
+  }
+\hook_gput_code_with_args:nnn { ztex / counter / within } { ztex/ref/counter }
+  { \__zref_counter_within_sync:nn { #1 } { #2 } }
+\ztex_commit_hook_gput:nnn { ref-hyper } { ztex/ref/counter-sync }
+  { \zcnt_sync_all_within: }
+\cs_new_protected:Npn \zref_context_set:nn #1#2
+  {
+    \tl_set:Nn \l__zref_context_type_tl {#1}
+    \tl_set:Ne \l__zref_context_counter_tl {\@currentcounter}
+    \protected@edef \l__zref_context_number_tl {\@currentlabel}
+    \tl_set:Nn \l__zref_context_numbered_tl {true}
+    \keys_set:nn {ztex/ref/context}{#2}
+  }
+\cs_generate_variant:Nn \zref_context_set:nn {en}
+\ztex_keys_define:nn { ref/context }
+  {
+    numbered .code:n = {\tl_set:Ne \l__zref_context_numbered_tl {#1}},
+    title .code:n = {\cs_set:Npn \@currentlabelname {#1}},
+  }
+\cs_new_protected:Npn \__zref_reset:n #1
+  {\prop_get:NnNT \g__zref_counter_epoch_prop {#1}\l_tmpa_tl
+    {\prop_gput:Nne \g__zref_counter_epoch_prop {#1}
+      {\int_eval:n {\l_tmpa_tl+1}}}}
+\AddToHookWithArguments{cmd/setcounter/after}[ztex/ref]
+  {\__zref_reset:n {#1}}
+\AddToHookWithArguments{cmd/addtocounter/after}[ztex/ref]
+  {\int_compare:nNnT {#2}<{0}{\__zref_reset:n {#1}}}
+\AddToHookWithArguments{cmd/refstepcounter/after}[ztex/ref]
+  {\tl_clear:N \l__zref_context_type_tl
+   \tl_set:Nn \l__zref_context_numbered_tl {true}}
+
+\cs_new_protected:Npn \__zref_family:n #1
+  {
+    \seq_if_in:NnT \l__zref_family_seen_seq {#1}
+      {\zlog_fatal:nnn { ref } { ref-counter-cycle }{#1}}
+    \cs_if_exist:cF {c@#1}
+      {\zlog_fatal:nnn { ref } { ref-counter-cycle }{#1}}
+    \seq_put_right:Nn \l__zref_family_seen_seq {#1}
+    \tl_put_right:Ne \l__zref_family_tl
+      {{#1}{\prop_item:Nn \g__zref_counter_epoch_prop {#1}}
+       {\str_mdfive_hash:e {\cs_meaning:c {the#1}}}}
+    \prop_get:NnNT \g__zref_counter_parent_prop {#1}\l_tmpa_tl
+      {\tl_if_empty:NF \l_tmpa_tl
+        {\tl_put_right:Ne \l__zref_family_tl
+          {{\l_tmpa_tl}{\int_use:c {c@\l_tmpa_tl}}}
+         \exp_args:NV \__zref_family:n \l_tmpa_tl}}
+  }
+\cs_new_protected:Npn \__zref_capture_type:
+  {
+    \tl_clear:N \l__zref_type_tl
+    \tl_clear:N \l__zref_family_tl
+    \seq_clear:N \l__zref_family_seen_seq
+    \tl_set:Nn \l__zref_ordinal_tl {0}
+    \tl_set:Nn \l__zref_numbered_tl {true}
+    \tl_set:Nn \l__zref_mode_tl {opaque}
+    \prop_get:NVNT \g__zref_counter_type_prop \l__zref_counter_tl
+      \l__zref_type_tl
+      {\tl_set:Nn \l__zref_mode_tl {normal}
+       \tl_set:Ne \l__zref_ordinal_tl {\int_use:c {c@\l__zref_counter_tl}}
+       \exp_args:NV \__zref_family:n \l__zref_counter_tl}
+    \bool_if:nT
+      {!\tl_if_empty_p:N \l__zref_context_type_tl
+       && \tl_if_eq_p:NN \l__zref_context_counter_tl \l__zref_counter_tl
+       && \tl_if_eq_p:NN \l__zref_context_number_tl \l__zref_number_tl}
+      {\tl_set_eq:NN \l__zref_type_tl \l__zref_context_type_tl
+       \tl_set_eq:NN \l__zref_numbered_tl \l__zref_context_numbered_tl}
+    \str_if_eq:VnT \l__zref_counter_tl {equation}
+      {\str_if_eq:VnF \g__zref_math_mode_tl {normal}
+        {\tl_set_eq:NN \l__zref_mode_tl \g__zref_math_mode_tl}
+       \bool_if:NT \l__zref_subequations_bool
+         {\str_if_eq:VnT \l__zref_mode_tl {normal}
+           {\tl_set:Nn \l__zref_mode_tl {subequation}}}}
+  }
+
+% These narrow amsmath hooks observe tagging; capture remains at the real
+% ltx@label call, after its measurement pass and final equation numbering.
+\clist_const:Nn \c__zref_math_environments_clist
+  {equation,equation*,align,align*,alignat,alignat*,flalign,flalign*,
+   gather,gather*,multline,multline*}
+\AddToHook{env/subequations/begin}[ztex/ref]
+  {\bool_set_true:N \l__zref_subequations_bool}
+\AddToHook{cmd/make@df@tag@@/after}[ztex/ref]
+  {\tl_gset:Nn \g__zref_math_mode_tl {bare}}
+\AddToHook{cmd/make@df@tag@@@/after}[ztex/ref]
+  {\tl_gset:Nn \g__zref_math_mode_tl {tag}}
+\AddToHook{cmd/make@display@tag/before}[ztex/ref]
+  {\if@eqnsw \tl_gset:Nn \g__zref_math_mode_tl {normal}\fi}
+\AddToHook{cmd/make@display@tag/after}[ztex/ref]
+  {\tl_gset:Nn \g__zref_math_mode_tl {normal}}
+\clist_map_inline:Nn \c__zref_math_environments_clist
+  {\AddToHook{env/#1/before}[ztex/ref]
+     {\tl_gset:Nn \g__zref_math_mode_tl {normal}}
+   \AddToHook{env/#1/after}[ztex/ref]
+     {\tl_gset:Nn \g__zref_math_mode_tl {normal}}}
+
+\cs_new_protected:Npn \zref_builtin_type:nnnnnn #1#2#3#4#5#6
+  {
+    \prop_if_in:NnF \g__zref_types_prop { #1 }
+      {
+        \zref_type_new:nn { #1 }
+          {
+            name-cn={#2},plural-cn={#2},
+            name-en={#3},plural-en={#4},
+            name-fr={#5},plural-fr={#6}
+          }
+        \zref_counter_register:nn { #1 } { }
+      }
+  }

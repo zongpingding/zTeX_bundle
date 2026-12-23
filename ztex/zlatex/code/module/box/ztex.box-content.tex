@@ -1,0 +1,75 @@
+% This is file 'ztex.box-content.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { content }
+  { 2026/11/19 } { content~for~box }
+% hide text
+\tl_new:N \l__zbox_hidetext_map_tl
+\zlog_define:nnn { box } { hidetext-maptype }
+  { Map~type~must~be~'tl'~or~'str',~got~'#1'. }
+\ztex_keys_define:nn { box/hidetext }
+  {
+    map           .choice:,
+    map / tl      .code:n     = { \tl_set:Nn \l__zbox_hidetext_map_tl { tl }  },
+    map / str     .code:n     = { \tl_set:Nn \l__zbox_hidetext_map_tl { str } },
+    map / unknown .code:n     = { \zlog_error:nnn { box } { hidetext-maptype } { #1 } },
+    fill          .tl_set:N   = \l__zbox_hidetext_fill_tl,
+    fill          .initial:n  = { black },
+    frame         .tl_set:N   = \l__zbox_hidetext_frame_tl,
+    frame         .initial:n  = { black },
+    killdp        .bool_set:N = \l__zbox_hidetext_killdp_bool,
+    killdp        .initial:n  = { false },
+    killdp        .default:n  = {  true },
+    separator     .tl_set:N   = \l__zbox_hidetext_separator_tl,
+    separator     .initial:n  = { \discretionary{}{}{} },
+    cmd           .cs_set:Np  = \__zbox_hidetext_cmd:n #1,
+    cmd           .initial:n  = { #1 },
+  }
+\NewDocumentCommand{\hidetext}{om}
+  {
+    \group_begin:
+    \tl_set:Nn \l__zbox_hidetext_map_tl { tl }
+    \IfValueT { #1 }
+      {
+        \ztex_keys_set:nn { box/hidetext }{ #1 }
+      }
+    \use:c { \l__zbox_hidetext_map_tl _map_inline:nn }{ #2 }
+      {
+        \hbox_set:Nn \l__zbox_tmpa_box { ##1 }
+        \bool_if:NTF \l__zbox_hidetext_killdp_bool 
+          { \dim_set:Nn \l__zbox_tmpa_dim { 0pt } }
+          { \dim_set:Nn \l__zbox_tmpa_dim { - \box_dp:N \l__zbox_tmpa_box } }
+        \__zbox_hidetext_cmd:n
+          { \textcolor { \l__zbox_hidetext_fill_tl }
+            {
+              \zbox_ltx_rule:nnn
+                { \dim_use:N \l__zbox_tmpa_dim }
+                { \box_wd:N \l__zbox_tmpa_box }
+                {
+                  \bool_if:NTF \l__zbox_hidetext_killdp_bool
+                    { \box_ht:N \l__zbox_tmpa_box }
+                    { \box_ht_plus_dp:N \l__zbox_tmpa_box }
+                }
+            }
+          }
+        \l__zbox_hidetext_separator_tl
+      }
+    \group_end:
+  }
+
+
+% Item layout shares the measured single-pass engine with zboxspread.
+\NewDocumentCommand \zboxitemalign {O{}m+m}
+  {\ztool_box_spread:nnn {#1}{#2}{#3}}

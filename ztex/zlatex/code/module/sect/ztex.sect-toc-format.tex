@@ -1,0 +1,313 @@
+% This is file 'ztex.sect-toc-format.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { sect } { toc-format }
+  { 2026/11/19 } { toc~format~for~sect }
+% toc template declare
+% NOTE: toc = name + title + leaders + page
+\gdef\ztoc@leader@type{}
+\gdef\ztoc@leader@content{.}
+\long\gdef\ztoc@line@end{\par}
+\def\ztoc@ignore@level{}
+
+\newlength{\ztoc@rmargin}
+\newlength{\ztoc@page@width}
+\newlength{\ztoc@leader@sep}
+\newlength{\ztoc@leader@raise}
+\setlength{\ztoc@rmargin}{\@tocrmarg}
+\setlength{\ztoc@leader@sep}{4.5pt}
+\setlength{\ztoc@leader@raise}{0pt}
+\setlength{\ztoc@page@width}{\@pnumwidth}
+
+\ztex_new_templatetype:nn {toc}{3}
+\ztex_declare_template_interface:nnnn {toc}{default}{3}
+  {
+    no-parent     : boolean    = { false },
+
+    ignore        : boolean    = { false },
+    ignore.negate : boolean    = { false },
+    ignore.text   : tokenlist  = \s__ztoc_ignore_empty_mark,
+    ignore.name   : commalist  = { },
+    ignore.page   : commalist  = { },
+
+    hyper.name    : boolean    = { false },
+    hyper.title   : boolean    = { false },
+    hyper.page    : boolean    = { true },
+
+    line.end      : tokenlist  = \ztoc@line@end,
+
+    name          : tokenlist  = { },
+    name.show     : boolean    = { true },
+    name.width    : length,
+    name.format   : tokenlist,
+    name.format+  : tokenlist  = { },
+    name.before   : tokenlist  = { },
+    name.after    : tokenlist  = { },
+    name.hyper    : boolean    = \KeyValue { hyper.name },
+
+    title.format  : tokenlist  = { },
+    title.format+ : tokenlist  = { },
+    title.before  : tokenlist  = { },
+    title.after   : tokenlist  = { },
+    title.hyper   : boolean    = \KeyValue { hyper.title },
+
+    page.format   : tokenlist  = \normalfont\normalcolor,
+    page.format+  : tokenlist  = { },
+    page.before   : tokenlist  = { },
+    page.after    : tokenlist  = { },
+    page.width    : length     = \ztoc@page@width,
+    page.hyper    : boolean    = \KeyValue { hyper.page },
+
+    format        : tokenlist  = { },
+    format+       : tokenlist  = { },
+    format.name   : tokenlist  = \KeyValue { name.format },
+    format.name+  : tokenlist  = \KeyValue { name.format+ },
+    format.title  : tokenlist  = \KeyValue { title.format },
+    format.title+ : tokenlist  = \KeyValue { title.format+ },
+    format.page   : tokenlist  = \KeyValue { page.format },
+    format.page+  : tokenlist  = \KeyValue { page.format+ },
+
+    width.name     : length    = \KeyValue { name.width },
+    width.page     : length    = \KeyValue { page.width },
+
+    space.before   : skip,
+    space.left     : skip,
+    space.right    : skip      = \ztoc@rmargin,
+    space.hang     : length    = \KeyValue { name.width },
+
+    leader.fill    : skip      = { \fill },
+    leader.sep     : length    = \ztoc@leader@sep,
+    leader.raise   : length    = \ztoc@leader@raise,
+    leader.type    : tokenlist = \ztoc@leader@type,
+    leader.content : tokenlist = \ztoc@leader@content,
+
+    explicit       : boolean   = { false },
+    enhance        : boolean   = { false },
+    code           : tokenlist = { },
+  }
+\ztex_declare_template_code:nnnnn {toc}{default}{3}
+  {
+    no-parent      = \l__ztoc_no_parent_bool,  % DONE(SECT-TODO-05, 2026-11-11): hide only a selected local root's rendering.
+
+    ignore         = \l__ztoc_ignore_bool,
+    ignore.text    = \l__ztoc_ignore_text_tl,
+    ignore.name    = \l__ztoc_ignore_name_clist,
+    ignore.page    = \l__ztoc_ignore_page_clist,
+    ignore.negate  = \l__ztoc_ignore_negate_bool,
+
+    line.end       = \l__ztoc_line_end_tl,
+
+    hyper.name     = \l__ztoc_hyper_name_bool,
+    hyper.title    = \l__ztoc_hyper_title_bool,
+    hyper.page     = \l__ztoc_hyper_page_bool,
+
+    format         = \l__ztoc_format_tl,
+    format+        = \l__ztoc_format_p_tl,
+    format.name    = \l__ztoc_name_format_tl,
+    format.name+   = \l__ztoc_name_format_p_tl,
+    format.title   = \l__ztoc_title_format_tl,
+    format.title+  = \l__ztoc_title_format_p_tl,
+    format.page    = \l__ztoc_page_format_tl,
+    format.page+   = \l__ztoc_page_format_p_tl,
+
+    name           = \l__ztoc_name_tl,
+    name.show      = \l__ztoc_name_show_bool,
+    name.width     = \l__ztoc_width_name_dim,
+    name.format    = \l__ztoc_name_format_tl,
+    name.format+   = \l__ztoc_name_format_p_tl,
+    name.before    = \l__ztoc_name_before_tl,
+    name.after     = \l__ztoc_name_after_tl,
+    name.hyper     = \l__ztoc_hyper_name_bool,
+
+    title.format   = \l__ztoc_title_format_tl,
+    title.format+  = \l__ztoc_title_format_p_tl,
+    title.before   = \l__ztoc_title_before_tl,
+    title.after    = \l__ztoc_title_after_tl,
+    title.hyper    = \l__ztoc_hyper_title_bool,
+
+    page.format    = \l__ztoc_page_format_tl,
+    page.format+   = \l__ztoc_page_format_p_tl,
+    page.before    = \l__ztoc_page_before_tl,
+    page.after     = \l__ztoc_page_after_tl,
+    page.width     = \l__ztoc_width_page_dim,
+    page.hyper     = \l__ztoc_hyper_page_bool,
+
+    width.name     = \l__ztoc_width_name_dim,
+    width.page     = \l__ztoc_width_page_dim,
+
+    space.before   = \l__ztoc_space_before_skip,
+    space.left     = \l__ztoc_space_left_skip,
+    space.right    = \l__ztoc_space_right_skip,
+    space.hang     = \l__ztoc_space_hang_dim,
+
+    leader.fill    = \l__ztoc_leader_fill_skip,
+    leader.sep     = \l__ztoc_leader_sep_dim,
+    leader.raise   = \l__ztoc_leader_raise_dim,
+    leader.type    = \l__ztoc_leader_sep_tl,
+    leader.content = \l__ztoc_leader_content_tl,
+
+    explicit       = \l__ztoc_explicit_bool,
+    enhance        = \l__ztoc_public_macro_enhance_bool,
+    code           = \l__ztoc_code_tl,
+  }{
+    % Instance args spec:
+    %   #1: toc depth(int)
+    %   #2: {name}{title}
+    %   #3: page
+    % NOTE:
+    % 1. use '\ztoc@current@class' to get current class.
+    % 2. group wraper has been removed.
+    \AssignTemplateKeys
+    \__ztoc_public_macro_setup:nnn 
+      { #1 }{ #2 }{ #3 }
+    \bool_if:NTF \l__ztoc_standalone_bool
+      { \__ztoc_dotted_tocline:nnn {#1}{#2}{#3} }
+      {
+        \ztoc_group_hook_create:Nnnn
+          \__ztoc_dotted_tocline:nnn
+          { #1 }{ #2 }{ #3 }
+      }
+  }
+
+% Normal tables retain their global metadata. Standalone lines assign it
+% locally, so the enclosing group's definitions are restored without a
+% global snapshot overwriting the caller's own local assignments.
+\cs_new_protected:Npn \__ztoc_public_set:Npn
+  {
+    \bool_if:nTF {\l__ztoc_standalone_bool || \l__ztoc_nested_bool}
+      { \cs_set:Npn } { \cs_gset:Npn }
+  }
+\cs_new_protected:Npn \__ztoc_public_set_nopar:Npn
+  {
+    \bool_if:nTF {\l__ztoc_standalone_bool || \l__ztoc_nested_bool}
+      { \cs_set_nopar:Npn } { \cs_gset_nopar:Npn }
+  }
+\cs_new_protected:Npn \__ztoc_public_set_nopar:Npe
+  {
+    \bool_if:nTF {\l__ztoc_standalone_bool || \l__ztoc_nested_bool}
+      { \cs_set_nopar:Npe } { \cs_gset_nopar:Npe }
+  }
+\cs_new_protected:Npn \__ztoc_public_set_protected:Npn
+  {
+    \bool_if:nTF {\l__ztoc_standalone_bool || \l__ztoc_nested_bool}
+      { \cs_set_protected:Npn } { \cs_gset_protected:Npn }
+  }
+% toc public macros setup
+% NOTE: these basic macros do NOT cost too much time
+\cs_new:Nn \__ztoc_public_macro_setup:nnn
+  {
+    \__ztoc_public_set_nopar:Npn \ztocdepth  { #1 }
+    \__ztoc_public_set_nopar:Npe \ztocanchor { \@contentsline@destination }
+    \__ztoc_public_set_nopar:Npe \ztocclass  { \ztoc@current@class }
+    \__ztoc_public_set_nopar:Npn \ztocpage   { #3 }
+    \__ztoc_public_set_protected:Npn \ztoclink ##1
+      {
+        \exp_args:No \zlink
+          { \@contentsline@destination }
+          { ##1 }
+      }
+    \__ztoc_public_set:Npn \ztocifnumbered ##1##2
+      {
+        \tl_if_empty:eTF 
+          { \__ztoc_extract_name:w #2\scan_stop: }
+          { ##2 }{ ##1 }
+      }
+    % Share the existing numbering predicate without expanding user names
+    % an additional time while setting up this entry's metadata.
+    \__ztoc_public_set_nopar:Npn \ztocstyle
+      { \ztocifnumbered {numbered}{numberless} }
+    \__ztoc_public_set_nopar:Npn \ztoctype { \ztocstyle }
+    \edef\ztoc@expnot@nametitle
+      { \zcmd_map_expnot_tl:n {#2} }
+    \exp_args:NNe \__ztoc_public_set:Npn \ztocname
+      {
+        \exp_after:wN \__ztoc_extract_name:w 
+          \ztoc@expnot@nametitle \scan_stop:
+      }
+    \exp_args:NNe \__ztoc_public_set:Npn \ztoctitle
+      {
+        \exp_after:wN \__ztoc_extract_title:w 
+          \ztoc@expnot@nametitle \scan_stop:
+      }
+  }
+% NOTE: these advance macro only available in 'explicit' code,
+%       for that they will cost too much time if call them 
+%       for every tocline. We use an bool to control it.
+\cs_new:Nn \__ztoc_public_macro_advance_setup:nnn
+  {
+    \tl_set:Ne \l__ztoc_advance_class_tl {\ztoc@current@class}
+    \tl_if_empty:NTF \l__ztoc_source_table_tl
+      {
+        \prop_if_in:NVTF \g_zsect_level_prop \l__ztoc_advance_class_tl
+          { \tl_set:Nn \l__ztoc_advance_table_tl {toc} }
+          {
+            \prop_get:NVNF \g_ztoc_table_types_prop
+              \l__ztoc_advance_class_tl \l__ztoc_advance_table_tl
+              { \tl_set:Nn \l__ztoc_advance_table_tl {toc} }
+          }
+      }
+      { \tl_set_eq:NN \l__ztoc_advance_table_tl \l__ztoc_source_table_tl }
+    \exp_args:NV \__ztoc_advance_prepare:n \l__ztoc_advance_table_tl
+    % Preserve the old query's e-expansion boundary, then compare strings.
+    % Stored title fields are converted below without executing their macros.
+    \tl_set:Ne \l__ztoc_advance_title_tl
+      { \__ztoc_extract_title:w #2\scan_stop: }
+    \tl_set:Ne \l__ztoc_advance_class_tl
+      { \__ztoc_norm_str:V \l__ztoc_advance_class_tl }
+    \tl_set:Ne \l__ztoc_advance_title_tl
+      { \__ztoc_norm_str:V \l__ztoc_advance_title_tl }
+    \tl_set:Ne \l__ztoc_advance_key_tl
+      { \__ztoc_advance_key:VV \l__ztoc_advance_class_tl \l__ztoc_advance_title_tl }
+    \prop_get:cVNTF {g__ztoc_advance_\l__ztoc_advance_table_tl _first_prop}
+      \l__ztoc_advance_key_tl \l__ztoc_advance_index_tl
+      {
+        \__ztoc_public_set_nopar:Npe \ztoctheindex
+          { \prop_item:ce {g__ztoc_advance_\l__ztoc_advance_table_tl _relative_prop}
+              {\l__ztoc_advance_index_tl} }
+        \__ztoc_public_set_nopar:Npe \ztoctheabsindex {\l__ztoc_advance_index_tl}
+        \__ztoc_public_set_nopar:Npe \ztocthecard
+          { \prop_item:ce {g__ztoc_advance_\l__ztoc_advance_table_tl _card_prop}
+              {\l__ztoc_advance_index_tl} }
+      }
+      {
+        \prop_get:cVNF {g__ztoc_advance_\l__ztoc_advance_table_tl _counts_prop}
+          \l__ztoc_advance_class_tl \l__ztoc_advance_index_tl
+          { \tl_set:Nn \l__ztoc_advance_index_tl {0} }
+        \__ztoc_public_set_nopar:Npe \ztoctheindex
+          { \int_eval:n {-\l__ztoc_advance_index_tl-1} }
+        \__ztoc_public_set_nopar:Npe \ztoctheabsindex
+          { \int_eval:n {-\int_use:c {g__ztoc_advance_\l__ztoc_advance_table_tl _count_int}-1} }
+        \__ztoc_public_set_nopar:Npe \ztocthecard {-1}
+      }
+    \__ztoc_public_set_nopar:Npe \ztocthehilevel
+      { \tl_use:c {g__ztoc_advance_\l__ztoc_advance_table_tl _high_tl} }
+    \__ztoc_public_set_nopar:Npe \ztocthelolevel
+      { \tl_use:c {g__ztoc_advance_\l__ztoc_advance_table_tl _low_tl} }
+  }
+
+% Advanced metadata is indexed once per source/level snapshot. Linked props
+% give direct lookup; a monotone stack closes each subtree exactly once.
+\tl_new:N \l__ztoc_advance_table_tl
+\tl_new:N \l__ztoc_advance_class_tl
+\tl_new:N \l__ztoc_advance_title_tl
+\tl_new:N \l__ztoc_advance_name_tl
+\tl_new:N \l__ztoc_advance_level_tl
+\tl_new:N \l__ztoc_advance_key_tl
+\tl_new:N \l__ztoc_advance_index_tl
+\tl_new:N \l__ztoc_advance_count_tl
+\seq_new:N \l__ztoc_advance_stack_seq
+\int_new:N \l__ztoc_advance_row_int
+\int_new:N \l__ztoc_advance_level_int
+\bool_new:N \l__ztoc_advance_valid_bool

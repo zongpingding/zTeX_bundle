@@ -1,0 +1,177 @@
+% This is file 'ztex.sect-style-tufte.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztex.sect-style-tufte.tex}{2026/12/05}{1.0}
+  {Tufte-inspired~section~heading~and~TOC~style~definitions~for~zTeX}
+
+% Tufte-style section heading instances (parallel to 'ltx' style).
+% Activate explicitly via \zsetupsect{style=tufte} and \zsetuptoc{style=tufte}.
+\cs_new_protected:Npn \__zsect_tufte_define_if:Nn #1#2
+  {
+    \exp_args:Ne \zsect_if_class_defined:nT { \cs_to_str:N #1 }
+      { \zsect_define_title:Nnn #1 { tufte } { #2 } }
+  }
+
+\__zsect_tufte_define_if:Nn \part
+  {
+    type         = page,
+    pagestyle    = empty,
+    hang         = false,
+    space.before = 0pt \@plus .7fill,
+    space.after  = 0pt \@plus 1fill,
+    title.format = \huge\rmfamily\itshape\centering,
+    num          = \Roman{part}\par,
+    num.sep      = 0pt,
+  }
+\__zsect_tufte_define_if:Nn \chapter
+  {
+    type         = display,
+    hang         = false,
+    space.left   = 0pt,
+    space.before = 50pt,
+    space.after  = 40pt,
+    title.format = \huge\rmfamily\itshape,
+    num.format   = \huge\rmfamily\itshape,
+    num.sep      = 0pt,
+  }
+\__zsect_tufte_define_if:Nn \section
+  {
+    type         = normal,
+    space.left   = 0pt,
+    space.before = -3.5ex \@plus -1ex \@minus -.2ex,
+    space.after  = 2.3ex \@plus .2ex,
+    title.format = \normalfont\Large\rmfamily\itshape,
+    num.sep      = 1em,
+  }
+\__zsect_tufte_define_if:Nn \subsection
+  {
+    type         = normal,
+    space.left   = 0pt,
+    space.before = -3.25ex \@plus -1ex \@minus -.2ex,
+    space.after  = 1.5ex \@plus .2ex,
+    title.format = \normalfont\large\rmfamily\itshape,
+    num.sep      = 1em,
+  }
+\__zsect_tufte_define_if:Nn \subsubsection
+  {
+    type         = normal,
+    space.left   = 0pt,
+    space.before = -3ex \@plus -1ex \@minus -.2ex,
+    space.after  = 1.2ex \@plus .2ex,
+    title.format = \normalfont\normalsize\rmfamily\itshape,
+    num.sep      = 1em,
+  }
+\__zsect_tufte_define_if:Nn \paragraph
+  {
+    type         = normal,
+    title.inline = true,
+    title.after  = ,
+    space.left   = 0pt,
+    space.before = 3.25ex \@plus 1ex \@minus -.2ex,
+    space.after  = 1em,
+    title.format = \normalfont\rmfamily\itshape,
+    num.sep      = 1em,
+  }
+\__zsect_tufte_define_if:Nn \subparagraph
+  {
+    type         = normal,
+    title.inline = true,
+    title.after  = ,
+    space.left   = 1em,
+    space.before = 3.25ex \@plus 1ex \@minus -.2ex,
+    space.after  = 1em,
+    title.format = \normalfont\rmfamily\itshape,
+    num.sep      = 1em,
+  }
+
+% Tufte-style abstract-level TOC instances (no dot leaders, natural-width page after 1.2em).
+\ztex_declare_instance:nnnn { toc } { ztoc/tufte/level 1 } { default }
+  {
+    format         = \LARGE\rmfamily\itshape,
+    page.format    = \rmfamily\upshape,
+    page.width     = 0pt,
+    page.before    = \hspace{1.2em},
+    name.width     = 2em,
+    space.before   = 1.5\baselineskip \@plus 2\p@,
+    space.hang     = 2em,
+    space.left     = 0em,
+    leader.content = ,
+    leader.fill    = 0pt,
+  }
+\ztex_declare_instance:nnnn { toc } { ztoc/tufte/level 2 } { default }
+  {
+    format         = \Large\rmfamily\itshape,
+    page.format    = \rmfamily\upshape,
+    page.width     = 0pt,
+    page.before    = \hspace{1.2em},
+    name.width     = 2em,
+    space.before   = 0.85\baselineskip \@plus \p@,
+    space.hang     = 2em,
+    space.left     = 2em,
+    leader.content = ,
+    leader.fill    = 0pt,
+  }
+\ztex_declare_instance:nnnn { toc } { ztoc/tufte/level 3 } { default }
+  {
+    format         = \large\rmfamily\itshape,
+    page.format    = \rmfamily\upshape,
+    page.width     = 0pt,
+    page.before    = \hspace{1.2em},
+    name.width     = 3em,
+    space.before   = 0.4\baselineskip \@plus .5\p@,
+    space.hang     = 3em,
+    space.left     = 4em,
+    leader.content = ,
+    leader.fill    = 0pt,
+  }
+\ztex_declare_instance:nnnn { toc } { ztoc/tufte/level 4 } { default }
+  {
+    format         = \normalsize\rmfamily\itshape,
+    page.format    = \rmfamily\upshape,
+    page.width     = 0pt,
+    page.before    = \hspace{1.2em},
+    name.width     = 3.5em,
+    space.before   = 0.25\baselineskip \@plus .5\p@,
+    space.hang     = 3.5em,
+    space.left     = 6em,
+    leader.content = ,
+    leader.fill    = 0pt,
+  }
+\ztex_declare_instance:nnnn { toc } { ztoc/tufte/level 5 } { default }
+  {
+    format         = \normalsize\rmfamily\itshape,
+    page.format    = \rmfamily\upshape,
+    page.width     = 0pt,
+    page.before    = \hspace{1.2em},
+    name.width     = 4em,
+    space.before   = 0.25\baselineskip \@plus .5\p@,
+    space.hang     = 4em,
+    space.left     = 8em,
+    leader.content = ,
+    leader.fill    = 0pt,
+  }
+\ztex_declare_instance:nnnn { toc } { ztoc/tufte/level 6 } { default }
+  {
+    format         = \normalsize\rmfamily\itshape,
+    page.format    = \rmfamily\upshape,
+    page.width     = 0pt,
+    page.before    = \hspace{1.2em},
+    name.width     = 4.5em,
+    space.before   = 0.25\baselineskip \@plus .5\p@,
+    space.hang     = 4.5em,
+    space.left     = 10em,
+    leader.content = ,
+    leader.fill    = 0pt,
+  }

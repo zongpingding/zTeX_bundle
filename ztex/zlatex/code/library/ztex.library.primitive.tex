@@ -1,18 +1,36 @@
-\ProvidesExplFile{ztex.library.primitive.tex}
-  {2025/09/20}{\ztex@versi@n}
-  {primitive~library~for~ztex}
+% This is file 'ztex.library.primitive.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_library:nnn { primitive } { 2025/09/20 }
+  { Engine~primitive~control~wrappers }
+\ztex_require_deps:n
+  {
+    module = { log },
+  }
 
 
-%% collect primitives from different engines
+% collect primitives from different engines
 % avoid pdf compression
 % 1. https://tex.stackexchange.com/a/483040/294585
 % 2. https://tex.stackexchange.com/a/454235/294585
 \NewDocumentCommand{\uncompressPDF}{}
   {
-    % >> from expl3:
+    % From expl3:
     \pdf_uncompress:
 
-    % >> manually set:
+    % Manually set:
     % \sys_if_engine_pdftex:T
     %   {
     %     \tex_pdfcompresslevel:D = 0

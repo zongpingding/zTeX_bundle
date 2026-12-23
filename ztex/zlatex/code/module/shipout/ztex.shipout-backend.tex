@@ -1,0 +1,66 @@
+% This is file 'ztex.shipout-backend.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { shipout } { backend }
+  { 2026/12/05 } { Kernel~PDF~media-size~and~page-rotate~adapter }
+\zlog_define:nnn { shipout } { shipout-backend }
+  {Per-page~paper~sizes~require~pdfTeX/LuaTeX~in~PDF~mode,~or~XeTeX.}
+\bool_new:N \g__zshipout_backend_rotate_dirty_bool
+\prg_new_conditional:Npnn \zshipout_paper_if_supported: {p,TF}
+  {\bool_if:nTF {\sys_if_engine_xetex_p: || \sys_if_output_pdf_p:}
+    {\prg_return_true:}{\prg_return_false:}}
+\cs_new_protected:Npn \__zshipout_backend_paper:nn #1#2
+  {
+    \zshipout_paper_if_supported:TF
+      {\pdf_pagesize_gset:nn {#1}{#2}}
+      {} % Static DVI sizing remains with the document's original driver.
+  }
+\cs_new_protected:Npn \__zshipout_backend_pdf_rotate:n #1
+  {
+    \zshipout_paper_if_supported:TF
+      {
+        \sys_if_engine_xetex:TF
+          { } % Handled inside shipout/background so \special stays in the shipped page box.
+          {
+            \int_compare:nNnTF { #1 } = { 0 }
+              {
+                \bool_if:NT \g__zshipout_backend_rotate_dirty_bool
+                  {
+                    \sys_if_engine_luatex:TF
+                      { \tex_global:D \pdfvariable~pageattr { } }
+                      { \tex_global:D \pdfpageattr { } }
+                    \bool_gset_false:N \g__zshipout_backend_rotate_dirty_bool
+                  }
+              }
+              {
+                \sys_if_engine_luatex:TF
+                  { \tex_global:D \pdfvariable~pageattr { /Rotate~#1 } }
+                  { \tex_global:D \pdfpageattr { /Rotate~#1 } }
+                \bool_gset_true:N \g__zshipout_backend_rotate_dirty_bool
+              }
+          }
+      }
+      { }
+  }
+\cs_generate_variant:Nn \__zshipout_backend_pdf_rotate:n { e }
+\cs_new_protected:Npn \__zshipout_backend_pdf_rotate_xetex:n #1
+  {
+    \sys_if_engine_xetex:T
+      {
+        \int_compare:nNnF { #1 } = { 0 }
+          { \special { pdf:~put~@thispage~<</Rotate~#1>> } }
+      }
+  }
+\cs_generate_variant:Nn \__zshipout_backend_pdf_rotate_xetex:n { e }

@@ -1,0 +1,107 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuplayout{columns=twocolumn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=170mm,paper-height=220mm,
+  left=17mm,right=17mm,top=20mm,bottom=22mm,head-height=18pt,column-sep=7mm}
+\NewMarkClass{tc-review}
+\zdefinepagestyle{tc-review}{
+  head-format=\small,
+  foot-format=\scriptsize,
+  head-inner-width=.45\textwidth,
+  head-outer-width=fill,
+  head-rule-width=.4pt,
+  inner-head={\small 首条：\FirstMark{tc-review}},
+  outer-head={\small 末条：\LastMark{tc-review}},
+  center-foot={\thepage}
+}
+\title{标准双栏}
+\author{zTeX}
+\date{}
+\ExplSyntaxOn
+\NewDocumentCommand \TCReviewLines {mm}
+  {
+    \int_step_inline:nn {#2}
+      {
+        \noindent\textbf{#1--##1。}
+        \exp_args:Nne\InsertMark{tc-review}{#1--##1}
+        \label{tc-demo:#1:##1}
+        这些正文只排版一次，首片应接着前文，在当前栏剩余空间起排；
+        余文先到同页下一栏，再到下一页。
+        \int_compare:nNnT { \int_mod:nn {##1}{8} } = {1}
+          {\footnote{#1~第~##1~段的短脚注。编号和正文所属位置分别选择。}}
+        \par
+      }
+  }
+\NewDocumentCommand \TCReviewLongNote {}
+  {
+    \color{blue!65!black}\sffamily\small
+    \int_step_inline:nn {32}
+      {
+        长注第~##1~段：颜色、字体、次序与同一编号跨栏保留。
+        内部公式 \(a^2+b^2=c^2\) 与文字都只排版一次。
+        \int_compare:nNnT{##1}={1}{\label{tc-demo:long:start}}
+        \int_compare:nNnT{##1}={16}{\label{tc-demo:long:middle}}
+        \int_compare:nNnT{##1}={32}{\label{tc-demo:long:end}}
+        \par
+      }
+  }
+\ExplSyntaxOff
+\begin{document}
+\maketitle
+\pagestyle{tc-review}
+\section{利用当前栏余量起排}
+本样例使用标准 twocolumn。页面上先有这段前文，下面的长框应紧接着它，
+而不是因为整框很长就从新空栏开始。跨栏 / 跨页的位置由当前真实余量决定。
+
+\noindent\textbf{首片应从这段话之后开始。}
+\begin{zframed}[style=open,background=teal!4,rule-color=teal!70!black]
+  {\color{blue!65!black}\TCReviewLines{框尾}{30}}
+\end{zframed}
+离开框后恢复黑色。此模式的脚注在框尾；第一个正文标签在
+第~\pageref{tc-demo:框尾:1}~页，最后一个在第~\pageref{tc-demo:框尾:30}~页。
+
+\clearpage
+\section{脚注随实际分片}
+前文占据当前栏的一部分，下面的首片仍应接在本段之后。
+脚注按引注行归属分片，换栏后不会提前输出后栏的脚注。
+\begin{zframed}[footnote-placement=fragment,style=open,
+  rule-color=orange!75!black,background=orange!4]
+  \TCReviewLines{分片}{26}
+\end{zframed}
+框后恢复普通正文。
+
+\clearpage
+\section{栏底脚注与原生内框}
+这里先有普通页面脚注\footnote{普通脚注和框内页面脚注共用当前栏的 footins。}。
+下面窄框的页面脚注仍按当前栏宽排版，不随窄框缩小。
+\begin{zframed}[footnote-placement=page,footnote-numbering=document,
+  width=.88\linewidth,align=center,style=open,rule-color=violet!70!black]
+  \TCReviewLines{栏底}{24}
+  \begin{zframed}[footnote-placement=page,footnote-numbering=inherit,style=leftbar]
+    内框保持整体，页面脚注向外传递\footnote{\label{tc-demo:nested}
+      这条脚注在实际所属栏的底部，而不是内框末尾。}。
+  \end{zframed}
+\end{zframed}
+内框脚注编号~\ref{tc-demo:nested}，位于第~\pageref{tc-demo:nested}~页。
+
+\clearpage
+\section{长脚注跨栏与后段链接}
+\begin{zframed}[footnote-placement=page,footnote-numbering=document,
+  style=open,rule-color=blue!65!black]
+  这段短正文带一条混合数学文字的蓝色长注\footnote{\TCReviewLongNote}。
+  框在自己的正文结束后结束，后续栏的续注不会生成空框。
+\end{zframed}
+这是框后的黑色正文，可以早于长注末尾出现。起始、中段和末段的标签分别在
+第~\pageref{tc-demo:long:start}、\pageref{tc-demo:long:middle}、
+\pageref{tc-demo:long:end}~页；请点击页码检查各自位置。
+同一物理页上可以有左右两栏，页码相同不表示链接应到同一个位置。
+\clearpage
+
+\onecolumn
+\section{返回单栏}
+\begin{zframed}[style=open,background=teal!4]
+  onecolumn 之后恢复正常单栏宽度。双栏适配不改默认 page 页式，不改变框的公开键。
+\end{zframed}
+本轮仅支持标准双栏；活跃 multicols 中的框和外框中的多栏正文继续由后续适配处理。
+\end{document}

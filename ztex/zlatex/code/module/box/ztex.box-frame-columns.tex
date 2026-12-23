@@ -1,0 +1,202 @@
+% This is file 'ztex.box-frame-columns.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-columns }
+  { 2026/11/15 } { Streaming~outer~multi-column~frames }
+% C3 owns one decoration around each accepted multi-column region. It does
+% not collect that region in an inner vbox before multicol sees the page.
+\bool_new:N \l__zframe_columns_bool
+\bool_new:N \l__zframe_columns_star_bool
+\int_new:N \g__zframe_columns_segment_int
+\tl_new:N \l__zframe_columns_view_tl
+\str_new:N \l__zframe_columns_policy_str
+\dim_new:N \l__zframe_columns_overhead_dim
+\dim_new:N \l__zframe_columns_continuation_dim
+\dim_new:N \g__zframe_columns_overhead_dim
+\dim_new:N \l__zframe_columns_tail_height_dim
+\box_new:N \l__zframe_columns_row_box
+\zlog_define:nnn { box } { frame-columns-context }
+  { Streaming~outer~column~frames~do~not~support~#1. }
+
+\cs_new_protected:Npn \zbox_frame_columns_begin:nnn #1#2#3
+  {
+    \par\group_begin:
+      \bool_if:nT {\mode_if_inner_p: || \l__zframe_multicol_active_bool}
+        { \zlog_fatal:nnn { box } { frame-columns-context }{nested~column~hosts} }
+      \__zframe_defaults:
+      \keys_set:nn {ztex/box/frame}
+        {footnote-placement=page,footnote-numbering=document,#1}
+      \str_if_eq:VnF \l__zframe_note_placement_str {page}
+        { \zlog_fatal:nnn { box } { frame-columns-context }{outer~notes~other~than~page} }
+      \str_if_eq:VnF \l__zframe_note_numbering_str {document}
+        { \zlog_fatal:nnn { box } { frame-columns-context }{outer~local~note~numbering} }
+      \bool_if:NF \l__zframe_breakable_bool
+        { \zlog_fatal:nnn { box } { frame-columns-context }{breakable=false} }
+      \__zframe_resolve:
+      \dim_set:Nn \l__zframe_allocation_dim {\linewidth}
+      \dim_set:Nn \l__zframe_origin_dim {\@totalleftmargin}
+      \int_gincr:N \g__zframe_id_int
+      \int_set_eq:NN \l__zframe_id_int \g__zframe_id_int
+      \int_zero:N \l__zframe_segment_int
+      \int_gzero:N \g__zframe_columns_segment_int
+      \str_set:Nn \l__zframe_state_str {collecting}
+      \str_set_eq:NN \l__zframe_columns_policy_str \l__zframe_footnotes_str
+      \__zframe_deferred_view_save:
+      \tl_set_eq:NN \l__zframe_columns_view_tl \l__zframe_deferred_view_tl
+      \__zframe_hook:n {before}
+      \addvspace{\l__zframe_before_tl}
+      \bool_set_true:N \l__zframe_columns_bool
+      \bool_set:Nn \l__zframe_columns_star_bool {#3}
+      \__zframe_multicol_enable:
+      \cs_set_eq:NN \page@sofar \__zframe_columns_row:
+      \linewidth=\l__zframe_content_width_dim
+      \@totalleftmargin=0pt
+      \multicolsep=0pt
+      % There is no unconditional premulticols fresh-page threshold: the
+      % planner checks the first real object against the available region.
+      \bool_if:NTF \l__zframe_columns_star_bool
+        { \begin{multicols*}{#2}[][0pt] }
+        { \begin{multicols}{#2}[][0pt] }
+      \__zframe_hook:n {body/before}
+      \ignorespaces
+  }
+
+\cs_new_protected:Npn \zbox_frame_columns_end:
+  {
+      \par\__zframe_hook:n {body/after}
+      \bool_if:NTF \l__zframe_columns_star_bool
+        { \end{multicols*} } { \end{multicols} }
+      \addvspace{\l__zframe_after_tl}
+      \int_set_eq:NN \l__zframe_segment_int \g__zframe_columns_segment_int
+      \__zframe_hook:n {after}
+    \group_end:\ignorespacesafterend
+  }
+
+% Reserve the larger of the terminal and continuation overheads for this
+% actual region. Declared geometry is pure; callbacks only run at adoption.
+\cs_new_protected:Npn \__zframe_mcf_outer_capacity:
+  {
+    \bool_if:NT \l__zframe_columns_bool
+      {
+        \group_begin:
+          \globalcolorsfalse
+          \l__zframe_columns_view_tl
+          \int_compare:nNnTF {\g__zframe_columns_segment_int}={0}
+            {\__zframe_geometry:n{first}} {\__zframe_geometry:n{middle}}
+          \dim_set:Nn \l__zframe_columns_continuation_dim
+            {\l__zframe_top_dim+\l__zframe_bottom_dim}
+          \int_compare:nNnTF {\g__zframe_columns_segment_int}={0}
+            {\__zframe_geometry:n{whole}} {\__zframe_geometry:n{last}}
+          \dim_gset:Nn \g__zframe_columns_overhead_dim
+            {\dim_max:nn {\l__zframe_columns_continuation_dim}
+              {\l__zframe_top_dim+\l__zframe_bottom_dim}}
+        \group_end:
+        \dim_set_eq:NN \l__zframe_columns_overhead_dim \g__zframe_columns_overhead_dim
+        \dim_sub:Nn \l__zframe_mcf_capacity_dim {\l__zframe_columns_overhead_dim}
+        \dim_compare:nNnF {\l__zframe_mcf_capacity_dim}>{0pt}
+          {
+            \dim_compare:nNnTF{\box_ht_plus_dp:N\partial@page}>{0pt}
+              {\dim_zero:N\l__zframe_mcf_capacity_dim}
+              {\zlog_fatal:nnn { box } { frame-columns-context }{nonpositive~column~height}}
+          }
+      }
+  }
+
+\cs_new_eq:NN \__zframe_columns_native_row: \page@sofar
+\cs_new_protected:Npn \__zframe_columns_row:
+  {
+    \bool_if:nT
+      { \l__zframe_columns_star_bool && \g__zframe_mcf_end_bool
+        && \seq_if_empty_p:N \g__zframe_mcf_records_seq }
+      { \__zframe_columns_natural_tail: }
+    % The full-width prefix or a long page-note continuation may occupy a
+    % physical page without any column body. Do not decorate an empty row.
+    \dim_compare:nNnT{\l__zframe_mcf_height_dim}>{0pt}
+      {\__zframe_columns_render_row:}
+  }
+
+% A star tail keeps its already selected column breaks. The planner's page
+% capacity is not its content height: fixed-height column wrappers include
+% unused bottom space, especially when only the first column is populated.
+% Repack the accepted nodes, never the source, to their tallest natural
+% extent. Equal heights preserve top alignment and native column assembly;
+% the existing flush/ragged glue still governs spacing inside that extent.
+\cs_new_protected:Npn \__zframe_columns_natural_tail:
+  {
+    \dim_zero:N \l__zframe_columns_tail_height_dim
+    \process@cols \mult@rightbox
+      {
+        \setbox\count@\vbox{\unvbox\count@}
+        \dim_set:Nn \l__zframe_columns_tail_height_dim
+          { \dim_max:nn {\l__zframe_columns_tail_height_dim}
+              {\ht\count@+\dp\count@} }
+      }
+    % Unpacking also releases any finite glue shrink used by the accepted
+    % column. Its natural extent can therefore exceed the selected height.
+    % Keep that already accepted budget when the content was not oversized;
+    % otherwise the returned row can trigger this output routine again and
+    % acquire another frame overhead on every pass.
+    \bool_if:NF \l__zframe_mcf_oversize_bool
+      {
+        \dim_set:Nn \l__zframe_columns_tail_height_dim
+          { \dim_min:nn {\l__zframe_columns_tail_height_dim}
+              {\l__zframe_mcf_height_dim} }
+      }
+    \process@cols \mult@rightbox
+      {
+        \setbox\count@\vbox to\l__zframe_columns_tail_height_dim
+          {
+            \dim_compare:nNnT {\ht\count@+\dp\count@}={0pt}{\vfil}
+            \unvbox\count@
+          }
+      }
+    \dim_set_eq:NN \l__zframe_mcf_height_dim \l__zframe_columns_tail_height_dim
+  }
+\cs_new_protected:Npn \__zframe_columns_render_row:
+  {
+    \vbox_set:Nn \l__zframe_columns_row_box {\__zframe_columns_native_row:}
+    \group_begin:
+      \globalcolorsfalse
+      \l__zframe_columns_view_tl
+      \box_set_eq:NN \l__zframe_piece_box \l__zframe_columns_row_box
+      \bool_if:nTF
+        {\g__zframe_mcf_end_bool && \seq_if_empty_p:N \g__zframe_mcf_records_seq}
+        {
+          \int_compare:nNnTF {\g__zframe_columns_segment_int}={0}
+            {\__zframe_geometry:n{whole}} {\__zframe_geometry:n{last}}
+        }
+        {
+          \int_compare:nNnTF {\g__zframe_columns_segment_int}={0}
+            {\__zframe_geometry:n{first}} {\__zframe_geometry:n{middle}}
+        }
+      \int_gincr:N \g__zframe_columns_segment_int
+      \int_set_eq:NN \l__zframe_segment_int \g__zframe_columns_segment_int
+      \nointerlineskip
+      \hbox:n
+        {\kern\l__zframe_origin_dim
+         \hbox_to_wd:nn {\l__zframe_allocation_dim}
+           {\str_if_eq:VnF\l__zframe_align_str{left}{\hss}
+            \__zframe_render:
+            \str_if_eq:VnF\l__zframe_align_str{right}{\hss}}}
+      \nointerlineskip
+    \group_end:
+  }
+
+\NewDocumentEnvironment {zframecolumns} {O{} m}
+  {\zbox_frame_columns_begin:nnn{#1}{#2}{\c_false_bool}}
+  {\zbox_frame_columns_end:}
+\NewDocumentEnvironment {zframecolumns*} {O{} m}
+  {\zbox_frame_columns_begin:nnn{#1}{#2}{\c_true_bool}}
+  {\zbox_frame_columns_end:}

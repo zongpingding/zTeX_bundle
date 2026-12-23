@@ -1,0 +1,79 @@
+% XiaoShan custom slide theme built with \zdefineslidetheme on zbeamer.
+\documentclass{zbeamer}
+\usepackage{pgfornament-han}
+\usepackage{lipsum}
+
+\ExplSyntaxOn
+\cs_new_protected:Npn \__xiaoshan_ornament_bar:nn #1#2
+  {
+    \hbox_to_wd:nn { \dim_eval:n { #1 } }
+      {
+        \leaders \hbox { \pgfornamenthan [ color = #2, scale = 0.05 ] { 39 } }
+          \hfill
+      }
+  }
+\zslidecomponentnew { xiaoshan/ornament }
+  {
+    \put(0, -.25cm)
+      {
+        \makebox [ \paperwidth ] [ l ]
+          {
+            { \color { green!25!gray } \rule [ -3pt ] { \paperwidth } { .51em } }
+            \kern-\paperwidth\relax
+            \exp_args:Ne \__xiaoshan_ornament_bar:nn
+              { \fp_to_dim:n { \dim_to_fp:n { \paperwidth } * \zslideprogress { content } } }
+              { teal!60!black }
+          }
+      }
+  }
+\zdefineslidetheme { XiaoShan }
+  {
+    parent             = AnnArbor,
+    default-colortheme = Spruce,
+    UL                 = { text = },
+    UR                 = { text = },
+    BL                 = { text = },
+    BC                 = { text = },
+    BR                 = { text = \zslidepagenumber },
+  }
+\ExplSyntaxOff
+
+\zslidelayoutset{headline-height=.5cm,frametitle-height=2em,footline-height=1.5em}
+\zsetupslide{theme=XiaoShan}
+\zslidecomponentset{decoration=xiaoshan/ornament}
+\zsetupslidecolor{
+  head-left={bg=white},head-right={bg=white},
+  foot-left={bg=white},foot-center={bg=white},foot-right={bg=white}
+}
+\zsetupsectformat\subsection{
+  explicit = true,
+  code     = {%
+    \vskip.5em\relax
+    \par\noindent
+    {\bfseries \zsecnum\kern2pt\relax \zsecname}%
+    \par\vskip.5em\relax
+  },
+}
+
+\title{XiaoShan Slide Theme}
+\author{Eureka}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{First Section}
+\lipsum[1][1-3]
+
+\section{Second Section}
+\lipsum[1][1-3]
+
+\section{Third Section}
+\subsection{First Subsection}
+\lipsum[2][1-4]
+
+\section{Fourth Section}
+\lipsum[3][1-4]
+\subsection{Second Subsection}
+\lipsum[3][1-4]
+\end{document}

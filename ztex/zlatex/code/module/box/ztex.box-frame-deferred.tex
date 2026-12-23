@@ -1,0 +1,579 @@
+% This is file 'ztex.box-frame-deferred.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-deferred }
+  { 2026/11/14 } { Deferred~frame~range~protocol }
+\cs_if_exist:NT \__zframe_deferred_begin:nn {\tex_endinput:D}
+
+% Private C2 building block, loaded explicitly by its host. It does not
+% install an output routine or enable breakable frames inside multicols.
+% Source records own immutable views and a live tail. A plan owns copies;
+% rejected plans never consume source material or invoke drawing callbacks.
+\zlog_define:nnn { box } { frame-deferred-handle }
+  { Invalid~deferred~frame~#1. }
+\zlog_define:nnn { box } { frame-deferred-stale }
+  { Deferred~plan~#1~does~not~match~its~source~revision. }
+\zlog_define:nnn { box } { frame-deferred-context }
+  { Deferred~collection~needs~frame~or~fragment~footnotes~and~a~top-level~source. }
+\zlog_define:nnn { box } { frame-deferred-empty }
+  { Deferred~plan~#1~has~no~accepted~pieces. }
+
+\int_new:N \g__zframe_deferred_source_int
+\int_new:N \g__zframe_deferred_plan_int
+\int_new:N \g__zframe_deferred_pool_int
+\seq_new:N \g__zframe_deferred_free_seq
+\prop_new:N \g__zframe_deferred_body_prop
+\prop_new:N \g__zframe_deferred_view_prop
+\prop_new:N \g__zframe_deferred_context_prop
+\prop_new:N \g__zframe_deferred_revision_prop
+\prop_new:N \g__zframe_deferred_segment_prop
+\prop_new:N \g__zframe_deferred_color_prop
+\prop_new:N \g__zframe_deferred_busy_prop
+\prop_new:N \g__zframe_deferred_plan_owner_prop
+\prop_new:N \g__zframe_deferred_plan_revision_prop
+\prop_new:N \g__zframe_deferred_plan_body_prop
+\prop_new:N \g__zframe_deferred_plan_segment_prop
+\prop_new:N \g__zframe_deferred_plan_pieces_prop
+\prop_new:N \g__zframe_deferred_plan_height_prop
+\prop_new:N \g__zframe_deferred_piece_height_prop
+\tl_new:N \l__zframe_deferred_source_tl
+\tl_new:N \l__zframe_deferred_plan_tl
+\tl_new:N \l__zframe_deferred_box_tl
+\tl_new:N \l__zframe_deferred_tail_tl
+\tl_new:N \l__zframe_deferred_view_tl
+\tl_new:N \l__zframe_deferred_context_tl
+\tl_new:N \l__zframe_deferred_pieces_tl
+\tl_new:N \l__zframe_deferred_color_tl
+\tl_new:N \l__zframe_deferred_color_spec_tl
+\tl_new:N \l__zframe_deferred_body_color_tl
+\bool_new:N \g__zframe_deferred_accepted_bool
+\box_new:N \l__zframe_deferred_best_piece_box
+\box_new:N \l__zframe_deferred_best_tail_box
+\dim_new:N \l__zframe_deferred_low_dim
+\dim_new:N \l__zframe_deferred_high_dim
+
+% Box names are recycled; source/plan IDs are not. Old handles therefore
+% cannot accidentally name a newly allocated record after a release.
+
+\cs_new_protected:Npn \__zframe_deferred_pool_take:N #1
+  {
+    \seq_if_empty:NTF \g__zframe_deferred_free_seq
+      {
+        \int_gincr:N \g__zframe_deferred_pool_int
+        \tl_set:Ne #1 { g__zframe_deferred_pool_\int_use:N \g__zframe_deferred_pool_int _box }
+        \box_new:c { #1 }
+      }
+      { \seq_gpop_left:NN \g__zframe_deferred_free_seq #1 }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_pool_free:n #1
+  {
+    \box_gclear:c { #1 }
+    \prop_gremove:Nn \g__zframe_deferred_piece_height_prop {#1}
+    \seq_gput_right:Nn \g__zframe_deferred_free_seq { #1 }
+  }
+
+% Resolve standard color expressions now, including source-local colorlets.
+% Custom decoration commands remain tokens and run only at commit time.
+
+\cs_new_protected:Npn \__zframe_deferred_color_save:nN #1#2
+  {
+    \exp_args:NV \extractcolorspec #2 \l__zframe_deferred_color_spec_tl
+    \tl_put_right:Ne \l__zframe_deferred_view_tl
+      { \exp_not:N \__zframe_deferred_color_restore:nnn { #1 }
+        \exp_not:V \l__zframe_deferred_color_spec_tl }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_color_restore:nnn #1#2#3
+  {
+    \definecolor { zframe-deferred-#1 } { #2 } { #3 }
+    \tl_set:cn { l__zframe_#1_tl } { zframe-deferred-#1 }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_view_save:
+  {
+    \tl_clear:N \l__zframe_deferred_view_tl
+    \clist_map_inline:nn
+      { padding_left,padding_right,padding_top,padding_bottom,
+        rule_left,rule_right,rule_top,rule_bottom,rule_width }
+      {
+        \tl_put_right:Ne \l__zframe_deferred_view_tl
+          { \exp_not:N \tl_set:cn { l__zframe_##1_tl }
+              { \dim_eval:n { \use:c { l__zframe_##1_tl } } } }
+      }
+    \clist_map_inline:nn { before,after }
+      {
+        \tl_put_right:Ne \l__zframe_deferred_view_tl
+          { \exp_not:N \tl_set:cn { l__zframe_##1_tl }
+              { \skip_eval:n { \use:c { l__zframe_##1_tl } } } }
+      }
+    \clist_map_inline:nn { whole,first,middle,last }
+      {
+        \tl_put_right:Ne \l__zframe_deferred_view_tl
+          { \exp_not:N \tl_set:cn { l__zframe_##1_decoration_tl }
+              { \exp_not:v { l__zframe_##1_decoration_tl } } }
+        \tl_put_right:Ne \l__zframe_deferred_view_tl
+          { \exp_not:N \tl_set:cn { l__zframe_##1_overlay_tl }
+              { \exp_not:v { l__zframe_##1_overlay_tl } } }
+        \clist_map_inline:nn { extra_top,extra_bottom }
+          {
+            \tl_put_right:Ne \l__zframe_deferred_view_tl
+              { \exp_not:N \tl_set:cn { l__zframe_##1_####1_tl }
+                  { \dim_eval:n { \use:c { l__zframe_##1_####1_tl } } } }
+          }
+      }
+    \clist_map_inline:nn
+      { outer_width,content_width,left,right,allocation,origin }
+      {
+        \tl_put_right:Ne \l__zframe_deferred_view_tl
+          { \exp_not:N \dim_set:cn { l__zframe_##1_dim }
+              { \dim_use:c { l__zframe_##1_dim } } }
+      }
+    \tl_put_right:Ne \l__zframe_deferred_view_tl
+      {
+        \exp_not:N \int_set:Nn \exp_not:N \l__zframe_id_int { \zframeid }
+        \exp_not:N \str_set:Nn \exp_not:N \l__zframe_align_str { \l__zframe_align_str }
+        \exp_not:N \str_set:Nn \exp_not:N \l__zframe_note_placement_str
+          { \l__zframe_note_placement_str }
+        \exp_not:N \fp_set:Nn \exp_not:N \l__zframe_note_max_ratio_fp
+          { \fp_use:N \l__zframe_note_max_ratio_fp }
+        \exp_not:N \dim_set:Nn \exp_not:N \l__zframe_notes_smallskip_dim
+          { \dim_use:N \l__zframe_notes_smallskip_dim }
+        \exp_not:N \bool_set_false:N \exp_not:N \l__zframe_note_active_bool
+        \exp_not:N \bool_set_false:N \exp_not:N \l__zframe_page_owner_bool
+        \exp_not:N \int_zero:N \exp_not:N \l__zframe_page_begin_int
+        \exp_not:N \int_zero:N \exp_not:N \l__zframe_page_end_int
+      }
+    \bool_if:NTF \l__zframe_note_ratio_active_bool
+      { \tl_put_right:Nn \l__zframe_deferred_view_tl { \bool_set_true:N \l__zframe_note_ratio_active_bool } }
+      { \tl_put_right:Nn \l__zframe_deferred_view_tl { \bool_set_false:N \l__zframe_note_ratio_active_bool } }
+    \bool_if:NTF \l__zframe_open_bool
+      { \tl_put_right:Nn \l__zframe_deferred_view_tl { \bool_set_true:N \l__zframe_open_bool } }
+      { \tl_put_right:Nn \l__zframe_deferred_view_tl { \bool_set_false:N \l__zframe_open_bool } }
+    \tl_set:Ne \l__zframe_deferred_context_tl
+      {
+        \exp_not:N \fontencoding { \f@encoding }
+        \exp_not:N \fontfamily { \f@family }
+        \exp_not:N \fontseries { \f@series }
+        \exp_not:N \fontshape { \f@shape }
+        \exp_not:N \fontsize { \f@size } { \f@baselineskip }
+        \exp_not:N \selectfont
+        \exp_not:N \cs_set:Npn \exp_not:N \current@color { \exp_not:o { \current@color } }
+        \exp_not:N \set@color
+      }
+    \__zframe_deferred_color_save:nN { rule_color } \l__zframe_rule_color_tl
+    \tl_if_empty:NTF \l__zframe_background_tl
+      { \tl_put_right:Nn \l__zframe_deferred_view_tl { \tl_clear:N \l__zframe_background_tl } }
+      {
+        \tl_if_eq:NnTF \l__zframe_background_tl { none }
+          { \tl_put_right:Nn \l__zframe_deferred_view_tl { \tl_set:Nn \l__zframe_background_tl { none } } }
+          { \__zframe_deferred_color_save:nN { background } \l__zframe_background_tl }
+      }
+  }
+
+% This source collector deliberately stays outside active multicol support.
+% Its end returns a global handle, not typeset output or a captured argument.
+
+\cs_new_protected:Npn \__zframe_deferred_begin:nn #1#2
+  {
+    \bool_gset_true:N \g__zframe_force_boxed_bool
+    \__zframe_begin:nnn { #1 } { \set@color #2 }
+      {
+        \bool_lazy_or:nnT
+          { !\l__zframe_breakable_bool }
+          { \str_if_eq_p:Vn \l__zframe_note_placement_str { page }
+            && !\l__zframe_columns_active_bool }
+          { \zlog_error:nn { box } { frame-deferred-context } }
+        % Keep interception outside the body's color group so its final
+        % aftergroup pop is recorded too. Reuse the existing color protocol;
+        % no extra mark class or special allocator order is introduced.
+        \__zframe_color_collect_begin:
+        \cs_set_eq:NN \__zframe_notes_print: \__zframe_deferred_notes_print:
+      }
+  }
+% Frame-end notes have their own independently collected color records.
+% Suspend the body's backend stack around them, then resume that same stack.
+% This leaves the source declarations and their scheduled group-end pops
+% intact; the boundary records describe the actual concatenated node list.
+
+\cs_new_eq:NN \__zframe_deferred_original_notes_print: \__zframe_notes_print:
+
+\cs_new_protected:Npn \__zframe_deferred_notes_print:
+  {
+    \box_if_empty:NF \g__zframe_notes_box
+      {
+        \tl_clear:N \l__zframe_deferred_body_color_tl
+        \seq_map_inline:Nn \g__zframe_color_stack_seq
+          {
+            \tl_put_right:Nn \l__zframe_deferred_body_color_tl
+              { \__zframe_color_item:n { ##1 } }
+          }
+        \exp_args:NV \__zframe_color_close:n \l__zframe_deferred_body_color_tl
+        \tex_marks:D \g__zframe_note_start_marks { { 0 } { } }
+        \__zframe_deferred_original_notes_print:
+          \l__zframe_deferred_body_color_tl
+        \__zframe_note_record:
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_end:N #1
+  {
+    \__zframe_collect_end:
+    \__zframe_color_collect_end:
+    \cs_set_eq:NN \set@color \__zframe_color_source_set:
+    \cs_set_eq:NN \reset@color \__zframe_color_source_reset:
+    \bool_set_false:N \l__zframe_color_collecting_bool
+    \seq_if_empty:NF \l__zframe_page_boxes_seq
+      { \zlog_error:nn { box } { frame-deferred-context } }
+    \int_gincr:N \g__zframe_deferred_source_int
+    \tl_set:Ne \l__zframe_deferred_source_tl { \int_use:N \g__zframe_deferred_source_int }
+    \tl_gset_eq:NN #1 \l__zframe_deferred_source_tl
+    \__zframe_deferred_pool_take:N \l__zframe_deferred_box_tl
+    \box_gset_eq:cN { \l__zframe_deferred_box_tl } \l__zframe_body_box
+    \__zframe_deferred_view_save:
+    \prop_gput:NVV
+      \g__zframe_deferred_body_prop
+      \l__zframe_deferred_source_tl
+      \l__zframe_deferred_box_tl
+    \prop_gput:NVV
+      \g__zframe_deferred_view_prop
+      \l__zframe_deferred_source_tl
+      \l__zframe_deferred_view_tl
+    \prop_gput:NVV
+      \g__zframe_deferred_context_prop
+      \l__zframe_deferred_source_tl
+      \l__zframe_deferred_context_tl
+    \prop_gput:NVn \g__zframe_deferred_revision_prop \l__zframe_deferred_source_tl { 0 }
+    \prop_gput:NVn \g__zframe_deferred_segment_prop \l__zframe_deferred_source_tl { 0 }
+    \prop_gput:NVn \g__zframe_deferred_color_prop \l__zframe_deferred_source_tl { }
+    \__zframe_deferred_notes_save:
+    \__zframe_fragment_release:
+    \__zframe_page_release:
+    \__zframe_hook:n { after }
+    \group_end:
+    \ignorespacesafterend
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_check_source:n #1
+  {
+    \prop_if_in:NnF \g__zframe_deferred_body_prop { #1 }
+      { \zlog_error:nnn { box } { frame-deferred-handle } { source~#1 } }
+    \prop_if_in:NnT \g__zframe_deferred_busy_prop { #1 }
+      { \zlog_error:nnn { box } { frame-deferred-handle } { busy~source~#1 } }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_check_plan:n #1
+  {
+    \prop_if_in:NnF \g__zframe_deferred_plan_owner_prop { #1 }
+      { \zlog_error:nnn { box } { frame-deferred-handle } { plan~#1 } }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_if_done:nTF #1
+  { \exp_args:Ne \__zframe_deferred_if_done_aux:nTF { #1 } }
+
+\cs_new_protected:Npn \__zframe_deferred_if_done_aux:nTF #1#2#3
+  {
+    \__zframe_deferred_check_source:n { #1 }
+    \prop_get:NnN \g__zframe_deferred_body_prop { #1 } \l__zframe_deferred_box_tl
+    \box_if_empty:cTF { \l__zframe_deferred_box_tl }
+      { \__zframe_deferred_notes_if_done:nnTF { source } { #1 } { #2 } { #3 } }
+      { #3 }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_plan_if_done:nTF #1
+  { \exp_args:Ne \__zframe_deferred_plan_if_done_aux:nTF { #1 } }
+
+\cs_new_protected:Npn \__zframe_deferred_plan_if_done_aux:nTF #1#2#3
+  {
+    \__zframe_deferred_check_plan:n { #1 }
+    \prop_get:NnN \g__zframe_deferred_plan_body_prop { #1 } \l__zframe_deferred_box_tl
+    \box_if_empty:cTF { \l__zframe_deferred_box_tl }
+      { \__zframe_deferred_notes_if_done:nnTF { plan } { #1 } { #2 } { #3 } }
+      { #3 }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_plan:nN #1#2
+  { \exp_args:Ne \__zframe_deferred_plan_aux:nN { #1 } #2 }
+
+\cs_new_protected:Npn \__zframe_deferred_plan_aux:nN #1#2
+  {
+    \__zframe_deferred_check_source:n { #1 }
+    \int_gincr:N \g__zframe_deferred_plan_int
+    \tl_gset:Ne #2{ \int_use:N \g__zframe_deferred_plan_int }
+    \__zframe_deferred_pool_take:N \l__zframe_deferred_box_tl
+    \prop_get:NnN \g__zframe_deferred_body_prop { #1 } \l__zframe_deferred_tail_tl
+    \box_gset_eq:cc { \l__zframe_deferred_box_tl } { \l__zframe_deferred_tail_tl }
+    \prop_gput:NVn \g__zframe_deferred_plan_owner_prop #2{ #1 }
+    \prop_gput:NVV \g__zframe_deferred_plan_body_prop #2\l__zframe_deferred_box_tl
+    \prop_gput:NVn \g__zframe_deferred_plan_pieces_prop #2{ }
+    \prop_gput:NVn \g__zframe_deferred_plan_height_prop #2{ 0pt }
+    \prop_get:NnN \g__zframe_deferred_revision_prop { #1 } \l_tmpa_tl
+    \prop_gput:NVV \g__zframe_deferred_plan_revision_prop #2\l_tmpa_tl
+    \prop_get:NnN \g__zframe_deferred_segment_prop { #1 } \l_tmpa_tl
+    \prop_gput:NVV \g__zframe_deferred_plan_segment_prop #2\l_tmpa_tl
+    \__zframe_deferred_notes_plan:nN { #1 } #2
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_take:nnTF #1#2#3#4
+  {
+    \group_begin:
+      \tl_set:Ne \l__zframe_deferred_plan_tl { #1 }
+      \exp_args:NV \__zframe_deferred_check_plan:n \l__zframe_deferred_plan_tl
+      \prop_get:NVN
+        \g__zframe_deferred_plan_owner_prop
+        \l__zframe_deferred_plan_tl
+        \l__zframe_deferred_source_tl
+      \exp_args:NV \__zframe_deferred_check_source:n \l__zframe_deferred_source_tl
+      \prop_get:NVN
+        \g__zframe_deferred_view_prop
+        \l__zframe_deferred_source_tl
+        \l__zframe_deferred_view_tl
+      \globalcolorsfalse
+        \l__zframe_deferred_view_tl
+      \prop_get:NVN
+        \g__zframe_deferred_plan_body_prop
+        \l__zframe_deferred_plan_tl
+        \l__zframe_deferred_tail_tl
+      \prop_get:NVN \g__zframe_deferred_plan_segment_prop \l__zframe_deferred_plan_tl \l_tmpa_tl
+      \int_set:Nn \l__zframe_segment_int { \l_tmpa_tl }
+      \box_set_eq:Nc \l__zframe_body_box { \l__zframe_deferred_tail_tl }
+      \dim_set:Nn \l__zframe_room_dim { #2 }
+      \bool_gset_false:N \g__zframe_deferred_accepted_bool
+      \str_if_eq:VnTF \l__zframe_note_placement_str { fragment }
+        { \__zframe_deferred_notes_cut: }
+        { \box_if_empty:NF \l__zframe_body_box { \__zframe_deferred_cut: } }
+    \group_end:
+    \bool_if:NTF \g__zframe_deferred_accepted_bool { #3 } { #4 }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_cut:
+  {
+    \int_compare:nNnTF { \l__zframe_segment_int } = { 0 }
+      { \tl_set:Nn \l__zframe_terminal_tl { whole } \tl_set:Nn \l__zframe_continuation_tl { first } }
+      { \tl_set:Nn \l__zframe_terminal_tl { last } \tl_set:Nn \l__zframe_continuation_tl { middle } }
+    \__zframe_geometry:V \l__zframe_terminal_tl
+    \dim_set:Nn \l__zframe_overhead_dim { \l__zframe_top_dim+\l__zframe_bottom_dim }
+    \dim_compare:nNnTF { \box_ht_plus_dp:N \l__zframe_body_box+\l__zframe_overhead_dim }
+      > { \l__zframe_room_dim }
+      {
+        \__zframe_geometry:V \l__zframe_continuation_tl
+        \dim_set:Nn \l__zframe_overhead_dim
+          { \l__zframe_top_dim+\l__zframe_bottom_dim }
+        \dim_set:Nn \l__zframe_budget_dim { \l__zframe_room_dim-\l__zframe_overhead_dim }
+        \dim_compare:nNnT { \l__zframe_budget_dim } > { 0pt }
+          {
+            \__zframe_trial:
+            \bool_if:NT \l__zframe_progress_bool
+              {
+                \box_if_empty:NTF \l__zframe_trial_box
+                  { \__zframe_geometry:V \l__zframe_terminal_tl }
+                  { \__zframe_geometry:V \l__zframe_continuation_tl }
+                \__zframe_deferred_accept:
+                \bool_if:NF \g__zframe_deferred_accepted_bool
+                  {
+                    \box_if_empty:NT \l__zframe_trial_box
+                      { \__zframe_deferred_leave_terminal: }
+                  }
+              }
+          }
+      }
+      {
+        \box_set_eq:NN \l__zframe_piece_box \l__zframe_body_box
+        \box_clear:N \l__zframe_trial_box
+        \__zframe_deferred_accept:
+      }
+  }
+
+% A large terminal decoration must not reserve space in every continuation.
+% If the first trial consumes the whole tail but its terminal cannot fit,
+% find a genuine earlier break. Thirty bounded bisections cover TeX's full
+% dimension range down to one sp; only copies are inspected, never callbacks.
+\cs_new_protected:Npn \__zframe_deferred_leave_terminal:
+  {
+    \dim_zero:N \l__zframe_deferred_low_dim
+    \dim_set_eq:NN \l__zframe_deferred_high_dim \l__zframe_budget_dim
+    \box_clear:N \l__zframe_deferred_best_piece_box
+    \box_clear:N \l__zframe_deferred_best_tail_box
+    \__zframe_geometry:V \l__zframe_continuation_tl
+    \int_step_inline:nn {30}
+      {
+        \dim_compare:nNnT
+          {\l__zframe_deferred_high_dim-\l__zframe_deferred_low_dim}>{1sp}
+          {
+            \dim_set:Nn \l__zframe_budget_dim
+              {\l__zframe_deferred_low_dim+(\l__zframe_deferred_high_dim-\l__zframe_deferred_low_dim)/2}
+            \__zframe_trial:
+            \box_if_empty:NTF \l__zframe_trial_box
+              { \dim_set_eq:NN \l__zframe_deferred_high_dim \l__zframe_budget_dim }
+              {
+                \dim_set_eq:NN \l__zframe_deferred_low_dim \l__zframe_budget_dim
+                \bool_if:NT \l__zframe_progress_bool
+                  {
+                    \box_set_eq:NN \l__zframe_deferred_best_piece_box \l__zframe_piece_box
+                    \box_set_eq:NN \l__zframe_deferred_best_tail_box \l__zframe_trial_box
+                  }
+              }
+          }
+      }
+    \box_if_empty:NF \l__zframe_deferred_best_piece_box
+      {
+        \box_set_eq:NN \l__zframe_piece_box \l__zframe_deferred_best_piece_box
+        \box_set_eq:NN \l__zframe_trial_box \l__zframe_deferred_best_tail_box
+        \__zframe_deferred_accept:
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_accept:
+  {
+    \dim_compare:nNnF { \box_ht_plus_dp:N \l__zframe_piece_box+\l__zframe_top_dim+\l__zframe_bottom_dim }
+      > { \l__zframe_room_dim }
+      {
+        \__zframe_deferred_pool_take:N \l__zframe_deferred_box_tl
+        \box_gset_eq:cN { \l__zframe_deferred_box_tl } \l__zframe_piece_box
+        \__zframe_deferred_notes_accept:
+        \box_gset_eq:cN { \l__zframe_deferred_tail_tl } \l__zframe_trial_box
+        \int_incr:N \l__zframe_segment_int
+        \prop_gput:NVx
+          \g__zframe_deferred_plan_segment_prop
+          \l__zframe_deferred_plan_tl
+          { \zframesegment }
+        \prop_get:NVN
+          \g__zframe_deferred_plan_pieces_prop
+          \l__zframe_deferred_plan_tl
+          \l__zframe_deferred_pieces_tl
+        \tl_put_right:Ne \l__zframe_deferred_pieces_tl
+          { \exp_not:N \__zframe_deferred_piece:nnn
+              { \l__zframe_deferred_box_tl } { \zframestate } { \zframesegment } }
+        \prop_gput:NVV
+          \g__zframe_deferred_plan_pieces_prop
+          \l__zframe_deferred_plan_tl
+          \l__zframe_deferred_pieces_tl
+        \prop_gput:NVx \g__zframe_deferred_plan_height_prop
+          \l__zframe_deferred_plan_tl
+          { \dim_eval:n
+              { \str_if_eq:VnTF \l__zframe_note_placement_str { fragment }
+                  { \l__zframe_deferred_notes_total_dim }
+                  { \box_ht_plus_dp:N \l__zframe_piece_box }
+              + \l__zframe_top_dim + \l__zframe_bottom_dim } }
+        \prop_get:NVN \g__zframe_deferred_plan_height_prop
+          \l__zframe_deferred_plan_tl \l_tmpa_tl
+        \prop_gput:NVV \g__zframe_deferred_piece_height_prop
+          \l__zframe_deferred_box_tl \l_tmpa_tl
+        \bool_gset_true:N \g__zframe_deferred_accepted_bool
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_cancel:n #1
+  { \exp_args:Ne \__zframe_deferred_cancel_aux:n { #1 } }
+
+\cs_new_protected:Npn \__zframe_deferred_cancel_aux:n #1
+  {
+    \__zframe_deferred_check_plan:n { #1 }
+    \__zframe_deferred_notes_cancel:n { #1 }
+    \group_begin:
+      \cs_set_protected:Npn \__zframe_deferred_piece:nnn ##1##2##3
+        { \__zframe_deferred_pool_free:n { ##1 } }
+      \prop_get:NnN \g__zframe_deferred_plan_pieces_prop { #1 } \l__zframe_deferred_pieces_tl
+        \l__zframe_deferred_pieces_tl
+      \prop_get:NnN \g__zframe_deferred_plan_body_prop { #1 } \l__zframe_deferred_box_tl
+      \exp_args:NV \__zframe_deferred_pool_free:n \l__zframe_deferred_box_tl
+    \group_end:
+    \clist_map_inline:nn { owner,revision,body,segment,pieces,height }
+      { \prop_gremove:cn { g__zframe_deferred_plan_##1_prop } { #1 } }
+  }
+
+% The host executes its one argument once, normally inside its column box.
+% Only this path draws, balances colors, reinserts marks and ships writes.
+
+\cs_new_protected:Npn \__zframe_deferred_commit:nN #1#2
+  { \exp_args:Ne \__zframe_deferred_commit_aux:nN { #1 } #2 }
+
+\cs_new_protected:Npn \__zframe_deferred_commit_aux:nN #1#2
+  {
+    \__zframe_deferred_check_plan:n { #1 }
+    \group_begin:
+      \prop_get:NnN \g__zframe_deferred_plan_owner_prop { #1 } \l__zframe_deferred_source_tl
+      \exp_args:NV \__zframe_deferred_check_source:n \l__zframe_deferred_source_tl
+      \prop_get:NVN \g__zframe_deferred_revision_prop \l__zframe_deferred_source_tl \l_tmpa_tl
+      \prop_get:NnN \g__zframe_deferred_plan_revision_prop { #1 } \l_tmpb_tl
+      \tl_if_eq:NNF \l_tmpa_tl \l_tmpb_tl { \zlog_error:nnn { box } { frame-deferred-stale } { #1 } }
+      \prop_get:NnN \g__zframe_deferred_plan_pieces_prop { #1 } \l__zframe_deferred_pieces_tl
+      \tl_if_empty:NT \l__zframe_deferred_pieces_tl { \zlog_error:nnn { box } { frame-deferred-empty } { #1 } }
+      \prop_gput:NVn \g__zframe_deferred_busy_prop \l__zframe_deferred_source_tl { 1 }
+      \prop_get:NVN
+        \g__zframe_deferred_view_prop
+        \l__zframe_deferred_source_tl
+        \l__zframe_deferred_view_tl
+      \prop_get:NVN
+        \g__zframe_deferred_context_prop
+        \l__zframe_deferred_source_tl
+        \l__zframe_deferred_context_tl
+      \globalcolorsfalse
+        \l__zframe_deferred_view_tl
+      \cs_set_protected:Npn \__zframe_deferred_piece:nnn ##1##2##3
+        {
+          \box_set_eq:Nc \l__zframe_piece_box { ##1 }
+          \__zframe_geometry:n { ##2 }
+          \int_set:Nn \l__zframe_segment_int { ##3-1 }
+          \prop_get:NVN
+            \g__zframe_deferred_color_prop
+            \l__zframe_deferred_source_tl
+            \l__zframe_tail_color_tl
+          #2
+            {
+                \l__zframe_deferred_context_tl
+              \__zframe_deferred_notes_prepare:n { ##1 }
+              \__zframe_put:
+              \prop_gput:NVV
+                \g__zframe_deferred_color_prop
+                \l__zframe_deferred_source_tl
+                \l__zframe_tail_color_tl
+            }
+        }
+        \l__zframe_deferred_pieces_tl
+      \prop_get:NVN
+        \g__zframe_deferred_body_prop
+        \l__zframe_deferred_source_tl
+        \l__zframe_deferred_box_tl
+      \prop_get:NnN \g__zframe_deferred_plan_body_prop { #1 } \l__zframe_deferred_tail_tl
+      \box_gset_eq:cc { \l__zframe_deferred_box_tl } { \l__zframe_deferred_tail_tl }
+      \__zframe_deferred_notes_adopt:n { #1 }
+      \prop_get:NnN \g__zframe_deferred_plan_segment_prop { #1 } \l_tmpa_tl
+      \prop_gput:NVV \g__zframe_deferred_segment_prop \l__zframe_deferred_source_tl \l_tmpa_tl
+      \prop_get:NVN \g__zframe_deferred_revision_prop \l__zframe_deferred_source_tl \l_tmpa_tl
+      \prop_gput:NVx
+        \g__zframe_deferred_revision_prop
+        \l__zframe_deferred_source_tl
+        { \int_eval:n
+            { \l_tmpa_tl+1 } }
+      \prop_gremove:NV \g__zframe_deferred_busy_prop \l__zframe_deferred_source_tl
+    \group_end:
+    \__zframe_deferred_cancel_aux:n { #1 }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_release:n #1
+  { \exp_args:Ne \__zframe_deferred_release_aux:n { #1 } }
+
+\cs_new_protected:Npn \__zframe_deferred_release_aux:n #1
+  {
+    \__zframe_deferred_check_source:n { #1 }
+    \prop_get:NnN \g__zframe_deferred_body_prop { #1 } \l__zframe_deferred_box_tl
+    \exp_args:NV \__zframe_deferred_pool_free:n \l__zframe_deferred_box_tl
+    \__zframe_deferred_notes_release:n { #1 }
+    \clist_map_inline:nn { body,view,context,revision,segment,color }
+      { \prop_gremove:cn { g__zframe_deferred_##1_prop } { #1 } }
+  }
+
+\ztex_code_input:n { module/box/ztex.box-frame-deferred-notes.tex }

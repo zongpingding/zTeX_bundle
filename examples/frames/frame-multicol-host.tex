@@ -1,0 +1,109 @@
+% Explicit experimental host; independent fragment/page notes are not enabled.
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\usepackage{lipsum}
+\setlipsum{language=english}
+\zsetuplayout{paper-width=170mm,paper-height=220mm,
+  left=17mm,right=17mm,top=20mm,bottom=22mm,head-height=18pt,column-sep=7mm}
+\NewMarkClass{host-review}
+\zdefinepagestyle{host-review}{
+  head-format=\small,
+  foot-format=\scriptsize,
+  head-inner-width=.45\textwidth,
+  head-outer-width=fill,
+  head-rule-width=.4pt,
+  inner-head={\small 真实多栏中的分页框：开发样例},
+  outer-head={\small\FirstMark{host-review}\,--\,\LastMark{host-review}},
+  center-foot={\thepage}
+}
+\ExplSyntaxOn
+\NewDocumentCommand\HostParagraphs{mm}
+  {
+    \int_step_inline:nn{#2}
+      {\noindent\textbf{#1~##1。}
+       \vadjust{\InsertMark{host-review}{#1~##1}}
+       本段随实际栏断点输出，正文只执行一次。
+       框线和底色覆盖所属框的范围，普通前后文保持在框外。
+       \par}
+  }
+\ExplSyntaxOff
+\begin{document}
+\pagestyle{host-review}
+\section{两栏：从已有前文后开始}
+本节沿用原 mdframed 反馈的结构：普通前文、较长的框、普通后文。
+长框应利用当前栏余量，再跨栏或跨页；两段普通文字应保持在框外。
+这里使用 \texttt{align=ragged}，将不足一栏的余量留在栏底。
+
+\begin{zcolumns}[align=ragged]{2}
+\noindent\textbf{框前的普通文字。}
+\lipsum[1]
+\begin{zframed}[style=open,padding=5pt,
+  rule-color=teal!70!black,background=teal!4,before=6pt,after=6pt]
+  \noindent\textbf{分页提示框。}
+  \vadjust{\InsertMark{host-review}{两栏长框}}
+  This frame starts in the remaining part of the current column.
+  Its continuation belongs to the same logical frame.
+  \lipsum[1]
+  {\color{blue}\bfseries
+    \noindent 蓝色粗体区块在需要时也能跨栏，续片应保持颜色与字体。
+    \HostParagraphs{蓝色段}{8}}
+  \lipsum[2]
+  这条框尾注只执行一次\footnote{框尾注随最终框片输出。
+    \label{host-demo:note}本阶段没有启用独立的栏底 / 页面脚注队列。}。
+\end{zframed}
+\noindent\textbf{框后的普通文字。}
+\lipsum[3]
+\end{zcolumns}
+
+\clearpage
+\section{三栏星号：断栏、内框与续片}
+星号环境保留完整栏高。显式断栏放在框外，内框保持整体不可拆。
+\begin{zcolumns*}[align=ragged]{3}
+第一栏的普通前文。
+\par\zcolumnbreak
+第二栏从这里开始，下面的框应紧接此处。
+\begin{zframed}[style=open,padding=3pt,
+  rule-color=purple!70!black,background=purple!3,before=5pt,after=5pt]
+  \HostParagraphs{三栏段}{7}
+  \begin{zframed}[style=leftbar,padding=2pt,before=3pt,after=3pt]
+    \color{purple}\sffamily
+    这是不可拆的原生内框。它结束后，外框颜色和字体需要恢复。
+    \footnote{内框的框尾注随内框整体输出。}
+  \end{zframed}
+  {\color{red}\sffamily\HostParagraphs{红色段}{10}}
+  \HostParagraphs{恢复段}{6}
+\end{zframed}
+框后的普通文字应恢复正常格式。
+\par\zcolumnbreak
+这一栏没有新 marks，页眉应按原生规则继承已有导航。
+\end{zcolumns*}
+
+\clearpage
+\section{末段平衡：多个框与普通后文}
+最后一组使用非星号环境。平衡试切不应重复执行正文、脚注或装饰。
+\begin{zcolumns}[align=ragged]{3}
+普通开场文字。
+\begin{zframed}[style=leftbar,padding=3pt,before=5pt,after=5pt,rule-color=teal]
+  \HostParagraphs{短框甲}{2}
+\end{zframed}
+两个框之间的普通文字。
+\begin{zframed}[style=open,padding=3pt,before=5pt,after=5pt,rule-color=blue]
+  \HostParagraphs{短框乙}{3}
+  \[ \int_0^1 x^2\,\mathrm{d}x=\frac13. \]
+\end{zframed}
+末尾普通文字，保持在框外。
+\begin{zframed}[style=frame,padding=3pt,before=5pt,after=5pt]
+\begin{verbatim}
+value = 1
+res = value + 2
+\end{verbatim}
+\end{zframed}
+\end{zcolumns}
+
+\medskip
+已经返回单栏。框尾注的引用页码为第~\pageref{host-demo:note}~页，
+链接应指向该脚注的实际输出位置。
+\par
+本样例使用显式启用的开发适配器；独立分片 / 页面脚注和高级平衡参数仍待后续。
+\end{document}

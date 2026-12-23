@@ -1,0 +1,69 @@
+% This is file 'ztex.font-cjk-backend-xetex.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { font } { cjk-backend-xetex }
+  { 2026/12/02 } { Thin~xeCJK~backend~for~XeLaTeX }
+
+\@ifpackageloaded { fontspec } { }
+  { \PassOptionsToPackage { quiet, no-math } { fontspec } }
+\RequirePackage { xeCJK }
+
+\xeCJKsetup
+  {
+    PunctStyle      = quanjiao,
+    CheckSingle     = true,
+    AutoFallBack    = true,
+    CJKecglue       = { \hskip 0.25em plus 0.15em minus 0.06em },
+  }
+
+\box_new:N \l__zfont_cjk_tmp_box
+
+\cs_new_protected:Npn \__zfont_cjk_update_ccwd:
+  {
+    \hbox_set:Nn \l__zfont_cjk_tmp_box { \CJKglue }
+    \dim_set:Nn \ccwd { \box_wd:N \l__zfont_cjk_tmp_box + \f@size \p@ }
+  }
+
+\__zfont_cjk_update_ccwd:
+
+% Defer selectfont hook registration until begindocument so preamble font
+% definitions (\setCJKmainfont, etc.) never re-enter xeCJK mid-definition.
+\ztex_hook_doc_begin:n
+  {
+    \__zfont_cjk_update_ccwd:
+    \hook_gput_code:nnn { selectfont } { ztex/font/cjk-ccwd }
+      { \__zfont_cjk_update_ccwd: }
+  }
+
+\cs_gset_protected:Nn \__zfont_cjk_cancel_ecglue:
+  { \xeCJKsetup { CJKecglue = { \hskip 0pt plus 0.08\baselineskip } } }
+
+\cs_gset_protected:Nn \__zfont_cjk_restore_ecglue:
+  { \xeCJKsetup { CJKecglue = { \hskip 0.25em plus 0.15em minus 0.06em } } }
+
+\cs_gset_protected:Npn \__zfont_cjk_define_family:nnnn #1#2#3#4
+  { \setCJKfamilyfont { zfont@#1 } { #3 } [ #2 #4 ] }
+
+\cs_gset_protected:Npn \__zfont_cjk_select_family:n #1
+  { \CJKfamily { zfont@#1 } }
+
+\cs_gset_protected:Npn \__zfont_cjk_set_mainfamily:nnn #1#2#3
+  { \cs:w setCJK #1 font \cs_end: { #2 } [ #3 ] }
+
+\cs_gset_protected:Npn \__zfont_cjk_set_familydefault:n #1
+  {
+    \cs_if_exist:cT { CJK #1 }
+      { \renewcommand { \CJKfamilydefault } { \tl_use:c { CJK #1 } } }
+  }

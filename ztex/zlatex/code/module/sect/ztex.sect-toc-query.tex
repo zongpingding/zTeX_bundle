@@ -1,0 +1,594 @@
+% This is file 'ztex.sect-toc-query.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { sect } { toc-query }
+  { 2026/11/19 } { toc~query~for~sect }
+% extract toc in local region (relies on keyval toc seq)
+% 'byclass' filter variables setup:
+\int_new:N \l__ztoc_tmpa_int
+\tl_new:N \l__ztoc_tmpa_tl
+\tl_new:N \l__ztoc_tmpb_tl
+\cs_generate_variant:Nn \prop_get:NnNTF { ce }
+\prop_new:N \l__ztoc_tmpa_prop
+\prop_new:N \l__ztoc_tmpb_prop
+\bool_new:N \l__ztoc_filter_item_found_bool
+\exp_args:Ne \clist_map_inline:nn 
+  { \g_zsect_level_clist, \g_ztoc_special_level_clist }
+  {
+    \int_new:c { g__toc_filter_#1_int }
+  }
+\cs_new:Npn \__ztoc_reset_filter_int: 
+  {
+    \exp_args:Ne \clist_map_inline:nn
+      { \g_zsect_level_clist, \g_ztoc_special_level_clist }
+      {
+        \__ztoc_context_assign:NN \int_set:cn \int_gset:cn
+          { g__toc_filter_##1_int }
+          { 0 }
+      }
+  }
+\cs_new:Npn \__ztoc_step_filter_int:n #1 
+  {
+    \__ztoc_context_assign:NN \int_incr:c \int_gincr:c
+      { g__toc_filter_#1_int }
+  }
+\cs_new:Npn \__ztoc_use_filter_int:n #1 
+  { 
+    \int_use:c { g__toc_filter_#1_int }
+  }
+\cs_generate_variant:Nn \ztoc_table_filter_byclass:nnNN
+  { ne, en, ee, nncc, eecc, Vncc }
+
+% only count sub-tocline by key(similar to filter but expandable)
+\cs_new:Npn \ztoc_tocline_card:nnN #1#2#3
+  {
+    \__ztoc_card_scan:nne {#1}{#2}
+      {\seq_map_function:NN #3 \__ztoc_card_wrap:n}
+  }
+\cs_new:Npn \__ztoc_card_wrap:n #1 {\exp_not:n {{#1}}}
+\cs_new:Npn \__ztoc_card_scan:nnn #1#2#3
+  {\int_eval:n {\__ztoc_card_find:nnw {#1}{#2} #3 \q_recursion_tail \q_recursion_stop}}
+\cs_generate_variant:Nn \__ztoc_card_scan:nnn {nne}
+\cs_new:Npn \__ztoc_card_find:nnw #1#2#3
+  {
+    \quark_if_recursion_tail_stop_do:nn {#3}{-1}
+    \bool_lazy_all:nTF
+      {
+        {\__ztoc_norm_if_eq_p:en {\ztoc_row_class:n {#3}}{#1}}
+        {\__ztoc_norm_if_eq_p:en {\ztoc_row_title:n {#3}}{#2}}
+      }
+      {\exp_args:Ne \__ztoc_card_count:nw
+        {
+          \int_eval:n
+            {\ztoc_get_class_level_expandable:e {\ztoc_row_class:n {#3}}+0}
+        }}
+      {\__ztoc_card_find:nnw {#1}{#2}}
+  }
+\cs_new:Npn \__ztoc_card_count:nw #1#2
+  {
+    \quark_if_recursion_tail_stop_do:nn {#2}{0}
+    \int_compare:nNnTF {#1}<
+      {\ztoc_get_class_level_expandable:e {\ztoc_row_class:n {#2}}+0}
+      {1+\__ztoc_card_count:nw {#1}}
+      {0\use_none_delimit_by_q_recursion_stop:w}
+  }
+\cs_new:Nn \__ztoc_tocline_card_byclasstitle:nnnn
+  {
+    \int_compare:nNnTF
+      {
+        \ztoc_get_class_level_expandable:e
+          {
+            \ztoc_row_class:e
+              {
+                \seq_item:Ne #3
+                  {
+                    \ztoc_tocline_index_byclasstitle:nnnN
+                      { #1 }{ #2 }{ \c_false_bool } #3
+                  }
+              }
+          } + 0
+      }
+      <
+      {
+        \ztoc_get_class_level_expandable:e
+          {
+            \ztoc_row_class:e { \seq_item:Nn #3 {#4+1} }
+          } + 0
+      }{ +1 }{ \tl_map_break: }
+  }
+\cs_generate_variant:Nn \ztoc_tocline_card:nnN
+  { oo, ee, nnc, eec }
+
+% high/low level int of current table
+\cs_new:Npn \ztoc_tocline_hilevel:N #1
+  {
+    \exp_args:Ne \zcmd_floats_min:n
+      {
+        \ztoc_tocline_level_data:N #1
+      }
+  }
+\cs_new:Npn \ztoc_tocline_lolevel:N #1
+  {
+    \exp_args:Ne \zcmd_floats_max:n
+      {
+        \ztoc_tocline_level_data:N #1
+      }
+  }
+\cs_new:Npn \ztoc_tocline_level_data:N #1
+  {
+    \seq_map_function:NN #1
+      \__ztoc_tocline_hilo_level_aux:n
+  }
+\cs_generate_variant:Nn \ztoc_tocline_level_data:N
+  { c }
+\cs_generate_variant:Nn \ztoc_tocline_hilevel:N
+  { c }
+\cs_generate_variant:Nn \ztoc_tocline_lolevel:N
+  { c }
+\cs_new:Nn \__ztoc_tocline_hilo_level_aux:n
+  {
+    {\ztoc_get_class_level_expandable:e
+      {
+        \ztoc_row_class:n { #1 }
+    }}
+  }
+
+\cs_new_protected:Npn \__ztoc_filter_byclass_step:nnNn #1#2#3#4
+  {% #1:index; #2:type; #3:res seq; #4:row
+    \tl_set:Ne \l__ztoc_tmpb_tl
+      { \__ztoc_norm_str:e { \ztoc_row_class:n {#4} } }
+    \exp_args:NV \__ztoc_step_filter_int:n \l__ztoc_tmpb_tl
+    \exp_args:Ne \int_compare:nNnT
+      { \exp_args:NV \__ztoc_use_filter_int:n \l__ztoc_tmpa_tl } = { #1 + 1 }
+      { \seq_map_break: }
+    \bool_if:NT \l__ztoc_filter_item_found_bool
+      {
+        \exp_args:Ne \int_compare:nNnT
+          { \exp_args:NNV \prop_item:Nn \g_zsect_level_prop \l__ztoc_tmpa_tl }
+          > { \exp_args:NNV \prop_item:Nn \g_zsect_level_prop \l__ztoc_tmpb_tl }
+          { \seq_map_break: }
+      }
+    \exp_args:Ne \int_compare:nNnT
+      { \exp_args:NV \__ztoc_use_filter_int:n \l__ztoc_tmpa_tl } = { #1 }
+      {
+        \bool_set_true:N \l__ztoc_filter_item_found_bool
+        \__ztoc_context_assign:NN \seq_put_right:Ne \seq_gput_right:Ne #3
+          { \ztoc_row_field:nn {#4} {#2} }
+      }
+  }
+
+% extract custom key by class
+\cs_new_protected:Npn \ztoc_table_filter_key_byclass:nnnNN #1#2#3#4#5
+  {% #1:class; #2:index; #3:type; #4:row seq; #5:res seq
+    \__ztoc_context_assign:NN \seq_clear:N \seq_gclear:N #5
+    \bool_set_false:N \l__ztoc_filter_item_found_bool
+    \tl_set:Ne \l__ztoc_tmpa_tl { \__ztoc_norm_str:n { #1 } }
+    \seq_map_inline:Nn #4
+      { \__ztoc_filter_byclass_step:nnNn {#2} {#3} #5 {##1} }
+    \__ztoc_reset_filter_int:
+  }
+\cs_generate_variant:Nn \ztoc_table_filter_key_byclass:nnnNN
+  { ooo, eee, nnncc, eeecc }
+
+% extract 'raw' by class
+\cs_new_protected:Npn \ztoc_table_filter_byclass:nnNN #1#2#3#4 
+  {% #1:class; #2:index; #3:raw seq; #4:res seq
+    \ztoc_table_filter_key_byclass:nnnNN
+      { #1 }{ #2 }{ raw }
+      #3 #4
+  }
+
+% extract by 'name' & 'title'(i.e., {1.2.4}{AAA})
+% NOTE: name and title need to be expanded before grabbed.
+\cs_new_protected:Npn \__ztoc_row_to_prop:Nnnnnnn #1#2#3#4#5#6#7
+  {
+    \prop_gclear:N #1
+    \prop_gput:Nnn #1 { class } {#2}
+    \prop_gput:Nnn #1 { name } {#3}
+    \prop_gput:Nnn #1 { title } {#4}
+    \prop_gput:Nnn #1 { page } {#5}
+    \prop_gput:Nnn #1 { anchor } {#6}
+    \prop_gput:Nnn #1 { raw } {#7}
+  }
+\cs_new_protected:Npn \ztoc_table_filter_bynametitle:nnNN #1#2#3#4
+  {% #1:name; #2:title; #3:row seq; #4:prop
+    \prop_gclear:N #4
+    \seq_map_inline:Nn #3
+      {
+        \int_incr:N \l__ztoc_tmpa_int
+        \bool_lazy_all:nT
+          {
+            { \__ztoc_norm_if_eq_p:en { \ztoc_row_name:n {##1} } {#1} }
+            { \__ztoc_norm_if_eq_p:en { \ztoc_row_title:n {##1} } {#2} }
+          }
+          { \__ztoc_row_to_prop:Nnnnnnn #4 ##1 }
+      }
+  }
+\cs_generate_variant:Nn \ztoc_table_filter_bynametitle:nnNN
+  { ee, nncc, eecc }
+
+% get index of current contentsline(expandable)
+% NOTE: if not found, an negative value will be returned
+\cs_new:Npn \__special_seq_map_break:
+  { \prg_map_break:Nn \__special_seq_map_break: { } }
+
+% get index by class & name
+\cs_new:Npn \ztoc_tocline_index_byclasstitle:nnnN #1#2#3#4
+  {% #1:class; #2:title; #3:bool; #4:ori seq
+    \int_eval:n {
+      (
+        \seq_map_tokens:Nn #4
+          {
+            \__ztoc_tocline_index_byclasstitle_aux:nnnn
+              { #1 }{ #2 }{ #3 }
+          } - 1
+      )
+      \prg_break_point:Nn \__special_seq_map_break: {}
+    }
+  }
+\cs_new:Nn \__ztoc_tocline_index_byclasstitle_aux:nnnn
+  {
+    \bool_lazy_all:nTF
+      {
+        {
+          \__ztoc_norm_if_eq_p:en
+            { \ztoc_row_class:n { #4 } }
+            { #1 }
+        }
+        {
+          \__ztoc_norm_if_eq_p:en
+            { \ztoc_row_title:n { #4 } }
+            { #2 }
+        }
+      }{
+        -1 \prg_map_break:Nn \__special_seq_map_break:
+          { )*(-1) }
+      }{
+        \bool_if:nTF { #3 }
+          {
+            \__ztoc_norm_if_eq:enTF
+              { \ztoc_row_class:n { #4 } }
+              { #1 }{ -1 }{ +0 }
+          }{ -1 }
+      }
+  }
+\cs_generate_variant:Nn \ztoc_tocline_index_byclasstitle:nnnN
+  { nnnc, eeec, eeeN }
+
+% get index by name & title
+\cs_new:Npn \ztoc_tocline_index_bynametitle:nnN #1#2#3
+  {% #1:name; #2:title; #3:ori seq
+    \int_eval:n {
+      (
+        \seq_map_tokens:Nn #3
+          {
+            \__ztoc_tocline_index_bynametitle_aux:nnn
+              { #1 }{ #2 }
+          } - 1
+      )
+      \prg_break_point:Nn \__special_seq_map_break: {}
+    }
+  }
+\cs_new:Npn \__ztoc_tocline_index_bynametitle_aux:nnn #1#2#3
+  {
+    \bool_lazy_all:nTF
+      {
+        {
+          \__ztoc_norm_if_eq_p:en
+            { \ztoc_row_name:n { #3 } }
+            { #1 }
+        }
+        {
+          \__ztoc_norm_if_eq_p:en
+            { \ztoc_row_title:n { #3 } }
+            { #2 }
+        }
+      }{
+        -1 \prg_map_break:Nn \__special_seq_map_break:
+          { )*(-1) }
+      }{ -1 }
+  }
+\cs_generate_variant:Nn \ztoc_tocline_index_bynametitle:nnN
+  { nnc, eec, eeN }
+
+\cs_new:Npn \__ztoc_query_index:nnnn #1#2#3#4
+  {
+    \__ztoc_query_if_ready:nTF {#1}
+      {
+        \prop_if_in:ceTF {g__ztoc_advance_#1_first_prop}{\__ztoc_query_key:nn {#2}{#3}}
+          {
+            \bool_if:nTF {#4}
+              {\prop_item:ce {g__ztoc_advance_#1_relative_prop}
+                {\prop_item:ce {g__ztoc_advance_#1_first_prop}{\__ztoc_query_key:nn {#2}{#3}}}}
+              {\prop_item:ce {g__ztoc_advance_#1_first_prop}{\__ztoc_query_key:nn {#2}{#3}}}
+          }
+          {
+            \bool_if:nTF {#4}
+              {
+                \int_eval:n
+                  { 0-(\prop_item:ce {g__ztoc_advance_#1_counts_prop}
+                      {\__ztoc_norm_str:n {#2}}+0)-1 }
+              }
+              {\int_eval:n {-\int_use:c {g__ztoc_advance_#1_count_int}-1}}
+          }
+      }
+      {\ztoc_tocline_index_byclasstitle:nnnc {#2}{#3}{#4}{g_ztoc_keyval#1_seq}}
+  }
+\cs_new:Npn \__ztoc_query_card:nnn #1#2#3
+  {
+    \__ztoc_query_if_ready:nTF {#1}
+      {
+        \prop_if_in:ceTF {g__ztoc_advance_#1_first_prop}{\__ztoc_query_key:nn {#2}{#3}}
+          {\prop_item:ce {g__ztoc_advance_#1_card_prop}
+            {\prop_item:ce {g__ztoc_advance_#1_first_prop}{\__ztoc_query_key:nn {#2}{#3}}}}
+          {-1}
+      }
+      {\ztoc_tocline_card:nnc {#2}{#3}{g_ztoc_keyval#1_seq}}
+  }
+
+% get class level by name & title(expandable)
+% DONE(SECT-TODO-08, 2026-11-11): missing rows / out-of-range positions return
+% empty, not a numeric sentinel: zero and negative levels remain valid.
+% Preserve the name/title lookup's n-boundary; evaluate the offset only after
+% finding the base row. A sequence's negative indexing is not a TOC position.
+\cs_new:Npn \ztoc_tocline_level_bynametitle:Nnnn #1#2#3#4
+  {% #1:ori seq; #2:name; #3:title; #4:offset(int)
+    \exp_args:NNe \__ztoc_level_offset:Nnn #1
+      {\ztoc_tocline_index_bynametitle:nnN {#2}{#3}#1}{#4}
+  }
+\cs_new:Npn \__ztoc_level_offset:Nnn #1#2#3
+  {
+    \int_compare:nNnT {#2}>{0}
+      {\exp_args:NNe \__ztoc_level_at:Nn #1 {\int_eval:n {#2+(#3)}}}
+  }
+\cs_new:Npn \__ztoc_level_at:Nn #1#2
+  {
+    \int_compare:nT {0 < #2 <= \seq_count:N #1}
+      {
+        \exp_args:Ne \__ztoc_level_value:n
+          {
+            \ztoc_get_class_level_expandable:e
+              {\ztoc_row_class:e {\seq_item:Nn #1 {#2}}}
+          }
+      }
+  }
+\cs_new:Npn \__ztoc_level_value:n #1
+  {\tl_if_blank:nF {#1}{\int_eval:n {#1}}}
+% These helpers return branch selectors, keeping their callers expandable.
+\cs_new:Npn \__ztoc_level_values_compare:nnn #1#2#3
+  {
+    \tl_if_empty:nTF {#1}{\use_ii:nn}
+      {
+        \tl_if_empty:nTF {#2}{\use_ii:nn}
+          {\int_compare:nTF {(#1)#3(#2)}{\use_i:nn}{\use_ii:nn}}
+      }
+  }
+\cs_new:Npn \__ztoc_level_compare_at:Nnnnn #1#2#3#4#5
+  {
+    \int_compare:nNnTF {#2}>{0}
+      {
+        \exp_args:Nee \__ztoc_level_values_compare:nnn
+          {\__ztoc_level_offset:Nnn #1 {#2}{#3}}
+          {\__ztoc_level_offset:Nnn #1 {#2}{#4}}{#5}
+      }
+      {\use_ii:nn}
+  }
+
+% tocline index & position
+% get current toc index(expandable)
+\newcommand{\ztocslot}
+  {
+    \__ztoc_use_toc_group_int:e 
+      { \ztoc@current@class }
+  }
+\NewExpandableDocumentCommand{\ztocindex}{sO{toc}mm}
+  {
+    \__ztoc_query_index:nnnn {#2}{#3}{#4}
+      {\IfBooleanTF{#1}{\c_false_bool}{\c_true_bool}}
+  }
+\NewExpandableDocumentCommand{\ztoccard}{O{toc}mm}
+  {
+    \__ztoc_query_card:nnn {#1}{#2}{#3}
+  }
+\NewExpandableDocumentCommand{\ztochilevel}{m}
+  {
+    \__ztoc_query_if_ready:nTF {#1}
+      {\tl_use:c {g__ztoc_advance_#1_high_tl}}
+      {\ztoc_tocline_hilevel:c {g_ztoc_keyval#1_seq}}
+  }
+\NewExpandableDocumentCommand{\ztoclolevel}{m}
+  {
+    \__ztoc_query_if_ready:nTF {#1}
+      {\tl_use:c {g__ztoc_advance_#1_low_tl}}
+      {\ztoc_tocline_lolevel:c {g_ztoc_keyval#1_seq}}
+  }
+\NewDocumentCommand{\ztocPrepareQueries}{O{toc}}
+  {\clist_map_inline:nn {#1}{\__ztoc_advance_prepare:n {##1}}}
+
+% tocline level compare (expandable)
+\prg_new_conditional:Npnn \ztoc_tocline_level_compare:Nnnnnn #1#2#3#4#5#6
+  { p, T, F, TF }
+  {% #1:ori seq; #2:name; #3:title; 
+   % #4:index_1 offset; #5:index_2 offset; 
+   % #6:operator
+    \exp_args:NNe \__ztoc_level_compare_at:Nnnnn #1
+      {\ztoc_tocline_index_bynametitle:nnN {#2}{#3}#1}{#4}{#5}{#6}
+      { \prg_return_true:  }
+      { \prg_return_false: }
+  }
+\prg_generate_conditional_variant:Nnn \ztoc_tocline_level_compare:Nnnnnn
+  { c, Nee, cee }{ p, T, F, TF }
+\prg_new_conditional:Npnn \ztoc_tocline_level_curnext_compare:Nnnn #1#2#3#4 
+  { p, T, F, TF }
+  {% #1:ori seq; #2:name; #3:title; #4:operator
+    \ztoc_tocline_level_compare:NnnnnnTF #1 {#2}{#3}{0}{1}{#4}
+      { \prg_return_true:  }
+      { \prg_return_false: }
+  }
+% check if first/middle/last tocline(expandable)
+\prg_new_conditional:Npnn \ztoc_if_first_tocline: {p, T, F, TF}
+  {
+    \int_compare:nNnTF 
+      { \__ztoc_use_toc_group_int:e {\ztoc@current@class} }
+      = { 1 }
+      { \prg_return_true:  }
+      { \prg_return_false: }
+  }
+\prg_new_conditional:Npnn \ztoc_if_middle_tocline:Nnn #1#2#3 
+  { p, T, F, TF }
+  {% #1:ori seq; #2:name; #3:title
+    \ztoc_tocline_level_curnext_compare:NnnnTF #1 
+      { #2 }{ #3 }{ = }
+      { \prg_return_true:  }
+      { \prg_return_false: }
+  }
+\prg_generate_conditional_variant:Nnn \ztoc_if_middle_tocline:Nnn
+  { c, Nee, cee }{ p, T, F, TF }
+\prg_new_conditional:Npnn \ztoc_if_last_tocline:Nnn #1#2#3 
+  { p, T, F, TF }
+  {% #1:ori seq; #2:name; #3:title
+    \__ztoc_position_byname:Nnnn #1 {#2}{#3}{>}
+      { \prg_return_true:  }
+      { \prg_return_false: }
+  }
+\prg_generate_conditional_variant:Nnn \ztoc_if_last_tocline:Nnn
+  { c, Nee, cee }{ p, T, F, TF }
+\prg_new_conditional:Npnn \ztoc_if_haschild_tocline:Nnn #1#2#3
+  { p, T, F, TF }
+  {% #1:ori seq; #2:name; #3:title
+    \ztoc_tocline_level_curnext_compare:NnnnTF #1
+      { #2 }{ #3 }{ < }
+      { \prg_return_true:  }
+      { \prg_return_false: }
+  }
+\prg_generate_conditional_variant:Nnn \ztoc_if_haschild_tocline:Nnn
+  { c, Nee, cee }{ p, T, F, TF }
+
+% user interface of tocline position check:
+\cs_new:Npn \__ztoc_position_byname:Nnnn #1#2#3#4
+  {
+    \exp_args:NNe \__ztoc_position_at:Nnn #1
+      {\ztoc_tocline_index_bynametitle:nnN {#2}{#3}#1}{#4}
+  }
+\cs_new:Npn \__ztoc_position_at:Nnn #1#2#3
+  {
+    \int_compare:nNnTF {#2}>{0}
+      {
+        \int_compare:nNnTF {#2}={\seq_count:N #1}
+          {\exp_args:Ne \__ztoc_position_tail:nn {\__ztoc_level_at:Nn #1 {#2}}{#3}}
+          {\__ztoc_level_compare_at:Nnnnn #1 {#2}{0}{1}{#3}}
+      }
+      {\use_ii:nn}
+  }
+\cs_new:Npn \__ztoc_position_tail:nn #1#2
+  {
+    \tl_if_empty:nTF {#1}{\use_ii:nn}
+      {\str_if_eq:nnTF {#2}{>}{\use_i:nn}{\use_ii:nn}}
+  }
+\cs_new:Npn \__ztoc_query_position:nnnn #1#2#3#4
+  {
+    \__ztoc_query_if_ready:nTF {#1}
+      {
+        \prop_if_in:ceTF {g__ztoc_advance_#1_name_first_prop}{\__ztoc_query_key:nn {#2}{#3}}
+          {\exp_args:Ne \__ztoc_query_position_at:nnn
+            {\prop_item:ce {g__ztoc_advance_#1_name_first_prop}{\__ztoc_query_key:nn {#2}{#3}}}
+            {#1}{#4}}
+          {\use_ii:nn}
+      }
+      {\exp_args:Nc \__ztoc_position_byname:Nnnn
+        {g_ztoc_keyval#1_seq}{#2}{#3}{#4}}
+  }
+\cs_new:Npn \__ztoc_query_position_at:nnn #1#2#3
+  {
+    % End-of-table is structural, not an invented numeric level.
+    \int_compare:nNnTF {#1}={\int_use:c {g__ztoc_advance_#2_count_int}}
+      {
+        \exp_args:Ne \__ztoc_position_tail:nn
+          {\prop_item:ce {g__ztoc_advance_#2_levels_prop}{#1}}{#3}
+      }
+      {
+        \exp_args:Nee \__ztoc_level_values_compare:nnn
+          {\prop_item:ce {g__ztoc_advance_#2_levels_prop}{#1}}
+          {\prop_item:ce {g__ztoc_advance_#2_levels_prop}{\int_eval:n {#1+1}}}{#3}
+      }
+  }
+\newcommand{\ztociffirst}[2]
+  {
+    \ztoc_if_first_tocline:TF 
+      { #1 }{ #2 }
+  }
+\NewExpandableDocumentCommand{\ztocifmiddle}{O{toc}mm}
+  {
+    \exp_args:Nnee \__ztoc_query_position:nnnn {#1}
+      {\ztocname}{\ztoctitle}{=}
+      { #2 }{ #3 }
+  }
+\NewExpandableDocumentCommand{\ztociflast}{O{toc}mm}
+  {
+    \exp_args:Nnee \__ztoc_query_position:nnnn {#1}
+      {\ztocname}{\ztoctitle}{>}
+      { #2 }{ #3 }
+  }
+\NewExpandableDocumentCommand{\ztocifhaschild}{O{toc}mm}
+  {
+    \exp_args:Nnee \__ztoc_query_position:nnnn {#1}
+      {\ztocname}{\ztoctitle}{<}
+      { #2 }{ #3 }
+  }
+
+
+% Link to a titled section entry from the TOC table (moved from ref -> sect
+% so ref does not depend on sect).
+\zlog_define:nnn { sect } { linkclass-missing }
+  { Link~title~'#2'~of~class~'#1'~does~not~exist;~check~it~again. }
+\cs_new_protected:Npn \__ztoc_linkclass_find_scan:nnN #1#2#3
+  {
+    \bool_set_false:N \l__ztoc_filter_item_found_bool
+    \seq_map_inline:Nn \g_ztoc_keyvaltoc_seq
+      {
+        \bool_lazy_all:nT
+          {
+            { \__ztoc_norm_if_eq_p:en { \ztoc_row_class:n {##1} } {#1} }
+            { \__ztoc_norm_if_eq_p:en { \ztoc_row_title:n {##1} } {#2} }
+          }
+          {
+            \tl_set:Ne #3 { \ztoc_row_anchor:n {##1} }
+            \bool_set_true:N \l__ztoc_filter_item_found_bool
+            \seq_map_break:
+          }
+      }
+  }
+\cs_new_protected:Npn \__ztoc_linkclass_emit:nV #1#2
+  {
+    \IfBooleanTF {#1}
+      { \exp_args:NNV \zlink* #2 }
+      { \exp_args:NV  \zlink  #2 }
+  }
+\NewDocumentCommand{\ztexlinkclass}{smm}
+  {
+    \__ztoc_query_if_ready:nTF { toc }
+      {
+        \prop_get:ceNTF { g__ztoc_advance_toc_anchors_prop }
+          { \__ztoc_query_key:nn {#2} {#3} } \l__ztoc_tmpa_tl
+          { \__ztoc_linkclass_emit:nV {#1} \l__ztoc_tmpa_tl }
+          { \zlog_warn:nnnn { sect } { linkclass-missing } {#2} {#3} }
+      }
+      {
+        \__ztoc_linkclass_find_scan:nnN {#2} {#3} \l__ztoc_tmpa_tl
+        \bool_if:NTF \l__ztoc_filter_item_found_bool
+          { \__ztoc_linkclass_emit:nV {#1} \l__ztoc_tmpa_tl }
+          { \zlog_warn:nnnn { sect } { linkclass-missing } {#2} {#3} }
+      }
+  }

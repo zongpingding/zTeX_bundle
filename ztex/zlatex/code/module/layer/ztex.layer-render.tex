@@ -1,0 +1,149 @@
+% This is file 'ztex.layer-render.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { layer } { render }
+  { 2026/11/16 } { Single~execution~layer~rendering }
+\tl_new:N \l__zlayer_current_name_tl
+\tl_new:N \l__zlayer_current_phase_tl
+\tl_new:N \l__zlayer_current_role_tl
+\dim_new:N \l__zlayer_target_x_dim
+\dim_new:N \l__zlayer_target_y_dim
+\dim_new:N \l__zlayer_object_y_dim
+\box_new:N \l__zlayer_object_box
+\box_new:N \l__zlayer_output_box
+\bool_new:N \l__zlayer_match_bool
+\zlog_define:nnn { layer } { layer-phase }
+  {Unknown~layer~phase~'#1'.}
+\NewExpandableDocumentCommand \zlayername {}{\tl_use:N \l__zlayer_current_name_tl}
+\NewExpandableDocumentCommand \zlayerphase {}{\tl_use:N \l__zlayer_current_phase_tl}
+\NewExpandableDocumentCommand \zlayerrole {}{\tl_use:N \l__zlayer_current_role_tl}
+\cs_new_protected:Npn \__zlayer_filter:nn #1#2
+  {
+    \tl_set:Ne \l__zlayer_value_tl {\prop_item:Nn \l__zlayer_record_prop {#1}}
+    \str_if_eq:VnF \l__zlayer_value_tl {any}
+      {\str_if_eq:eeF {\l__zlayer_value_tl}{#2}
+        {\bool_set_false:N \l__zlayer_match_bool}}
+  }
+\cs_new_protected:Npn \__zlayer_render_measure:
+  {
+    \prop_get:NnNT \l__zlayer_record_prop {measure} \l__zlayer_value_tl
+      {
+        \str_if_eq:VnF \l__zlayer_value_tl {false}
+          {
+            \hbox_set:Nn \l__zlayer_object_box
+              {
+                \normalcolor
+                \str_if_eq:VnTF \l__zlayer_value_tl {true}
+                  {\zlayer_measure:n {}}
+                  {\zlayer_measure:V \l__zlayer_value_tl}
+              }
+            \__zlayer_backend_wrap:N \l__zlayer_object_box
+            \hbox_to_zero:n
+              {\kern\l__zlayer_x_dim
+               \box_move_down:nn
+                 {\l__zlayer_y_dim+\box_ht:N \l__zlayer_object_box}
+                 {\box_use_drop:N \l__zlayer_object_box}\hss}
+          }
+      }
+  }
+\cs_new_protected:Npn \__zlayer_render_one:n #1
+  {
+    \group_begin:
+    \tl_set:Nn \l__zlayer_current_name_tl {#1}
+    \prop_get:NnN \g__zlayer_layers_prop {#1}\l__zlayer_id_tl
+    \prop_set_eq:Nc \l__zlayer_record_prop {g__zlayer_record_\l__zlayer_id_tl _prop}
+    \str_if_eq:eeT {\prop_item:Nn \l__zlayer_record_prop {phase}}{\l__zlayer_current_phase_tl}
+      {
+        \bool_set_true:N \l__zlayer_match_bool
+        \__zlayer_filter:nn {parity}{\zlayer_context:n {parity}}
+        \__zlayer_filter:nn {sides}
+          {\str_if_eq:eeTF {\zlayer_context:n {sides}}{two}{twoside}{oneside}}
+        \__zlayer_filter:nn {page-kind}{\zlayer_context:n {page-kind}}
+        \bool_if:NT \l__zlayer_match_bool
+          {\bool_if:nF {\prop_item:Nn \l__zlayer_record_prop {predicate}}
+            {\bool_set_false:N \l__zlayer_match_bool}}
+        \bool_if:NT \l__zlayer_match_bool
+          {
+            % Relative units use the same normal font as the content default,
+            % not a large heading/footnote left at the asynchronous output point.
+            \normalfont\normalsize
+            \seq_clear:N \l__zlayer_region_stack_seq
+            \exp_args:Ne \__zlayer_region_resolve:n
+              {\prop_item:Nn \l__zlayer_record_prop {region}}
+            % Target geometry is frozen before any content or drawing hook.
+            \dim_set:Nn \l__zlayer_target_x_dim
+              {\__zlayer_anchor_x:e {\prop_item:Nn \l__zlayer_record_prop {at}}
+               +\prop_item:Nn \l__zlayer_record_prop {xshift}}
+            \dim_set:Nn \l__zlayer_target_y_dim
+              {\__zlayer_anchor_y:e {\prop_item:Nn \l__zlayer_record_prop {at}}
+               +\prop_item:Nn \l__zlayer_record_prop {yshift}}
+            \tl_set:Ne \l__zlayer_current_role_tl {\prop_item:Nn \l__zlayer_record_prop {role}}
+            \__zlayer_render_measure:
+            \hbox_set:Nn \l__zlayer_object_box
+              {
+                \normalcolor
+                \hook_use:n {ztex/layer/before}
+                \prop_item:Nn \l__zlayer_record_prop {contents}
+                \hook_use:n {ztex/layer/after}
+              }
+            \__zlayer_backend_wrap:N \l__zlayer_object_box
+            \dim_sub:Nn \l__zlayer_target_x_dim
+              {\prop_item:Ne \c__zlayer_anchor_x_prop
+                {\prop_item:Nn \l__zlayer_record_prop {anchor}}\box_wd:N \l__zlayer_object_box}
+            \tl_set:Ne \l__zlayer_value_tl {\prop_item:Nn \l__zlayer_record_prop {anchor}}
+            \prop_if_in:NVTF \c__zlayer_anchor_y_prop\l__zlayer_value_tl
+              {\dim_set:Nn \l__zlayer_object_y_dim
+                {\prop_item:NV \c__zlayer_anchor_y_prop\l__zlayer_value_tl
+                 \box_ht_plus_dp:N \l__zlayer_object_box}}
+              {\dim_set:Nn \l__zlayer_object_y_dim {\box_ht:N \l__zlayer_object_box}}
+            \hbox_to_zero:n
+              {\kern\l__zlayer_target_x_dim
+               \box_move_down:nn
+                 {\l__zlayer_target_y_dim+\box_ht:N \l__zlayer_object_box-\l__zlayer_object_y_dim}
+                 {\box_use_drop:N \l__zlayer_object_box}\hss}
+          }
+      }
+    \group_end:
+  }
+% Output is one zero-size box whose baseline is the canvas top-left corner.
+% The caller owns this output: cache once, then transfer rather than re-render.
+\cs_new_protected:Npn \zlayer_render:nnN #1#2#3
+  {
+    \bool_if:NTF \l__zlayer_rendering_bool
+      {\zlog_error:nn { layer } { layer-recursive }}
+      {
+        \group_begin:
+        \bool_set_true:N \l__zlayer_rendering_bool
+        \bool_set_true:N \l__zlayer_active_bool
+        \bool_set_true:N \l__zlayer_valid_bool
+        \prop_set_eq:NN \l__zlayer_context_prop #3
+        \tl_set:Ne \l__zlayer_current_phase_tl {#2}
+        \str_case_e:nnF {#2}
+          {{page-background}{}{header}{}{footer}{}{page-foreground}{}}
+          {\bool_set_false:N \l__zlayer_valid_bool
+           \zlog_error:nnn { layer } { layer-phase }{#2}}
+        \__zlayer_list_read:n {#1}
+        \bool_if:NT \l__zlayer_valid_bool
+          {
+            \hbox_set:Nn \l__zlayer_output_box
+              {\seq_map_function:NN \l__zlayer_members_seq \__zlayer_render_one:n}
+            \box_set_wd:Nn \l__zlayer_output_box {0pt}
+            \box_set_ht:Nn \l__zlayer_output_box {0pt}
+            \box_set_dp:Nn \l__zlayer_output_box {0pt}
+            \box_use_drop:N \l__zlayer_output_box
+          }
+        \group_end:
+      }
+  }

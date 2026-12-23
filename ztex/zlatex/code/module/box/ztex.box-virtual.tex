@@ -1,0 +1,688 @@
+% This is file 'ztex.box-virtual.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { virtual }
+  { 2026/12/04 } { Virtual-dimension~box~typesetting~and~scaling }
+
+% Global preset storage, instance counter, and cross-group transfer registers.
+\prop_new:N \g__zvirtual_presets_prop
+\prop_new:N \g__zvirtual_page_notes_prop
+\int_new:N  \g__zvirtual_id_int
+\box_new:N  \g__zvirtual_transfer_box
+\fp_new:N   \g__zvirtual_last_sx_fp
+\fp_new:N   \g__zvirtual_last_sy_fp
+
+% Per-instance local state (reset at every zvirtualbox entry).
+\tl_new:N   \l__zvirtual_virtual_width_tl
+\tl_new:N   \l__zvirtual_scale_tl
+\tl_new:N   \l__zvirtual_real_width_tl
+\tl_new:N   \l__zvirtual_real_height_tl
+\tl_new:N   \l__zvirtual_min_scale_tl
+\tl_new:N   \l__zvirtual_setup_tl
+\tl_new:N   \l__zvirtual_tmp_tl
+\tl_new:N   \l__zvirtual_id_tl
+\tl_new:N   \l__zvirtual_export_handle_tl
+\tl_new:N   \l__zvirtual_deferred_notes_tl
+\str_new:N  \l__zvirtual_mode_str
+\str_new:N  \l__zvirtual_aspect_str
+\str_new:N  \l__zvirtual_valign_str
+\str_new:N  \l__zvirtual_halign_str
+\str_new:N  \l__zvirtual_footnotes_str
+\bool_new:N \l__zvirtual_nat_width_bool
+\bool_new:N \l__zvirtual_pseudo_bool
+\bool_new:N \l__zvirtual_has_real_wd_bool
+\bool_new:N \l__zvirtual_has_real_ht_bool
+\bool_new:N \l__zvirtual_has_scale_bool
+\bool_new:N \l__zvirtual_has_min_scale_bool
+\bool_new:N \l__zvirtual_in_frame_bool
+\dim_new:N  \l__zvirtual_width_dim
+\dim_new:N  \l__zvirtual_real_wd_dim
+\dim_new:N  \l__zvirtual_real_ht_dim
+\dim_new:N  \l__zvirtual_actual_wd_dim
+\dim_new:N  \l__zvirtual_actual_tot_dim
+\dim_new:N  \l__zvirtual_nat_wd_dim
+\dim_new:N  \l__zvirtual_shift_dim
+\fp_new:N   \l__zvirtual_req_scale_fp
+\fp_new:N   \l__zvirtual_warn_scale_fp
+\fp_new:N   \l__zvirtual_min_scale_fp
+\fp_new:N   \l__zvirtual_sx_fp
+\fp_new:N   \l__zvirtual_sy_fp
+\fp_new:N   \l__zvirtual_eff_scale_fp
+\box_new:N  \l__zvirtual_box
+\box_new:N  \l__zvirtual_measure_box
+\box_new:N  \l__zvirtual_line_box
+\box_new:N  \l__zvirtual_rebox_box
+
+\zlog_define:nnn { box } { virtual-conflict }
+  { Cannot~specify~both~'virtual-width'~and~'scale'~in~zvirtualbox. }
+\zlog_define:nnn { box } { virtual-dimension }
+  { Invalid~zvirtualbox~dimension~or~factor:~#1. }
+\zlog_define:nnn { box } { virtual-preset-unknown }
+  { Unknown~zvirtualbox~preset~'#1'. }
+\zlog_define:nnn { box } { virtual-scale-warn }
+  { zvirtualbox~scaled~by~#1~(below~warn-scale~#2). }
+\zlog_define:nnn { box } { virtual-scale-clamped }
+  { zvirtualbox~scale~#1~clamped~to~min-scale~#2. }
+\zlog_define:nnn { box } { virtual-content }
+  { Unsupported~content~in~zvirtualbox:~#1. }
+
+\cs_new_protected:Npn \__zvirtual_reset:
+  {
+    \tl_clear:N \l__zvirtual_virtual_width_tl
+    \tl_clear:N \l__zvirtual_scale_tl
+    \tl_set:Nn  \l__zvirtual_real_width_tl { \linewidth }
+    \tl_clear:N \l__zvirtual_real_height_tl
+    \tl_clear:N \l__zvirtual_min_scale_tl
+    \tl_clear:N \l__zvirtual_setup_tl
+    \str_set:Nn \l__zvirtual_mode_str { shrink }
+    \str_set:Nn \l__zvirtual_aspect_str { keep }
+    \str_set:Nn \l__zvirtual_valign_str { c }
+    \str_set:Nn \l__zvirtual_halign_str { l }
+    \bool_set_false:N \l__zvirtual_pseudo_bool
+    \str_set:Nn \l__zvirtual_footnotes_str { page }
+    \bool_set_false:N \l__zvirtual_nat_width_bool
+    \fp_set:Nn  \l__zvirtual_warn_scale_fp { 0.75 }
+  }
+
+\cs_new_protected:Npn \zbox_virtual_define:nn #1#2
+  {
+    \prop_gput:Nen \g__zvirtual_presets_prop
+      { \tl_to_str:n { #1 } } { #2 }
+  }
+
+\cs_new_protected:Npn \__zvirtual_apply_preset:n #1
+  {
+    \prop_get:NeNTF \g__zvirtual_presets_prop
+      { \tl_to_str:n { #1 } } \l__zvirtual_tmp_tl
+      { \exp_args:NnV \keys_set:nn { ztex / box / virtual } \l__zvirtual_tmp_tl }
+      { \zlog_error:nnn { box } { virtual-preset-unknown } { #1 } }
+  }
+
+\ztex_keys_define:nn { box / virtual }
+  {
+    virtual-width .tl_set:N = \l__zvirtual_virtual_width_tl,
+    scale         .tl_set:N = \l__zvirtual_scale_tl,
+    real-width    .tl_set:N = \l__zvirtual_real_width_tl,
+    real-height   .tl_set:N = \l__zvirtual_real_height_tl,
+    mode          .choices:nn = { shrink, exact, grow }
+      { \str_set_eq:NN \l__zvirtual_mode_str \l_keys_choice_tl },
+    aspect        .choices:nn = { keep, stretch }
+      { \str_set_eq:NN \l__zvirtual_aspect_str \l_keys_choice_tl },
+    natural-width .bool_set:N = \l__zvirtual_nat_width_bool,
+    natural-width .default:n  = true,
+    pseudo        .bool_set:N = \l__zvirtual_pseudo_bool,
+    pseudo        .default:n  = true,
+    halign        .choices:nn = { l, c, r }
+      { \str_set_eq:NN \l__zvirtual_halign_str \l_keys_choice_tl },
+    valign        .choices:nn = { t, c, b }
+      { \str_set_eq:NN \l__zvirtual_valign_str \l_keys_choice_tl },
+    warn-scale    .fp_set:N = \l__zvirtual_warn_scale_fp,
+    min-scale     .tl_set:N = \l__zvirtual_min_scale_tl,
+    footnotes     .choices:nn = { page, box, discard, error }
+      { \str_set_eq:NN \l__zvirtual_footnotes_str \l_keys_choice_tl },
+    setup         .tl_set:N = \l__zvirtual_setup_tl,
+    preset        .code:n   = { \__zvirtual_apply_preset:n { #1 } },
+  }
+
+% Validate keys and resolve virtual typesetting width before box capture.
+\cs_new_protected:Npn \__zvirtual_resolve_inputs:
+  {
+    \bool_set_false:N \l__zvirtual_has_scale_bool
+    \bool_set_false:N \l__zvirtual_has_real_wd_bool
+    \bool_set_false:N \l__zvirtual_has_real_ht_bool
+    \bool_set_false:N \l__zvirtual_has_min_scale_bool
+
+    % Strict conflict check: virtual-width and scale cannot be specified together.
+    \bool_lazy_and:nnT
+      { ! \tl_if_blank_p:V \l__zvirtual_virtual_width_tl }
+      { ! \tl_if_blank_p:V \l__zvirtual_scale_tl }
+      {
+        \zlog_error:nn { box } { virtual-conflict }
+        \tl_clear:N \l__zvirtual_scale_tl
+      }
+    \bool_lazy_and:nnT
+      { \l__zvirtual_pseudo_bool }
+      { ! \tl_if_blank_p:V \l__zvirtual_scale_tl }
+      {
+        \zlog_error:nn { box } { virtual-conflict }
+        \tl_clear:N \l__zvirtual_scale_tl
+      }
+
+    % Parse real-width (empty or 'auto' disables width targeting).
+    \tl_if_blank:VF \l__zvirtual_real_width_tl
+      {
+        \str_if_eq:eeF { \tl_to_str:V \l__zvirtual_real_width_tl } { auto }
+          {
+            \dim_set:Nn \l__zvirtual_real_wd_dim { \l__zvirtual_real_width_tl }
+            \bool_if:NTF \l__zvirtual_pseudo_bool
+              {
+                \dim_compare:nNnTF { \l__zvirtual_real_wd_dim } < { 0pt }
+                  { \zlog_error:nnn { box } { virtual-dimension } { negative~real-width } }
+                  { \bool_set_true:N \l__zvirtual_has_real_wd_bool }
+              }
+              {
+                \dim_compare:nNnTF { \l__zvirtual_real_wd_dim } > { 0pt }
+                  { \bool_set_true:N \l__zvirtual_has_real_wd_bool }
+                  { \zlog_error:nnn { box } { virtual-dimension } { nonpositive~real-width } }
+              }
+          }
+      }
+
+    % Parse real-height (totalheight = ht + dp).
+    \tl_if_blank:VF \l__zvirtual_real_height_tl
+      {
+        \dim_set:Nn \l__zvirtual_real_ht_dim { \l__zvirtual_real_height_tl }
+        \bool_if:NTF \l__zvirtual_pseudo_bool
+          {
+            \dim_compare:nNnTF { \l__zvirtual_real_ht_dim } < { 0pt }
+              { \zlog_error:nnn { box } { virtual-dimension } { negative~real-height } }
+              { \bool_set_true:N \l__zvirtual_has_real_ht_bool }
+          }
+          {
+            \dim_compare:nNnTF { \l__zvirtual_real_ht_dim } > { 0pt }
+              { \bool_set_true:N \l__zvirtual_has_real_ht_bool }
+              { \zlog_error:nnn { box } { virtual-dimension } { nonpositive~real-height } }
+          }
+      }
+
+    % Parse explicit scale factor.
+    \tl_if_blank:VF \l__zvirtual_scale_tl
+      {
+        \fp_set:Nn \l__zvirtual_req_scale_fp { \l__zvirtual_scale_tl }
+        \fp_compare:nNnTF { \l__zvirtual_req_scale_fp } > { 0 }
+          { \bool_set_true:N \l__zvirtual_has_scale_bool }
+          { \zlog_error:nnn { box } { virtual-dimension } { nonpositive~scale } }
+      }
+
+    % Parse optional min-scale floor.
+    \tl_if_blank:VF \l__zvirtual_min_scale_tl
+      {
+        \fp_set:Nn \l__zvirtual_min_scale_fp { \l__zvirtual_min_scale_tl }
+        \fp_compare:nNnTF { \l__zvirtual_min_scale_fp } > { 0 }
+          { \bool_set_true:N \l__zvirtual_has_min_scale_bool }
+          { \zlog_error:nnn { box } { virtual-dimension } { nonpositive~min-scale } }
+      }
+
+    % Determine virtual typesetting width.
+    \tl_if_blank:VTF \l__zvirtual_virtual_width_tl
+      {
+        \bool_if:NTF \l__zvirtual_has_scale_bool
+          {
+            \bool_if:NTF \l__zvirtual_has_real_wd_bool
+              {
+                \dim_set:Nn \l__zvirtual_width_dim
+                  {
+                    \fp_to_dim:n
+                      {
+                        \dim_to_fp:n { \l__zvirtual_real_wd_dim }
+                        / \l__zvirtual_req_scale_fp
+                      }
+                  }
+              }
+              { \dim_set_eq:NN \l__zvirtual_width_dim \linewidth }
+          }
+          {
+            \bool_lazy_and:nnTF
+              { \l__zvirtual_has_real_wd_bool }
+              { \dim_compare_p:nNn { \l__zvirtual_real_wd_dim } > { 0pt } }
+              { \dim_set_eq:NN \l__zvirtual_width_dim \l__zvirtual_real_wd_dim }
+              { \dim_set_eq:NN \l__zvirtual_width_dim \linewidth }
+          }
+      }
+      {
+        \dim_set:Nn \l__zvirtual_width_dim { \l__zvirtual_virtual_width_tl }
+        \dim_compare:nNnF { \l__zvirtual_width_dim } > { 0pt }
+          {
+            \zlog_error:nnn { box } { virtual-dimension } { nonpositive~virtual-width }
+            \dim_set_eq:NN \l__zvirtual_width_dim \linewidth
+          }
+      }
+  }
+
+% Deferred page-level footnote capture when outside zframe.
+\cs_new_protected:Npn \__zvirtual_page_note:nn #1#2
+  {
+    \group_begin:
+      \IfNoValueTF { #1 }
+        {
+          \stepcounter { footnote }
+          \tl_set:Ne \l__zvirtual_tmp_tl { \int_use:N \c@footnote }
+        }
+        { \tl_set:Ne \l__zvirtual_tmp_tl { \int_eval:n { #1 } } }
+      \use:e { \exp_not:N \footnotemark [ \l__zvirtual_tmp_tl ] }
+      \prop_get:NVN \g__zvirtual_page_notes_prop
+        \l__zvirtual_id_tl \l__zvirtual_deferred_notes_tl
+      \tl_put_right:Ne \l__zvirtual_deferred_notes_tl
+        {
+          \exp_not:N \footnotetext [ \l__zvirtual_tmp_tl ]
+            { \exp_not:n { #2 } }
+        }
+      \prop_gput:NVV \g__zvirtual_page_notes_prop
+        \l__zvirtual_id_tl \l__zvirtual_deferred_notes_tl
+    \group_end:
+  }
+
+% Configure footnote hooks inside the captured virtual box.
+\cs_new_protected:Npn \__zvirtual_notes_setup_inner:
+  {
+    \str_case:Vn \l__zvirtual_footnotes_str
+      {
+        { page }
+          {
+            \bool_if:NTF \l__zvirtual_in_frame_bool
+              {
+                \RenewDocumentCommand \footnote { o +m }
+                  { \zbox_frame_export_note:nn { ##1 } { ##2 } }
+              }
+              {
+                \RenewDocumentCommand \footnote { o +m }
+                  { \__zvirtual_page_note:nn { ##1 } { ##2 } }
+              }
+          }
+        { box }
+          {
+            \RenewDocumentCommand \footnote { o +m }
+              { \__zframe_note:nn { ##1 } { ##2 } }
+          }
+        { discard }
+          {
+            \RenewDocumentCommand \footnote { o +m } { }
+          }
+        { error }
+          {
+            \RenewDocumentCommand \footnote { o +m }
+              { \zlog_error:nnn { box } { virtual-content } { footnote } }
+          }
+      }
+  }
+
+% Lightweight natural-width measurement for natural-width=true without double execution.
+\cs_new_protected:Npn \__zvirtual_nat_width_scan:
+  {
+    \setbox \l__zvirtual_line_box = \lastbox
+    \ifvoid \l__zvirtual_line_box
+      \ifdim \lastskip = 0pt \relax
+        \ifdim \lastkern = 0pt \relax
+          \ifnum \lastpenalty = 0 \relax
+            % Stop on non-removable node (e.g. rule, whatsit) or empty list.
+          \else
+            \unpenalty
+            \__zvirtual_nat_width_scan:
+          \fi
+        \else
+          \unkern
+          \__zvirtual_nat_width_scan:
+        \fi
+      \else
+        \unskip
+        \__zvirtual_nat_width_scan:
+      \fi
+    \else
+      \ifhbox \l__zvirtual_line_box
+        \hbox_set:Nn \l__zvirtual_rebox_box
+          { \hbox_unpack:N \l__zvirtual_line_box }
+        \dim_compare:nNnT
+          { \box_wd:N \l__zvirtual_rebox_box } > { \l__zvirtual_nat_wd_dim }
+          { \dim_set:Nn \l__zvirtual_nat_wd_dim { \box_wd:N \l__zvirtual_rebox_box } }
+      \else
+        \dim_compare:nNnT
+          { \box_wd:N \l__zvirtual_line_box } > { \l__zvirtual_nat_wd_dim }
+          { \dim_set:Nn \l__zvirtual_nat_wd_dim { \box_wd:N \l__zvirtual_line_box } }
+      \fi
+      \__zvirtual_nat_width_scan:
+    \fi
+  }
+
+\cs_new_protected:Npn \__zvirtual_apply_nat_width:
+  {
+    \dim_zero:N \l__zvirtual_nat_wd_dim
+    \box_set_eq:NN \l__zvirtual_measure_box \l__zvirtual_box
+    \vbox_set:Nn \l__zvirtual_measure_box
+      {
+        \vbox_unpack:N \l__zvirtual_measure_box
+        \__zvirtual_nat_width_scan:
+        \dim_gset_eq:NN \l__zbox_tmpa_dim \l__zvirtual_nat_wd_dim
+      }
+    \dim_set_eq:NN \l__zvirtual_nat_wd_dim \l__zbox_tmpa_dim
+    \bool_lazy_and:nnT
+      { \dim_compare_p:nNn { \l__zvirtual_nat_wd_dim } > { 0pt } }
+      { \dim_compare_p:nNn { \l__zvirtual_nat_wd_dim } < { \box_wd:N \l__zvirtual_box } }
+      { \box_set_wd:Nn \l__zvirtual_box { \l__zvirtual_nat_wd_dim } }
+  }
+
+% Pseudo-dimension mode: keep 1:1 unscaled box, report real-width / real-height to TeX.
+\cs_new_protected:Npn \__zvirtual_apply_pseudo:
+  {
+    \fp_gset:Nn \g__zvirtual_last_sx_fp { 1 }
+    \fp_gset:Nn \g__zvirtual_last_sy_fp { 1 }
+    \bool_if:NT \l__zvirtual_has_real_wd_bool
+      {
+        \str_case:Vn \l__zvirtual_halign_str
+          {
+            { l }
+              {
+                \hbox_set_to_wd:Nnn \l__zvirtual_box { \l__zvirtual_real_wd_dim }
+                  { \box_use_drop:N \l__zvirtual_box \hss }
+              }
+            { r }
+              {
+                \hbox_set_to_wd:Nnn \l__zvirtual_box { \l__zvirtual_real_wd_dim }
+                  { \hss \box_use_drop:N \l__zvirtual_box }
+              }
+            { c }
+              {
+                \hbox_set_to_wd:Nnn \l__zvirtual_box { \l__zvirtual_real_wd_dim }
+                  { \hss \box_use_drop:N \l__zvirtual_box \hss }
+              }
+          }
+      }
+    \bool_if:NTF \l__zvirtual_has_real_ht_bool
+      {
+        \str_case:Vn \l__zvirtual_valign_str
+          {
+            { t }
+              {
+                \dim_set:Nn \l__zvirtual_shift_dim
+                  { \dim_min:nn { \box_ht:N \l__zvirtual_box } { \l__zvirtual_real_ht_dim } }
+                \box_set_ht:Nn \l__zvirtual_box { \l__zvirtual_shift_dim }
+                \box_set_dp:Nn \l__zvirtual_box
+                  { \l__zvirtual_real_ht_dim - \l__zvirtual_shift_dim }
+              }
+            { b }
+              {
+                \dim_set:Nn \l__zvirtual_shift_dim
+                  { \dim_min:nn { \box_dp:N \l__zvirtual_box } { \l__zvirtual_real_ht_dim } }
+                \box_set_dp:Nn \l__zvirtual_box { \l__zvirtual_shift_dim }
+                \box_set_ht:Nn \l__zvirtual_box
+                  { \l__zvirtual_real_ht_dim - \l__zvirtual_shift_dim }
+              }
+            { c }
+              {
+                \dim_set:Nn \l__zvirtual_shift_dim
+                  { 0.5\box_ht:N \l__zvirtual_box - 0.5\box_dp:N \l__zvirtual_box }
+                \hbox_set:Nn \l__zvirtual_box
+                  { \box_move_down:nn { \l__zvirtual_shift_dim } { \box_use_drop:N \l__zvirtual_box } }
+                \box_set_ht:Nn \l__zvirtual_box { 0.5\l__zvirtual_real_ht_dim }
+                \box_set_dp:Nn \l__zvirtual_box { \l__zvirtual_real_ht_dim - \box_ht:N \l__zvirtual_box }
+              }
+          }
+      }
+      {
+        \str_if_eq:VnT \l__zvirtual_valign_str { c }
+          {
+            \dim_set:Nn \l__zvirtual_shift_dim
+              { 0.5\box_ht:N \l__zvirtual_box - 0.5\box_dp:N \l__zvirtual_box }
+            \hbox_set:Nn \l__zvirtual_box
+              { \box_move_down:nn { \l__zvirtual_shift_dim } { \box_use_drop:N \l__zvirtual_box } }
+          }
+      }
+  }
+
+% Compute final (sx, sy) factors, apply min-scale / warn-scale diagnostics, and scale.
+\cs_new_protected:Npn \__zvirtual_solve_and_scale:
+  {
+    \dim_set:Nn \l__zvirtual_actual_wd_dim { \box_wd:N \l__zvirtual_box }
+    \dim_set:Nn \l__zvirtual_actual_tot_dim { \box_ht_plus_dp:N \l__zvirtual_box }
+    \fp_set:Nn \l__zvirtual_sx_fp { 1 }
+    \fp_set:Nn \l__zvirtual_sy_fp { 1 }
+    \bool_set_false:N \l_tmpa_bool % has_x
+    \bool_set_false:N \l_tmpb_bool % has_y
+
+    % X target
+    \bool_if:NTF \l__zvirtual_has_scale_bool
+      {
+        \bool_set_true:N \l_tmpa_bool
+        \fp_set_eq:NN \l__zvirtual_sx_fp \l__zvirtual_req_scale_fp
+      }
+      {
+        \bool_lazy_and:nnT
+          { \l__zvirtual_has_real_wd_bool }
+          { \dim_compare_p:nNn { \l__zvirtual_actual_wd_dim } > { 0pt } }
+          {
+            \bool_set_true:N \l_tmpa_bool
+            \fp_set:Nn \l__zvirtual_sx_fp
+              { \dim_ratio:nn { \l__zvirtual_real_wd_dim } { \l__zvirtual_actual_wd_dim } }
+          }
+      }
+
+    % Y target (strictly totalheight = ht + dp)
+    \bool_lazy_and:nnT
+      { \l__zvirtual_has_real_ht_bool }
+      { \dim_compare_p:nNn { \l__zvirtual_actual_tot_dim } > { 0pt } }
+      {
+        \bool_set_true:N \l_tmpb_bool
+        \fp_set:Nn \l__zvirtual_sy_fp
+          { \dim_ratio:nn { \l__zvirtual_real_ht_dim } { \l__zvirtual_actual_tot_dim } }
+      }
+
+    % Mode clamping
+    \str_case:Vn \l__zvirtual_mode_str
+      {
+        { shrink }
+          {
+            \bool_if:NT \l_tmpa_bool
+              { \fp_set:Nn \l__zvirtual_sx_fp { min ( 1, \l__zvirtual_sx_fp ) } }
+            \bool_if:NT \l_tmpb_bool
+              { \fp_set:Nn \l__zvirtual_sy_fp { min ( 1, \l__zvirtual_sy_fp ) } }
+          }
+        { grow }
+          {
+            \bool_if:NT \l_tmpa_bool
+              { \fp_set:Nn \l__zvirtual_sx_fp { max ( 1, \l__zvirtual_sx_fp ) } }
+            \bool_if:NT \l_tmpb_bool
+              { \fp_set:Nn \l__zvirtual_sy_fp { max ( 1, \l__zvirtual_sy_fp ) } }
+          }
+        { exact } { }
+      }
+
+    % Aspect resolution
+    \str_if_eq:VnT \l__zvirtual_aspect_str { keep }
+      {
+        \bool_if:NTF \l_tmpa_bool
+          {
+            \bool_if:NTF \l_tmpb_bool
+              {
+                \fp_set:Nn \l__zvirtual_sx_fp
+                  { min ( \l__zvirtual_sx_fp, \l__zvirtual_sy_fp ) }
+                \fp_set_eq:NN \l__zvirtual_sy_fp \l__zvirtual_sx_fp
+              }
+              { \fp_set_eq:NN \l__zvirtual_sy_fp \l__zvirtual_sx_fp }
+          }
+          {
+            \bool_if:NT \l_tmpb_bool
+              { \fp_set_eq:NN \l__zvirtual_sx_fp \l__zvirtual_sy_fp }
+          }
+      }
+
+    % min-scale hard floor
+    \bool_if:NT \l__zvirtual_has_min_scale_bool
+      {
+        \fp_set:Nn \l__zvirtual_eff_scale_fp
+          { min ( \l__zvirtual_sx_fp, \l__zvirtual_sy_fp ) }
+        \fp_compare:nNnT { \l__zvirtual_eff_scale_fp } < { \l__zvirtual_min_scale_fp }
+          {
+            \zlog_warn:nnee { box } { virtual-scale-clamped }
+              { \fp_eval:n { round ( \l__zvirtual_eff_scale_fp, 4 ) } }
+              { \fp_use:N \l__zvirtual_min_scale_fp }
+            \str_if_eq:VnTF \l__zvirtual_aspect_str { keep }
+              {
+                \fp_set_eq:NN \l__zvirtual_sx_fp \l__zvirtual_min_scale_fp
+                \fp_set_eq:NN \l__zvirtual_sy_fp \l__zvirtual_min_scale_fp
+              }
+              {
+                \fp_set:Nn \l__zvirtual_sx_fp
+                  { max ( \l__zvirtual_sx_fp, \l__zvirtual_min_scale_fp ) }
+                \fp_set:Nn \l__zvirtual_sy_fp
+                  { max ( \l__zvirtual_sy_fp, \l__zvirtual_min_scale_fp ) }
+              }
+          }
+      }
+
+    % warn-scale typographic alert
+    \fp_compare:nNnT { \l__zvirtual_warn_scale_fp } > { 0 }
+      {
+        \fp_set:Nn \l__zvirtual_eff_scale_fp
+          { min ( \l__zvirtual_sx_fp, \l__zvirtual_sy_fp ) }
+        \fp_compare:nNnT { \l__zvirtual_eff_scale_fp } < { \l__zvirtual_warn_scale_fp }
+          {
+            \zlog_warn:nnee { box } { virtual-scale-warn }
+              { \fp_eval:n { round ( \l__zvirtual_eff_scale_fp, 4 ) } }
+              { \fp_use:N \l__zvirtual_warn_scale_fp }
+          }
+      }
+
+    \fp_gset_eq:NN \g__zvirtual_last_sx_fp \l__zvirtual_sx_fp
+    \fp_gset_eq:NN \g__zvirtual_last_sy_fp \l__zvirtual_sy_fp
+
+    % Apply scaling via expl3/ztool box scale primitive.
+    \bool_lazy_or:nnT
+      { ! \fp_compare_p:nNn { \l__zvirtual_sx_fp } = { 1 } }
+      { ! \fp_compare_p:nNn { \l__zvirtual_sy_fp } = { 1 } }
+      {
+        \box_scale:Nnn \l__zvirtual_box
+          { \fp_use:N \l__zvirtual_sx_fp }
+          { \fp_use:N \l__zvirtual_sy_fp }
+      }
+
+    % Apply vertical alignment for valign=c (valign=t/b already native via vtop/vbox).
+    \str_if_eq:VnT \l__zvirtual_valign_str { c }
+      {
+        \dim_set:Nn \l__zvirtual_shift_dim
+          { 0.5\box_ht:N \l__zvirtual_box - 0.5\box_dp:N \l__zvirtual_box }
+        \hbox_set:Nn \l__zvirtual_box
+          { \box_move_down:nn { \l__zvirtual_shift_dim } { \box_use_drop:N \l__zvirtual_box } }
+      }
+  }
+
+% Environment lifecycle: begin / end capture.
+\cs_new_protected:Npn \zbox_virtual_begin:n #1
+  {
+    \group_begin:
+      \__zvirtual_reset:
+      \keys_set:nn { ztex / box / virtual } { #1 }
+      \__zvirtual_resolve_inputs:
+      \int_gincr:N \g__zvirtual_id_int
+      \tl_set:Ne \l__zvirtual_id_tl { \int_use:N \g__zvirtual_id_int }
+      \bool_set:Nn \l__zvirtual_in_frame_bool
+        {
+          \str_if_eq_p:Vn \l__zframe_state_str { collecting }
+          || \l__zframe_columns_active_bool
+        }
+      \str_case:Vn \l__zvirtual_footnotes_str
+        {
+          { page }
+            {
+              \bool_if:NTF \l__zvirtual_in_frame_bool
+                {
+                  \tl_set:Ne \l__zvirtual_export_handle_tl
+                    { zvirtual.\l__zvirtual_id_tl }
+                  \zbox_frame_export_begin:n { \l__zvirtual_export_handle_tl }
+                }
+                {
+                  \prop_gput:NVn \g__zvirtual_page_notes_prop
+                    \l__zvirtual_id_tl { }
+                }
+            }
+          { box }
+            {
+              \str_set:Nn \l__zframe_footnotes_str { keep }
+              \str_set:Nn \l__zframe_note_placement_str { frame }
+              \str_set:Nn \l__zframe_note_numbering_str { document }
+              \bool_set_false:N \l__zframe_fragment_notes_bool
+              \dim_set_eq:NN \l__zframe_content_width_dim \l__zvirtual_width_dim
+              \__zframe_notes_save:
+            }
+        }
+      \str_if_eq:VnTF \l__zvirtual_valign_str { t }
+        { \setbox \l__zvirtual_box = \vtop \bgroup }
+        { \setbox \l__zvirtual_box = \vbox \bgroup }
+        \hsize = \l__zvirtual_width_dim
+        \linewidth = \l__zvirtual_width_dim
+        \columnwidth = \l__zvirtual_width_dim
+        \@totalleftmargin = \c_zero_dim
+        \@parboxrestore
+        \__zvirtual_notes_setup_inner:
+        \l__zvirtual_setup_tl
+        \ignorespaces
+  }
+
+\cs_new_protected:Npn \zbox_virtual_end:
+  {
+        \ifhmode \unskip \fi
+        \str_if_eq:VnT \l__zvirtual_footnotes_str { box }
+          { \__zframe_notes_print: }
+      \egroup
+      \str_if_eq:VnT \l__zvirtual_footnotes_str { box }
+        { \__zframe_notes_restore: }
+      \bool_lazy_and:nnT
+        { \str_if_eq_p:Vn \l__zvirtual_footnotes_str { page } }
+        { \l__zvirtual_in_frame_bool }
+        {
+          \box_gset_eq:NN \g__zvirtual_transfer_box \l__zvirtual_box
+          \zbox_frame_export_end:
+          \box_set_eq:NN \l__zvirtual_box \g__zvirtual_transfer_box
+          \box_gclear:N \g__zvirtual_transfer_box
+        }
+      \bool_if:NT \l__zvirtual_nat_width_bool
+        { \__zvirtual_apply_nat_width: }
+      \bool_if:NTF \l__zvirtual_pseudo_bool
+        { \__zvirtual_apply_pseudo: }
+        { \__zvirtual_solve_and_scale: }
+      \mode_leave_vertical:
+      \str_if_eq:VnTF \l__zvirtual_footnotes_str { page }
+        {
+          \bool_if:NTF \l__zvirtual_in_frame_bool
+            {
+              \zbox_frame_export_use:nn { \l__zvirtual_export_handle_tl }
+                { \box_use_drop:N \l__zvirtual_box }
+            }
+            {
+              \box_use_drop:N \l__zvirtual_box
+              \prop_get:NVN \g__zvirtual_page_notes_prop
+                \l__zvirtual_id_tl \l__zvirtual_deferred_notes_tl
+              \prop_gremove:NV \g__zvirtual_page_notes_prop
+                \l__zvirtual_id_tl
+              \l__zvirtual_deferred_notes_tl
+            }
+        }
+        { \box_use_drop:N \l__zvirtual_box }
+    \group_end:
+  }
+
+% Public user interfaces: dual environment and command form sharing the name zvirtualbox.
+\bool_new:N \l__zvirtual_from_env_bool
+\AddToHook { env/zvirtualbox/begin }
+  { \bool_set_true:N \l__zvirtual_from_env_bool }
+
+\cs_new_protected:Npn \__zvirtual_cmd:nn #1#2
+  {
+    \zbox_virtual_begin:n { #1 }
+    #2
+    \zbox_virtual_end:
+  }
+
+\NewDocumentCommand \zvirtualbox { O{} }
+  {
+    \bool_if:NTF \l__zvirtual_from_env_bool
+      {
+        \bool_set_false:N \l__zvirtual_from_env_bool
+        \zbox_virtual_begin:n { #1 }
+      }
+      { \__zvirtual_cmd:nn { #1 } }
+  }
+\cs_new_protected:Npn \endzvirtualbox { \zbox_virtual_end: }
+
+\NewDocumentCommand \zdefinevirtualbox { m m }
+  { \zbox_virtual_define:nn { #1 } { #2 } }

@@ -1,0 +1,232 @@
+% This is file 'ztool.library.cmd.tex' of ztool package.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+
+% Pure-expl3 command inspection, protection, and control-sequence utilities.
+\prg_new_conditional:Npnn \ztool_if_preamble: { p, T, F, TF }
+  {
+    \ifx\@onlypreamble\@notprerr
+      \prg_return_false:
+    \else
+      \prg_return_true:
+    \fi
+  }
+
+\cs_new:Npn \ztool_cs_copy:NN #1#2
+  { \tex_let:D #1#2 }
+\cs_new:Npn \ztool_cs_gcopy:NN #1#2
+  { \tex_global:D \tex_let:D #1#2 }
+\cs_generate_variant:Nn \ztool_cs_copy:NN  { cc, cN, Nc }
+\cs_generate_variant:Nn \ztool_cs_gcopy:NN { cc, cN, Nc }
+
+\msg_new:nnn { ztool } { robustify-undef }
+  {
+    Cannot~robustify~undefined~control~sequence~'#1'.~
+    \msg_line_context:
+  }
+\msg_new:nnn { ztool } { robustify-nonmacro }
+  { Cannot~robustify~'#1':~not~a~macro.~\msg_line_context: }
+
+\use:e
+  {
+    \cs_new:Npn \exp_not:N \__ztool_cmd_extract_param:w
+      #1 \tl_to_str:n { macro: } #2 \tl_to_str:n { -> } #3 \exp_not:N \q_stop
+      { #2 }
+    \cs_new:Npn \exp_not:N \__ztool_cmd_extract_prefix:w
+      #1 \tl_to_str:n { macro: } #2 \exp_not:N \q_stop
+      { #1 }
+    \cs_new:Npn \exp_not:N \__ztool_cmd_extract_body:w
+      #1 \tl_to_str:n { -> } #2 \exp_not:N \q_stop
+      { #2 }
+    \cs_new:Npn \exp_not:N \__ztool_cmd_strip_prefix:w
+      #1 \tl_to_str:n { -> } #2 \exp_not:N \q_stop
+      { #2 }
+  }
+
+\prg_new_conditional:Npnn \ztool_cmd_if_param:N #1 { p, T, F, TF }
+  {
+    \token_if_macro:NTF #1
+      {
+        \tl_if_empty:eTF
+          {
+            \exp_after:wN \__ztool_cmd_extract_param:w
+              \tex_meaning:D #1 \q_stop
+          }
+          { \prg_return_false: }
+          { \prg_return_true: }
+      }
+      { \prg_return_false: }
+  }
+
+\prg_new_conditional:Npnn \ztool_cmd_if_protected:N #1 { p, T, F, TF }
+  {
+    \bool_lazy_or:nnTF
+      { \token_if_protected_macro_p:N #1 }
+      { \token_if_protected_long_macro_p:N #1 }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+
+% Detects LaTeX2e \DeclareRobustCommand wrappers ending with \protect\foo<space>.
+\tl_new:N \l__ztool_cmd_ltx_a_tl
+\tl_new:N \l__ztool_cmd_ltx_b_tl
+\tl_new:N \l__ztool_cmd_ltx_c_tl
+\prg_new_protected_conditional:Npnn \ztool_cmd_if_ltxprotect:N #1 { T, F, TF }
+  {
+    \cs_if_exist:NTF #1
+      {
+        \group_begin:
+          \tl_set:Ne \l__ztool_cmd_ltx_a_tl { \token_to_str:N #1 }
+          \tl_set:Nn \l__ztool_cmd_ltx_b_tl { #1 }
+          \tl_set:Ne \l__ztool_cmd_ltx_b_tl
+            {
+              \exp_after:wN \__ztool_cmd_strip_prefix:w
+                \tex_meaning:D \l__ztool_cmd_ltx_b_tl \q_stop
+            }
+          \tl_set:Ne \l__ztool_cmd_ltx_c_tl
+            {
+              \tl_if_eq:NNT \l__ztool_cmd_ltx_a_tl \l__ztool_cmd_ltx_b_tl
+                { \exp_not:N \x@protect \exp_not:N #1 }
+              \exp_not:N \protect
+              \exp_not:c { \cs_to_str:N #1 ~ }
+            }
+          \cs_if_eq:NNTF #1 \l__ztool_cmd_ltx_c_tl
+            { \group_end: \prg_return_true: }
+            { \group_end: \prg_return_false: }
+      }
+      { \prg_return_false: }
+  }
+
+\tl_new:N   \l__ztool_cmd_rob_prefix_tl
+\tl_new:N   \l__ztool_cmd_rob_param_tl
+\tl_new:N   \l__ztool_cmd_rob_body_tl
+\bool_new:N \l__ztool_cmd_rob_ltx_bool
+\cs_generate_variant:Nn \tl_rescan:nn { ne }
+
+\cs_new_protected:Npn \__ztool_cmd_robustify_unwrap:N #1
+  {
+    \ztool_cmd_if_ltxprotect:NTF #1
+      {
+        \cs_set_eq:Nc \__ztool_cmd_rob_tmp: { \cs_to_str:N #1 ~ }
+        \bool_set_true:N \l__ztool_cmd_rob_ltx_bool
+      }
+      {
+        \cs_set_eq:NN \__ztool_cmd_rob_tmp: #1
+        \bool_set_false:N \l__ztool_cmd_rob_ltx_bool
+      }
+  }
+
+\cs_new_protected:Npn \__ztool_cmd_robustify_rescan:
+  {
+    \group_begin:
+      \tl_rescan:ne
+        {
+          \char_set_catcode_letter:N \@
+          \int_set:Nn \tex_endlinechar:D { -1 }
+          \int_set:Nn \tex_newlinechar:D { -1 }
+        }
+        {
+          \token_to_str:N \protected
+          \l__ztool_cmd_rob_prefix_tl
+          \token_to_str:N \gdef
+          \c_backslash_str @ztool@rob@tmp ~
+          \l__ztool_cmd_rob_param_tl
+          \c_left_brace_str
+          \l__ztool_cmd_rob_body_tl
+          \c_right_brace_str
+        }
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__ztool_cmd_robustify_param:N #1
+  {
+    \tl_set:Ne \l__ztool_cmd_rob_prefix_tl
+      {
+        \exp_after:wN \__ztool_cmd_extract_prefix:w
+          \tex_meaning:D \__ztool_cmd_rob_tmp: \q_stop
+      }
+    \tl_set:Ne \l__ztool_cmd_rob_param_tl
+      {
+        \exp_after:wN \__ztool_cmd_extract_param:w
+          \tex_meaning:D \__ztool_cmd_rob_tmp: \q_stop
+      }
+    \tl_set:Ne \l__ztool_cmd_rob_body_tl
+      {
+        \exp_after:wN \__ztool_cmd_extract_body:w
+          \tex_meaning:D \__ztool_cmd_rob_tmp: \q_stop
+      }
+    \__ztool_cmd_robustify_rescan:
+    \cs_set_eq:Nc #1 { @ztool@rob@tmp }
+    \cs_undefine:c { @ztool@rob@tmp }
+  }
+
+\cs_new_protected:Npn \__ztool_cmd_robustify_noparam:N #1
+  {
+    \token_if_long_macro:NTF \__ztool_cmd_rob_tmp:
+      {
+        \tex_protected:D \tex_long:D \tex_edef:D #1
+          { \exp_not:o { \__ztool_cmd_rob_tmp: } }
+      }
+      {
+        \tex_protected:D \tex_edef:D #1
+          { \exp_not:o { \__ztool_cmd_rob_tmp: } }
+      }
+  }
+
+\cs_new_protected:Npn \__ztool_cmd_robustify_macro:N #1
+  {
+    \__ztool_cmd_robustify_unwrap:N #1
+    \ztool_cmd_if_protected:NTF \__ztool_cmd_rob_tmp:
+      { \cs_set_eq:NN #1 \__ztool_cmd_rob_tmp: }
+      {
+        \ztool_cmd_if_param:NTF \__ztool_cmd_rob_tmp:
+          { \__ztool_cmd_robustify_param:N #1 }
+          { \__ztool_cmd_robustify_noparam:N #1 }
+      }
+    \bool_if:NT \l__ztool_cmd_rob_ltx_bool
+      { \cs_undefine:c { \cs_to_str:N #1 ~ } }
+    \cs_undefine:N \__ztool_cmd_rob_tmp:
+  }
+
+\cs_new_protected:Npn \ztool_cmd_robustify:N #1
+  {
+    \cs_if_exist:NTF #1
+      {
+        \token_if_macro:NTF #1
+          { \__ztool_cmd_robustify_macro:N #1 }
+          {
+            \msg_error:nne { ztool } { robustify-nonmacro }
+              { \token_to_str:N #1 }
+          }
+      }
+      {
+        \msg_error:nne { ztool } { robustify-undef }
+          { \token_to_str:N #1 }
+      }
+  }
+\cs_generate_variant:Nn \ztool_cmd_robustify:N { c }
+\prg_generate_conditional_variant:Nnn \ztool_cmd_if_param:N
+  { c } { p, T, F, TF }
+\prg_generate_conditional_variant:Nnn \ztool_cmd_if_protected:N
+  { c } { p, T, F, TF }
+\prg_generate_conditional_variant:Nnn \ztool_cmd_if_ltxprotect:N
+  { c } { T, F, TF }
+
+% Additional predicate variants based on expl3.
+\prg_generate_conditional_variant:Nnn \token_if_expandable:N
+  { c } { p, T, F, TF }
+\prg_generate_conditional_variant:Nnn \token_if_long_macro:N
+  { c } { p, T, F, TF }
+\prg_generate_conditional_variant:Nnn \token_if_primitive:N
+  { c } { p, T, F, TF }

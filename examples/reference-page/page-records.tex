@@ -1,0 +1,42 @@
+\documentclass{zbook}
+\zsetuplayout{sides=twoside}
+\zsetuplayout{open=right}
+\zsetuppdf{hyper=true}
+\title{Pages are not page numbers}\author{zTeX}\date{}
+\newsavebox\SavedPageMaterial
+\AddToHook{ztex/page/cover/begin}{\zpagerecord{actual:title}}
+\begin{document}
+\frontmatter
+A page before the cover. It and the inserted blank page are not the cover.
+\maketitle
+\mainmatter
+\chapter{Actual positions}\label{chapter:one}
+\sbox\SavedPageMaterial{\parbox{.7\linewidth}{\zpagerecord{saved:position}\label{saved:label}This box was constructed earlier.}}
+The box is held until the next page.
+\NextLinkTarget{requested-object}
+\clearpage
+\section{The requested object}\label{section:next}
+\usebox\SavedPageMaterial
+\par\zref{chapter:one,section:next}; the saved box is on page \zpagerecordref{saved:position}.
+\par First: \zpagerecordref{first}; cover: \zpagerecordref{cover}; last: \zpagerecordref{last}.
+\ExplSyntaxOn
+\typeout{PAGES-FIRST=\zpagevalue{first}{absolute-page}}
+\typeout{PAGES-COVER=\zpagevalue{cover}{absolute-page}}
+\typeout{PAGES-COVER-MARKER=\zpagevalue{actual:title}{absolute-page}}
+\typeout{PAGES-SAVED=\zpagevalue{saved:position}{absolute-page}}
+\typeout{PAGES-LABEL=\zref_value:nnnn{label}{saved:label}{absolute-page}{0}}
+\typeout{PAGES-NEXT-TARGET=\zref_value:nnnn{label}{section:next}{object-target}{missing}}
+\ExplSyntaxOff
+\clearpage
+\chapter*{Invisible line breaks}
+The masks below may break at the end of a line without printing a hyphen.
+\begin{minipage}{.32\linewidth}
+\hidetext[map=str]{A long masked paragraph with narrow lines and many possible break points. No visible hyphen should appear at a line end.}
+\end{minipage}
+\hfill
+\begin{minipage}{.42\linewidth}
+A custom separator is still available:
+\par\hidetext[separator=\hskip3pt,fill=blue]{abcdefghijklmno}
+\par Normal unmasked text after the local settings.
+\end{minipage}
+\end{document}

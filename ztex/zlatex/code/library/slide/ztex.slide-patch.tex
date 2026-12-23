@@ -1,0 +1,402 @@
+% This is file 'ztex.slide-patch.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { slide } { patch }
+  { 2026/12/04 } { Document-to-slide~patch~layer }
+
+\bool_new:N \g__zslide_patch_active_bool
+\bool_new:N \g__zslide_patch_layout_done_bool
+\bool_new:N \g__zslide_patch_title_done_bool
+\bool_new:N \g__zslide_patch_section_done_bool
+\bool_new:N \g__zslide_patch_toc_done_bool
+\bool_new:N \g__zslide_patch_shipout_done_bool
+\bool_new:N \g__zslide_patch_matter_done_bool
+\bool_new:N \g__zslide_patch_pagestyle_done_bool
+\bool_new:N \g__zslide_patch_typography_done_bool
+\bool_new:N \g__zslide_patch_meta_done_bool
+\clist_new:N \g__zslide_patch_bound_dividers_clist
+\clist_new:N \g__zslide_patch_bound_frames_clist
+
+\bool_new:N \l__zslide_patch_layout_bool
+\bool_new:N \l__zslide_patch_title_bool
+\bool_new:N \l__zslide_patch_section_bool
+\bool_new:N \l__zslide_patch_toc_bool
+\bool_new:N \l__zslide_patch_shipout_bool
+\bool_new:N \l__zslide_patch_matter_bool
+\bool_new:N \l__zslide_patch_pagestyle_bool
+\bool_new:N \l__zslide_patch_typography_bool
+
+\cs_new_protected:Npn \__zslide_patch_req_all:
+  {
+    \bool_set_true:N \l__zslide_patch_layout_bool
+    \bool_set_true:N \l__zslide_patch_title_bool
+    \bool_set_true:N \l__zslide_patch_section_bool
+    \bool_set_true:N \l__zslide_patch_toc_bool
+    \bool_set_true:N \l__zslide_patch_shipout_bool
+    \bool_set_true:N \l__zslide_patch_matter_bool
+    \bool_set_true:N \l__zslide_patch_pagestyle_bool
+    \bool_set_true:N \l__zslide_patch_typography_bool
+  }
+
+\ztex_keys_define:nn { slide / patch }
+  {
+    layout     .bool_set:N = \l__zslide_patch_layout_bool,
+    layout     .default:n  = true,
+    title      .bool_set:N = \l__zslide_patch_title_bool,
+    title      .default:n  = true,
+    section    .bool_set:N = \l__zslide_patch_section_bool,
+    section    .default:n  = true,
+    toc        .bool_set:N = \l__zslide_patch_toc_bool,
+    toc        .default:n  = true,
+    shipout    .bool_set:N = \l__zslide_patch_shipout_bool,
+    shipout    .default:n  = true,
+    matter     .bool_set:N = \l__zslide_patch_matter_bool,
+    matter     .default:n  = true,
+    pagestyle  .bool_set:N = \l__zslide_patch_pagestyle_bool,
+    pagestyle  .default:n  = true,
+    typography .bool_set:N = \l__zslide_patch_typography_bool,
+    typography .default:n  = true,
+    all        .code:n     = { \__zslide_patch_req_all: },
+    all        .value_forbidden:n = true,
+  }
+
+\cs_new_protected:Npn \__zslide_patch_apply_title:
+  {
+    \bool_if:NF \g__zslide_patch_title_done_bool
+      {
+        \bool_gset_true:N \g__zslide_patch_title_done_bool
+        \cs_gset_protected:Npn \ztex@maketitle
+          {
+            \__zslide_layout_cover:n
+              {
+                \zpage_cover_begin:
+                \bool_gset_true:N \g__zslide_cover_bool
+                \int_compare:nNnT { \ReadonlyShipoutCounter } = { 0 }
+                  { \setcounter{page}{0} }
+                \group_begin:
+                  \UseHookWithArguments{zslide/content/before}{2}{cover}{0}
+                  \tl_use:N \l__zslide_template_cover_tl
+                  \UseHookWithArguments{zslide/content/after}{2}{cover}{0}
+                  \par
+                  \thispagestyle{empty}
+                  \clearpage
+                \group_end:
+                \zpage_cover_end:
+                \bool_gset_false:N \g__zslide_cover_bool
+              }
+          }
+        \zdefinetitlestyle { slide } { \ztex@maketitle }
+        \zsetuptitlestyle { slide }
+      }
+  }
+
+\cs_new_protected:Npn \__zslide_patch_apply_layout:
+  {
+    \bool_if:NF \g__zslide_patch_layout_done_bool
+      {
+        \bool_gset_true:N \g__zslide_patch_layout_done_bool
+        \__zslide_apply_aspect:
+        \__zslide_apply_theme:
+        \__zslide_apply_colortheme:
+      }
+  }
+
+% Role-driven divider binder (works for part, chapter, levelA, etc.).
+\cs_new_protected:Npn \__zslide_patch_bind_divider_now:n #1
+  {
+    \clist_if_in:NnF \g__zslide_patch_bound_dividers_clist {#1}
+      {
+        \clist_gput_right:Nn \g__zslide_patch_bound_dividers_clist {#1}
+        \cs_gset_eq:NN \cleardoublepage \clearpage
+        \str_if_eq:eeT { \__zslide_role_slot:n {#1} } { chapter }
+          {
+            \str_if_empty:NF \g__zslide_role_frame_str
+              {
+                \cs_gset:cpx { the \g__zslide_role_frame_str }
+                  { \exp_not:N \arabic { \g__zslide_role_frame_str } }
+              }
+          }
+        \exp_args:Nc \zsetupsectformat {#1}
+          {
+            type          = page,
+            space.before  = 0pt plus .8fill,
+            space.after   = 0pt plus 1fill,
+            pagestyle     = empty,
+            title.format+ =
+              {
+                \centering
+                \UseHookWithArguments { zslide/content/before } { 2 } { divider }
+                  { \int_use:N \g__zslide_group_int }
+                \tl_use:N \l__zslide_template_divider_tl
+              },
+            title.after =
+              {
+                \tl_use:N \l__zslide_template_divider_after_tl
+                \UseHookWithArguments { zslide/content/after } { 2 } { divider }
+                  { \int_use:N \g__zslide_group_int }
+              },
+          }
+        \str_if_eq:eeTF { \__zslide_role_slot:n {#1} } { chapter }
+          {
+            \AddToHook { cmd/#1/before } [ zslide/group ]
+              {
+                \__zslide_group_begin:
+                \bool_gset_true:N \g__zslide_divider_bool
+                \int_gincr:N \g__zslide_chapter_int
+              }
+          }
+          {
+            \AddToHook { cmd/#1/before } [ zslide/group ]
+              {
+                \__zslide_group_begin:
+                \bool_gset_true:N \g__zslide_divider_bool
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zslide_patch_bind_divider:n #1
+  {
+    \zsect_if_class_defined:nT {#1}
+      { \__zslide_patch_bind_divider_now:n {#1} }
+    \hook_gput_code:nnn { ztex / sect / define / #1 / after } { zslide/divider/#1 }
+      { \__zslide_patch_bind_divider_now:n {#1} }
+  }
+
+% Role-driven primary frame-group binder (works for section, levelB, etc.).
+\cs_new_protected:Npn \__zslide_patch_bind_frame_now:n #1
+  {
+    \clist_if_in:NnF \g__zslide_patch_bound_frames_clist {#1}
+      {
+        \clist_gput_right:Nn \g__zslide_patch_bound_frames_clist {#1}
+        \exp_args:Nc \zsetupsectformat {#1}
+          { explicit = true, code = \__zslide_frame_title:n {#1} }
+        \exp_args:NNc \zsetupsectformat * {#1}
+          { explicit = true, code = \__zslide_frame_title:n {#1} }
+        \AddToHook { cmd/#1/before } [ zslide/group ]
+          {
+            \__zslide_group_begin:
+            \bool_gset_true:N \g__zslide_section_pending_bool
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zslide_patch_bind_frame:n #1
+  {
+    \zsect_if_class_defined:nT {#1}
+      { \__zslide_patch_bind_frame_now:n {#1} }
+    \hook_gput_code:nnn { ztex / sect / define / #1 / after } { zslide/frame/#1 }
+      { \__zslide_patch_bind_frame_now:n {#1} }
+  }
+
+\cs_new_protected:Npn \__zslide_patch_apply_section:
+  {
+    \bool_if:NF \g__zslide_patch_section_done_bool
+      {
+        \bool_gset_true:N \g__zslide_patch_section_done_bool
+        \hook_gput_code_with_args:nnn { cmd/zsect_mark_insert:nn/after }
+          { zslide/marks }
+          {
+            \str_case:en { \__zslide_role_slot:n {##1} }
+              {
+                { part } { \__zslide_left_mark:n {##2} }
+                { chapter } { \__zslide_left_mark:n {##2} }
+                { section }
+                  {
+                    \__zslide_left_mark:n {##2}
+                    \bool_if:NT \g__zslide_section_pending_bool
+                      {
+                        \bool_gset_false:N \g__zslide_section_pending_bool
+                        \bool_gset_eq:NN \g__zslide_numbered_section_bool
+                          \l__zsect_title_numbered_bool
+                        \bool_if:NT \g__zslide_numbered_section_bool
+                          {
+                            \tl_gset:Ne \g__zslide_section_alias_tl { \Roman{##1} }
+                            \protected@xdef\g__zslide_section_number_tl{\cs:w the##1\cs_end:}
+                            \tl_gset:Ne \g__zslide_chapter_tl { \__zslide_chapter: }
+                          }
+                      }
+                  }
+                { subsection }
+                  {
+                    \bool_if:NTF \l__zsect_title_numbered_bool
+                      { \__zslide_right_mark:n { \cs:w the##1\cs_end: \  ##2 } }
+                      { \__zslide_right_mark:n {##2} }
+                  }
+              }
+          }
+        \hook_gput_code_with_args:nnn { cmd/zsect_once_title:nnnnn/before }
+          { zslide/once-group }
+          {
+            \str_case:en { \__zslide_role_slot:n {##2} }
+              {
+                { section }
+                  {
+                    \__zslide_group_begin:
+                    \bool_gset_true:N \g__zslide_section_pending_bool
+                  }
+                { part }
+                  {
+                    \__zslide_group_begin:
+                    \bool_gset_true:N \g__zslide_divider_bool
+                  }
+                { chapter }
+                  {
+                    \zsect_if_class_defined:nT {##2}
+                      {
+                        \__zslide_group_begin:
+                        \bool_gset_true:N \g__zslide_divider_bool
+                        \int_gincr:N \g__zslide_chapter_int
+                      }
+                  }
+              }
+          }
+        \clist_map_function:NN \g__zslide_role_divider_clist \__zslide_patch_bind_divider:n
+        \str_if_empty:NF \g__zslide_role_frame_str
+          { \exp_args:NV \__zslide_patch_bind_frame:n \g__zslide_role_frame_str }
+      }
+  }
+
+\cs_new_protected:Npn \__zslide_patch_apply_toc:
+  {
+    \bool_if:NF \g__zslide_patch_toc_done_bool
+      {
+        \bool_gset_true:N \g__zslide_patch_toc_done_bool
+        \hook_gput_code:nnn { cmd/tableofcontents/before }
+          { zslide-toc-leftmark }
+          {
+            \renewcommand{\contentsname}{Outline}
+            \__zslide_left_mark:n { \contentsname }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zslide_patch_apply_shipout:
+  {
+    \bool_if:NF \g__zslide_patch_shipout_done_bool
+      {
+        \bool_gset_true:N \g__zslide_patch_shipout_done_bool
+        \hook_gput_code:nnn { shipout/background } { zslide-background }
+          {
+            \put(0, -\paperheight){\textcolor
+              { \tl_use:N \l__ztex_slide_doc_bgcolor_tl }
+              { \rule{1\paperwidth}{1\paperheight} }}
+          }
+        \AddToHook{shipout/background}[zslide-template]
+          { \group_begin: \tl_use:N \l__zslide_template_background_tl \group_end: }
+        \AddToHook{shipout/foreground}[zslide-template]
+          { \group_begin: \tl_use:N \l__zslide_template_foreground_tl \group_end: }
+        \DeclareHookRule{shipout/background}{zslide-background}{before}{zslide-template}
+        \DeclareHookRule{shipout/background}{zslide-template}{before}{ztex/layers}
+        \DeclareHookRule{shipout/foreground}{zslide-template}{before}{ztex/layers}
+      }
+  }
+
+\bool_new:N \g__zslide_patch_commit_done_bool
+\cs_new_protected:Npn \__zslide_patch_ensure_commit:
+  {
+    \bool_if:NF \g__zslide_patch_commit_done_bool
+      {
+        \bool_gset_true:N \g__zslide_patch_commit_done_bool
+        \ztex_commit_hook_gput:nnn { layout-page } { ztex/slide/patch }
+          {
+            \bool_if:NT \g__zslide_patch_meta_done_bool
+              {
+                \let \zslidetitle  \@title
+                \let \zslideauthor \@author
+                \let \zslidedate   \@date
+                \bool_gset_true:N \g__zslide_doc_ready_bool
+              }
+            \bool_if:NT \g__zslide_patch_matter_done_bool
+              {
+                \cs_if_exist:NT \mainmatter  { \cs_gset:Npn \mainmatter { } }
+                \cs_if_exist:NT \frontmatter { \cs_gset:Npn \frontmatter { } }
+              }
+            \bool_if:NT \g__zslide_patch_pagestyle_done_bool
+              {
+                \pagestyle { empty }
+                \DeclareDocumentCommand \pagestyle { m } { }
+                \DeclareDocumentCommand \thispagestyle { m } { }
+              }
+            \bool_if:NT \g__zslide_patch_typography_done_bool
+              {
+                \__ztex_text_symbol_patch:
+                \zslide_set_doc_text_color:n { \tl_use:N \l__ztex_slide_doc_textcolor_tl }
+                \__zslide_doc_family_apply:
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zslide_patch_apply_meta:
+  {
+    \bool_gset_true:N \g__zslide_patch_meta_done_bool
+    \__zslide_patch_ensure_commit:
+  }
+
+\cs_new_protected:Npn \__zslide_patch_apply_matter:
+  {
+    \bool_gset_true:N \g__zslide_patch_matter_done_bool
+    \__zslide_patch_ensure_commit:
+  }
+
+\cs_new_protected:Npn \__zslide_patch_apply_pagestyle:
+  {
+    \bool_gset_true:N \g__zslide_patch_pagestyle_done_bool
+    \__zslide_patch_ensure_commit:
+  }
+
+\cs_new_protected:Npn \__zslide_patch_apply_typography:
+  {
+    \bool_gset_true:N \g__zslide_patch_typography_done_bool
+    \__zslide_patch_ensure_commit:
+  }
+
+\cs_new_protected:Npn \zslide_patch:n #1
+  {
+    \bool_if:NF \g__zslide_patch_active_bool
+      {
+        \str_case:Vn \g__ztex_concrete_class_str
+          {
+            { zfancy }
+              {
+                \zlog_note:nne { warn } { slide }
+                  { Patching~heavy-style~class~'zfancy'~into~slide~mode;~class~cover,~chapter,~and~pagestyle~defaults~will~be~overridden. }
+              }
+            { zelegantbook }
+              {
+                \zlog_note:nne { warn } { slide }
+                  { Patching~heavy-style~class~'zelegantbook'~into~slide~mode;~class~cover,~chapter,~and~pagestyle~defaults~will~be~overridden. }
+              }
+          }
+      }
+    \bool_gset_true:N \g__zslide_patch_active_bool
+    \__zslide_patch_req_all:
+    \tl_if_blank:nF {#1}
+      { \ztex_keys_set:nn { slide / patch } {#1} }
+    \__zslide_patch_apply_meta:
+    \bool_if:NT \l__zslide_patch_title_bool      { \__zslide_patch_apply_title: }
+    \bool_if:NT \l__zslide_patch_layout_bool     { \__zslide_patch_apply_layout: }
+    \bool_if:NT \l__zslide_patch_section_bool    { \__zslide_patch_apply_section: }
+    \bool_if:NT \l__zslide_patch_toc_bool        { \__zslide_patch_apply_toc: }
+    \bool_if:NT \l__zslide_patch_shipout_bool    { \__zslide_patch_apply_shipout: }
+    \bool_if:NT \l__zslide_patch_matter_bool     { \__zslide_patch_apply_matter: }
+    \bool_if:NT \l__zslide_patch_pagestyle_bool  { \__zslide_patch_apply_pagestyle: }
+    \bool_if:NT \l__zslide_patch_typography_bool { \__zslide_patch_apply_typography: }
+  }
+
+\NewDocumentCommand{\zslidepatch}{O{}}
+  { \zslide_patch:n {#1} }
+\@onlypreamble\zslidepatch

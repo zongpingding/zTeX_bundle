@@ -1,0 +1,68 @@
+\documentclass{zbook}
+\zsetuplang{cn}
+\zsetuplayout{sides=twoside}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper=a4,policy=division,division=9,include-head-foot,
+  head-height=32pt,head-sep=6mm,foot-skip=12mm}
+\definecolor{PaperAccent}{HTML}{245B78}
+\zdefinepagestyle{paper-reader}{head-inner-width=38mm,
+  head-format={\small\sffamily\color{PaperAccent}},head-rule-width=.4pt,
+  head-rule-color=PaperAccent,foot-format={\small\sffamily\color{gray}}}
+\zpageihead[paper-reader]{zTeX 纸张与版心}
+\zpageohead[paper-reader]{\ztexleftmark}
+\zpageofoot*[paper-reader]{\thepage}
+\newcommand\SampleFont{\normalfont\normalsize}
+\ExplSyntaxOn
+\NewExpandableDocumentCommand\Millimetres{m}
+  {\fp_eval:n {round(\dim_to_fp:n {#1}/\dim_to_fp:n {1mm},2)}}
+\ExplSyntaxOff
+\newcommand\ReadingText{%
+  纸张切换以完整页面为边界，先结束旧页及等待输出的浮动体，再改变纸张与版心。
+  页码、章节导航和当前页式继续使用原来的设置。横向纸张不会旋转文字，也不会改变阅读方向。
+  \par\medskip
+  本例的页眉和横线共用每页求值的矩形。可以在不同纸张内继续使用布局栈，
+  退出时逐层恢复进入前的真实尺寸；尺寸恢复不会再次执行字体采样或排版正文。
+}
+\newcommand\Dimensions{%
+  \par\medskip\noindent\small
+  纸张：\Millimetres{\paperwidth}\,mm
+  $\times$ \Millimetres{\paperheight}\,mm；
+  正文宽度：\Millimetres{\textwidth}\,mm。
+  \par\normalsize
+}
+\begin{document}
+\pagestyle{paper-reader}
+\section{A4：等分版心作为初始布局}
+\ReadingText\Dimensions
+\begin{figure}[p]
+  \centering\fbox{\parbox[c][25mm][c]{75mm}{\centering 旧纸张下排队的浮动体}}
+  \caption{此浮动体应在进入小纸张前输出，仍使用 A4 纸张}
+\end{figure}
+\zlayoutpaperbegin{paper={180mm,230mm},policy=division,division=9,
+  include-head-foot,head-height=32pt,head-sep=6mm,foot-skip=12mm}
+\section{第一层：较小的竖向纸张}
+\ReadingText\Dimensions
+\zlayoutpaperbegin{paper={230mm,150mm},orientation=landscape,
+  policy=division,division=9,include-head-foot,
+  head-height=32pt,head-sep=5mm,foot-skip=11mm}
+\section{第二层：横向纸张}
+\ReadingText\Dimensions
+\zlayoutpaperend
+\section{退出第二层：恢复小竖向纸张}
+\ReadingText\Dimensions
+\zlayoutpush{policy=line-length,line-length=24,
+  sample-text={天地玄黄宇宙洪荒日月},sample-count=10,sample-format=\SampleFont,
+  include-head-foot,head-height=32pt,head-sep=6mm,foot-skip=12mm}
+\section{同一纸张：按中文样本计算目标行长}
+\ReadingText\Dimensions
+\renewcommand\SampleFont{\normalfont\small}
+\zlayoutrecalculate
+\section{显式重算：重新执行字体采样}
+\ReadingText\Dimensions
+\zlayoutpop
+\section{退出普通布局栈：恢复等分版心}
+\ReadingText\Dimensions
+\zlayoutpaperend
+\section{退出纸张事务：恢复初始 A4}
+\ReadingText\Dimensions
+\end{document}

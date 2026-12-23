@@ -1,0 +1,47 @@
+\ProvidesExplFile{ztool.zdraw-pict2e.tex}{2026/11/19}{2.0.1}{Public~pict2e~operations}
+% Public path operations. The private dash adapter is isolated in dash.tex.
+\cs_new_protected:Npn \__zdraw_backend_move:nn #1#2 {\moveto(#1,#2)}
+\cs_new_protected:Npn \__zdraw_backend_line:nn #1#2 {\lineto(#1,#2)}
+\cs_new_protected:Npn \__zdraw_backend_curve:nnnnnn #1#2#3#4#5#6
+  {\curveto(#1,#2)(#3,#4)(#5,#6)}
+\cs_new_protected:Npn \__zdraw_backend_close: {\closepath}
+\cs_new_protected:Npn \__zdraw_backend_stroke_style:
+  {
+    \linethickness{\l__zdraw_linewidth_dim}
+    \use:c {\l__zdraw_cap_tl cap}\use:c {\l__zdraw_join_tl join}
+    \exp_args:NV \color \l__zdraw_draw_tl
+  }
+\cs_new_protected:Npn \__zdraw_backend_paint:
+  {
+    \tl_if_empty:NF \l__zdraw_path_tl
+      {
+        % Match picture's placement contract before color specials hide the
+        % preceding inter-command glue from pict2e's own \moveto cleanup.
+        \use:c {@killglue}
+        \tl_if_eq:NnF \l__zdraw_fill_tl {none}
+          {\group_begin:\exp_args:NV \color \l__zdraw_fill_tl
+           \tl_use:N \l__zdraw_path_tl \fillpath \group_end:}
+        \tl_if_eq:NnF \l__zdraw_draw_tl {none}
+          {\__zdraw_dash_ready:T
+           {\group_begin:\__zdraw_backend_stroke_style:
+           \bool_lazy_and:nnTF
+             {\str_if_eq_p:Vn \l__zdraw_start_arrow_tl {none}}
+             {\str_if_eq_p:Vn \l__zdraw_end_arrow_tl {none}}
+             {\tl_use:N \l__zdraw_path_tl \__zdraw_dash_stroke:}
+             {\__zdraw_arrow_stroke:}
+           \group_end:}}
+      }
+  }
+\cs_new_protected:Npn \__zdraw_backend_vector:nnnn #1#2#3#4
+  {
+    \tl_if_eq:NnF \l__zdraw_draw_tl {none}
+      {
+        \bool_if:nF {\dim_compare_p:n {#1=#3} && \dim_compare_p:n {#2=#4}}
+          {
+            \use:c {@killglue}
+            \group_begin:\__zdraw_backend_stroke_style:
+            \str_if_eq:VnTF \l__zdraw_arrow_tl {pst}{\pstarrows}{\ltxarrows}
+            \Vector(#1,#2)(#3,#4)\group_end:
+          }
+      }
+  }

@@ -1,0 +1,345 @@
+% This is file 'ztex.doc-index.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { doc } { index }
+  { 2026/11/30 } { Macro~index~and~version~change~history~support }
+
+\cs_if_exist:NF \actualchar   { \tl_set:Nn \actualchar   { = } }
+\cs_if_exist:NF \quotechar    { \tl_set:Nn \quotechar    { ! } }
+\cs_if_exist:NF \levelchar    { \tl_set:Nn \levelchar    { > } }
+\cs_if_exist:NF \encapchar    { \tl_set:Nn \encapchar    { | } }
+\cs_if_exist:NF \verbatimchar { \tl_set:Nn \verbatimchar { + } }
+\cs_if_exist:NF \bslash
+  { \tl_set:Ne \bslash { \char_generate:nn { `\\ } { 12 } } }
+
+\cs_if_exist:cF { ifscan@allowed }
+  {
+    \cs_new_eq:cc { ifscan@allowed } { iftrue }
+    \cs_new_protected:cpn { scan@allowedtrue }
+      { \cs_gset_eq:cc { ifscan@allowed } { iftrue } }
+    \cs_new_protected:cpn { scan@allowedfalse }
+      { \cs_gset_eq:cc { ifscan@allowed } { iffalse } }
+    \use:c { scan@allowedtrue }
+  }
+\cs_if_exist:NF \efill
+  { \cs_new_protected:Npn \efill { \hfill \nopagebreak } }
+\cs_if_exist:NF \pfill
+  {
+    \cs_new_protected:Npn \pfill
+      {
+        \unskip ~
+        \leaders \hbox_to_wd:nn { .6em } { \hss . \hss } \hfill
+        \penalty 500 \strut \nobreak
+        \leaders \hbox_to_wd:nn { .6em } { \hss . \hss } \hfil
+        \ignorespaces
+      }
+  }
+\cs_if_exist:NF \theglossary
+  {
+    \DeclareDocumentEnvironment { theglossary } { }
+      {
+        \par
+        \dim_zero:N \parindent
+        \skip_set:Nn \parskip { \z@ \@plus .3\p@ }
+        \cs_set_eq:NN \item \@idxitem
+      }
+      { \par }
+  }
+
+\iow_new:N \g__zdoc_idx_iow
+\iow_new:N \g__zdoc_glo_iow
+\bool_new:N \g__zdoc_idx_open_bool
+\bool_new:N \g__zdoc_glo_open_bool
+\tl_new:N \g__zdoc_index_prologue_tl
+\tl_new:N \g__zdoc_changes_prologue_tl
+\str_new:N \l__zdoc_idx_raw_str
+\tl_new:N \l__zdoc_idx_sort_tl
+\tl_new:N \l__zdoc_idx_disp_tl
+\tl_new:N \l__zdoc_idx_mod_tl
+\tl_new:N \l__zdoc_idx_key_tl
+\tl_new:N \l__zdoc_idx_tmpa_tl
+\seq_new:N \l__zdoc_ver_seq
+\int_new:N \l__zdoc_ver_cnt_int
+
+\cs_new_protected:Npn \zdocIdxCode #1
+  { { \tl_use:N \g__zdoc_ttfont_tl #1 } }
+\cs_new_protected:Npn \zdocIdxBs { \textbackslash }
+\cs_new_protected:Npn \zdocIdxLb { \{ }
+\cs_new_protected:Npn \zdocIdxRb { \} }
+\cs_new_protected:Npn \zdocIdxUs { \__zdoc_breakable_underscore: }
+\cs_new_protected:Npn \zdocIdxHt { \textasciicircum }
+\cs_new_protected:Npn \zdocIdxTd { \textasciitilde }
+\cs_new_protected:Npn \zdocIdxHs { \# }
+\cs_new_protected:Npn \zdocIdxPc { \% }
+\cs_new_protected:Npn \zdocIdxAm { \& }
+\cs_new_protected:Npn \zdocIdxDl { \$ }
+
+\cs_new:Npn \DocUsageuse   #1 { \textit { #1 } }
+\cs_new:Npn \DocUsageusage #1 { \textbf { #1 } }
+\cs_new:Npn \DocUsagedef   #1 { \underline { #1 } }
+\cs_new:Npn \DocUsagecode  #1 { #1 }
+\cs_new:Npn \DocUsagemain  #1 { #1 }
+
+\cs_new_protected:Npn \__zdoc_open_idx_once:
+  {
+    \bool_if:nT { \g__zdoc_index_file_bool && ! \g__zdoc_idx_open_bool }
+      {
+        \iow_open:Nn \g__zdoc_idx_iow { \c_sys_jobname_str .idx }
+        \bool_gset_true:N \g__zdoc_idx_open_bool
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_open_glo_once:
+  {
+    \bool_if:nT { \g__zdoc_index_file_bool && ! \g__zdoc_glo_open_bool }
+      {
+        \iow_open:Nn \g__zdoc_glo_iow { \c_sys_jobname_str .glo }
+        \bool_gset_true:N \g__zdoc_glo_open_bool
+      }
+  }
+
+\ztex_hook_doc_end:n
+  {
+    \bool_if:NT \g__zdoc_idx_open_bool { \iow_close:N \g__zdoc_idx_iow }
+    \bool_if:NT \g__zdoc_glo_open_bool { \iow_close:N \g__zdoc_glo_iow }
+  }
+
+\cs_new_protected:Npn \__zdoc_quote_idx:N #1
+  {
+    \tl_map_inline:nn { \quotechar \actualchar \encapchar \levelchar }
+      {
+        \tl_replace_all:Nee #1
+          { \tl_to_str:N ##1 }
+          { \tl_to_str:N \quotechar \tl_to_str:N ##1 }
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_idx_disp_char:n #1
+  {
+    \tl_if_blank:nTF { #1 }
+      {
+        \tl_put_right:Ne \l__zdoc_idx_disp_tl
+          { \token_to_str:N \nobreakspace { } }
+      }
+      {
+        \int_case:nnF { `#1 }
+          {
+            { 92 }
+              {
+                \tl_put_right:Ne \l__zdoc_idx_disp_tl
+                  { \token_to_str:N \zdocIdxBs { } }
+              }
+            { 123 }
+              {
+                \tl_put_right:Ne \l__zdoc_idx_disp_tl
+                  { \token_to_str:N \zdocIdxLb { } }
+              }
+            { 125 }
+              {
+                \tl_put_right:Ne \l__zdoc_idx_disp_tl
+                  { \token_to_str:N \zdocIdxRb { } }
+              }
+            { 95 }
+              {
+                \tl_put_right:Ne \l__zdoc_idx_disp_tl
+                  { \token_to_str:N \zdocIdxUs { } }
+              }
+            { 94 }
+              {
+                \tl_put_right:Ne \l__zdoc_idx_disp_tl
+                  { \token_to_str:N \zdocIdxHt { } }
+              }
+            { 126 }
+              {
+                \tl_put_right:Ne \l__zdoc_idx_disp_tl
+                  { \token_to_str:N \zdocIdxTd { } }
+              }
+            { 35 }
+              {
+                \tl_put_right:Ne \l__zdoc_idx_disp_tl
+                  { \token_to_str:N \zdocIdxHs { } }
+              }
+            { 37 }
+              {
+                \tl_put_right:Ne \l__zdoc_idx_disp_tl
+                  { \token_to_str:N \zdocIdxPc { } }
+              }
+            { 38 }
+              {
+                \tl_put_right:Ne \l__zdoc_idx_disp_tl
+                  { \token_to_str:N \zdocIdxAm { } }
+              }
+            { 36 }
+              {
+                \tl_put_right:Ne \l__zdoc_idx_disp_tl
+                  { \token_to_str:N \zdocIdxDl { } }
+              }
+          }
+          { \tl_put_right:Nn \l__zdoc_idx_disp_tl { #1 } }
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_idx_build_sort:
+  {
+    \bool_lazy_and:nnTF
+      { \int_compare_p:nNn { \str_count:N \l__zdoc_idx_raw_str } > { 1 } }
+      {
+        \str_if_eq_p:ee
+          { \str_head:N \l__zdoc_idx_raw_str } { \c_backslash_str }
+      }
+      {
+        \tl_set:Ne \l__zdoc_idx_sort_tl
+          { \str_tail:N \l__zdoc_idx_raw_str ~ \c_backslash_str }
+      }
+      { \tl_set:Ne \l__zdoc_idx_sort_tl { \l__zdoc_idx_raw_str } }
+    \__zdoc_quote_idx:N \l__zdoc_idx_sort_tl
+  }
+
+\cs_new_protected:Npn \__zdoc_write_idx:nnn #1#2#3
+  {
+    \bool_if:NT \g__zdoc_index_file_bool
+      {
+        \str_set:Ne \l__zdoc_idx_raw_str
+          { \tl_trim_spaces:e { \tl_to_str:n { #1 } } }
+        \str_if_empty:NF \l__zdoc_idx_raw_str
+          {
+            \__zdoc_open_idx_once:
+            \__zdoc_idx_build_sort:
+            \tl_clear:N \l__zdoc_idx_disp_tl
+            \str_map_function:NN
+              \l__zdoc_idx_raw_str \__zdoc_idx_disp_char:n
+            \__zdoc_quote_idx:N \l__zdoc_idx_disp_tl
+            \tl_set:Ne \l__zdoc_idx_mod_tl
+              { \tl_trim_spaces:e { \tl_to_str:n { #2 } } }
+            \tl_if_empty:NF \l__zdoc_idx_mod_tl
+              { \__zdoc_quote_idx:N \l__zdoc_idx_mod_tl }
+            \iow_shipout:Ne \g__zdoc_idx_iow
+              {
+                \token_to_str:N \indexentry
+                {
+                  \tl_if_empty:NF \l__zdoc_idx_mod_tl
+                    { \l__zdoc_idx_mod_tl \levelchar }
+                  \l__zdoc_idx_sort_tl
+                  \actualchar
+                  \token_to_str:N \zdocIdxCode
+                    { \l__zdoc_idx_disp_tl }
+                  \encapchar hdpindex { #3 }
+                }
+                { \thepage }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \zdoc_index_use:nn #1#2
+  {
+    \quark_if_no_value:nTF { #2 }
+      { \__zdoc_write_idx:nnn { #1 } { } { use } }
+      { \__zdoc_write_idx:nnn { #1 } { #2 } { use } }
+  }
+\cs_generate_variant:Nn \zdoc_index_use:nn { Vn, VV }
+
+\cs_new_protected:Npn \zdoc_index_usage:nn #1#2
+  {
+    \quark_if_no_value:nTF { #2 }
+      { \__zdoc_write_idx:nnn { #1 } { } { usage } }
+      { \__zdoc_write_idx:nnn { #1 } { #2 } { usage } }
+  }
+\cs_generate_variant:Nn \zdoc_index_usage:nn { en, Vn, eV }
+
+\DeclareDocumentCommand \SpecialIndex { O{main} +m }
+  {
+    \@bsphack
+    \__zdoc_write_idx:nnn { #2 } { } { #1 }
+    \@esphack
+  }
+
+\cs_new_protected:Npn \__zdoc_format_idx_page:nn #1#2
+  {
+    \tl_if_empty:nTF { #1 }
+      { #2 }
+      {
+        \cs_if_exist:cTF { DocUsage #1 }
+          { \use:c { DocUsage #1 } { #2 } }
+          { #2 }
+      }
+  }
+
+\cs_gset_protected:Npn \hdpindex #1#2
+  {
+    \cs_if_exist:NTF \hyperpage
+      { \__zdoc_format_idx_page:nn { #1 } { \hyperpage { #2 } } }
+      { \__zdoc_format_idx_page:nn { #1 } { #2 } }
+  }
+
+\cs_new_protected:Npn \__zdoc_version_pad_part:n #1
+  {
+    \int_incr:N \l__zdoc_ver_cnt_int
+    \tl_put_right:Ne \l__zdoc_idx_tmpa_tl
+      {
+        \prg_replicate:nn
+          { \int_max:nn { 0 } { 5 - \tl_count:n { #1 } } } { 0 }
+        \tl_to_str:n { #1 }
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_version_sortkey:nN #1#2
+  {
+    \tl_clear:N \l__zdoc_idx_tmpa_tl
+    \int_zero:N \l__zdoc_ver_cnt_int
+    \seq_set_split:Nnn \l__zdoc_ver_seq { . } { #1 }
+    \seq_map_function:NN \l__zdoc_ver_seq \__zdoc_version_pad_part:n
+    \tl_set_eq:NN #2 \l__zdoc_idx_tmpa_tl
+  }
+
+\DeclareDocumentCommand \changes { O{General} m m m }
+  {
+    \@bsphack
+    \bool_if:NT \g__zdoc_index_file_bool
+      {
+        \__zdoc_open_glo_once:
+        \__zdoc_version_sortkey:nN { #2 } \l__zdoc_idx_key_tl
+        \iow_shipout:Ne \g__zdoc_glo_iow
+          {
+            \token_to_str:N \glossaryentry
+            {
+              \l__zdoc_idx_key_tl \actualchar \tl_to_str:n { #2 }
+              \levelchar \tl_to_str:n { #1 } :~ \tl_to_str:n { #4 }
+              ~ ( \tl_to_str:n { #3 } )
+              \encapchar hdpindex { }
+            }
+            { \thepage }
+          }
+      }
+    \@esphack
+  }
+
+\DeclareDocumentCommand \IndexPrologue { m }
+  { \tl_gset:Nn \g__zdoc_index_prologue_tl { #1 } }
+\DeclareDocumentCommand \GlossaryPrologue { m }
+  { \tl_gset:Nn \g__zdoc_changes_prologue_tl { #1 } }
+
+\DeclareDocumentCommand \PrintIndex { }
+  {
+    \tl_use:N \g__zdoc_index_prologue_tl
+    \file_if_exist_input:n { \c_sys_jobname_str .ind }
+  }
+\DeclareDocumentCommand \PrintUsages { } { \PrintIndex }
+
+\DeclareDocumentCommand \PrintChanges { }
+  {
+    \tl_use:N \g__zdoc_changes_prologue_tl
+    \file_if_exist_input:n { \c_sys_jobname_str .gls }
+  }

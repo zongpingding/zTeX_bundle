@@ -1,0 +1,174 @@
+\ProvidesExplFile{ztool.zdraw-style.tex}{2026/11/18}{2.3.0}{Drawing~styles~and~transforms}
+
+\msg_new:nnn {zdraw}{context}{Drawing~operation~requires~an~active~canvas.}
+\msg_new:nnn {zdraw}{style}{Unknown~or~cyclic~style~'#1'.}
+\msg_new:nnn {zdraw}{value}{Invalid~#1:~#2.}
+\msg_new:nnn {zdraw}{unsupported}{Feature~'#1'~is~not~implemented.}
+\msg_new:nnn {zdraw}{path}{A~line,~curve~or~close~requires~a~current~point.}
+\msg_new:nnn {zdraw}{pending}{Unpainted~path~discarded~at~canvas~end.}
+\bool_new:N \l__zdraw_painting_bool
+\bool_new:N \l__zdraw_active_bool
+\bool_new:N \l__zdraw_dimension_bool
+\bool_new:N \l__zdraw_identity_bool
+\tl_new:N \l__zdraw_draw_tl
+\tl_new:N \l__zdraw_fill_tl
+\tl_new:N \l__zdraw_cap_tl
+\tl_new:N \l__zdraw_join_tl
+\tl_new:N \l__zdraw_arrow_tl
+\dim_new:N \l__zdraw_linewidth_dim
+\dim_new:N \l__zdraw_unit_dim
+\fp_new:N \l__zdraw_unit_fp
+\fp_new:N \l__zdraw_radius_fp
+\prop_new:N \g__zdraw_styles_prop
+\seq_new:N \l__zdraw_style_stack_seq
+\tl_new:N \l__zdraw_style_tl
+\clist_map_inline:nn {a,b,c,d,e,f,x,y,u,v}
+  {\fp_new:c {l__zdraw_#1_fp}}
+
+% Matrix convention: x'=a*x+c*y+e; y'=b*x+d*y+f (physical pt).
+% New transforms postmultiply: a shift following a rotation is rotated too.
+\cs_new_protected:Npn \__zdraw_identity:
+  {
+    \fp_set:Nn \l__zdraw_a_fp {1}
+    \fp_zero:N \l__zdraw_b_fp
+    \fp_zero:N \l__zdraw_c_fp \fp_set:Nn \l__zdraw_d_fp {1}
+    \fp_zero:N \l__zdraw_e_fp \fp_zero:N \l__zdraw_f_fp
+    \bool_set_true:N \l__zdraw_identity_bool
+  }
+\cs_new_protected:Npn \__zdraw_transform_shift:nn #1#2
+  {
+    \fp_set:Nn \l__zdraw_u_fp {(#1)*\l__zdraw_unit_fp}
+    \fp_set:Nn \l__zdraw_v_fp {(#2)*\l__zdraw_unit_fp}
+    \fp_add:Nn \l__zdraw_e_fp {\l__zdraw_a_fp*\l__zdraw_u_fp+\l__zdraw_c_fp*\l__zdraw_v_fp}
+    \fp_add:Nn \l__zdraw_f_fp {\l__zdraw_b_fp*\l__zdraw_u_fp+\l__zdraw_d_fp*\l__zdraw_v_fp}
+    \bool_set_false:N \l__zdraw_identity_bool
+  }
+\cs_new_protected:Npn \__zdraw_transform_scale:nn #1#2
+  {
+    \fp_set:Nn \l__zdraw_u_fp {#1}
+    \fp_set:Nn \l__zdraw_v_fp {#2}
+    \fp_set:Nn \l__zdraw_a_fp {\l__zdraw_a_fp*\l__zdraw_u_fp}
+    \fp_set:Nn \l__zdraw_b_fp {\l__zdraw_b_fp*\l__zdraw_u_fp}
+    \fp_set:Nn \l__zdraw_c_fp {\l__zdraw_c_fp*\l__zdraw_v_fp}
+    \fp_set:Nn \l__zdraw_d_fp {\l__zdraw_d_fp*\l__zdraw_v_fp}
+    \bool_set_false:N \l__zdraw_identity_bool
+  }
+\cs_new_protected:Npn \__zdraw_transform_rotate:n #1
+  {
+    \fp_set:Nn \l__zdraw_u_fp {cosd(#1)}
+    \fp_set:Nn \l__zdraw_v_fp {sind(#1)}
+    \fp_set:Nn \l__zdraw_x_fp {\l__zdraw_a_fp*\l__zdraw_u_fp+\l__zdraw_c_fp*\l__zdraw_v_fp}
+    \fp_set:Nn \l__zdraw_y_fp {\l__zdraw_b_fp*\l__zdraw_u_fp+\l__zdraw_d_fp*\l__zdraw_v_fp}
+    \fp_set:Nn \l__zdraw_c_fp {-\l__zdraw_a_fp*\l__zdraw_v_fp+\l__zdraw_c_fp*\l__zdraw_u_fp}
+    \fp_set:Nn \l__zdraw_d_fp {-\l__zdraw_b_fp*\l__zdraw_v_fp+\l__zdraw_d_fp*\l__zdraw_u_fp}
+    \fp_set_eq:NN \l__zdraw_a_fp \l__zdraw_x_fp
+    \fp_set_eq:NN \l__zdraw_b_fp \l__zdraw_y_fp
+    \bool_set_false:N \l__zdraw_identity_bool
+  }
+\cs_new_protected:Npn \__zdraw_pair:nn #1#2
+  {
+    \clist_set:Nn \l_tmpa_clist {#2}
+    \int_compare:nNnTF {\clist_count:N \l_tmpa_clist}={2}
+      {\exp_args:Nee #1 {\clist_item:Nn \l_tmpa_clist {1}}{\clist_item:Nn \l_tmpa_clist {2}}}
+      {\msg_error:nnnn {zdraw}{value}{coordinate~pair}{#2}}
+  }
+\cs_new_protected:Npn \zdraw_style_new:nn #1#2
+  {\prop_gput:Nnn \g__zdraw_styles_prop {#1}{#2}}
+\cs_new_protected:Npn \__zdraw_style_use:n #1
+  {
+    \seq_if_in:NnTF \l__zdraw_style_stack_seq {#1}
+      {\msg_error:nnn {zdraw}{style}{#1}}
+      {
+        \prop_get:NnNTF \g__zdraw_styles_prop {#1}\l__zdraw_style_tl
+          {
+            \seq_put_right:Nn \l__zdraw_style_stack_seq {#1}
+            \exp_args:NnV \keys_set:nn {zdraw/style}\l__zdraw_style_tl
+            \seq_pop_right:NN \l__zdraw_style_stack_seq \l__zdraw_style_tl
+          }
+          {\msg_error:nnn {zdraw}{style}{#1}}
+      }
+  }
+\keys_define:nn {zdraw/coordinate}
+  {
+    coordinate-mode .choice:,
+    coordinate-mode / unit .code:n=
+      {\bool_set_false:N \l__zdraw_dimension_bool},
+    coordinate-mode / dimension .code:n=
+      {\bool_set_true:N \l__zdraw_dimension_bool},
+  }
+\keys_define:nn {zdraw/style}
+  {coordinate-mode .code:n=
+    {\keys_set:nn {zdraw/coordinate}{coordinate-mode=#1}}}
+\keys_define:nn {zdraw/style}
+  {
+    draw .code:n={\tl_set:Ne \l__zdraw_draw_tl {#1}},
+    fill .code:n={\tl_set:Ne \l__zdraw_fill_tl {#1}},
+    line-width .code:n=
+      {
+        \dim_set:Nn \l__zdraw_linewidth_dim {#1}
+        \dim_compare:nNnT {\l__zdraw_linewidth_dim}<{0pt}
+          {\msg_error:nnnn {zdraw}{value}{line-width}{must~be~nonnegative}}
+      },
+    radius .fp_set:N=\l__zdraw_radius_fp,
+    cap .choices:nn={butt,round,square}{\tl_set_eq:NN \l__zdraw_cap_tl \l_keys_choice_tl},
+    join .choices:nn={miter,round,bevel}{\tl_set_eq:NN \l__zdraw_join_tl \l_keys_choice_tl},
+    arrow .choices:nn={latex,pst}{\tl_set_eq:NN \l__zdraw_arrow_tl \l_keys_choice_tl},
+    style .code:n={\clist_map_function:nN {#1}\__zdraw_style_use:n},
+    shift .code:n={\__zdraw_pair:nn \zdraw_transform_shift:nn {#1}},
+    scale .code:n={\zdraw_transform_scale:nn {#1}{#1}},
+    xscale .code:n={\zdraw_transform_scale:nn {#1}{1}},
+    yscale .code:n={\zdraw_transform_scale:nn {1}{#1}},
+    rotate .code:n={\zdraw_transform_rotate:n {#1}},
+    dash .code:n={\msg_error:nnn {zdraw}{unsupported}{dash}},
+    clip .code:n={\msg_error:nnn {zdraw}{unsupported}{clip}},
+    opacity .code:n={\msg_error:nnn {zdraw}{unsupported}{opacity}},
+    fill-rule .choice:,
+    fill-rule/nonzero .code:n={},
+    fill-rule/evenodd .code:n={\msg_error:nnn {zdraw}{unsupported}{evenodd}},
+  }
+\cs_new_protected:Npn \zdraw_set:n #1 {\keys_set:nn {zdraw/style}{#1}}
+\cs_new_protected:Npn \zdraw_scope_begin:n #1
+  {\group_begin:
+    \zdraw_set:n {#1}}
+\cs_new_protected:Npn \zdraw_scope_end: {\group_end:}
+\cs_new_protected:Npn \__zdraw_defaults:
+  {
+    \tl_set:Nn \l__zdraw_draw_tl {black}
+    \tl_set:Nn \l__zdraw_fill_tl {none}
+    \dim_set:Nn \l__zdraw_linewidth_dim {.4pt}
+    \tl_set:Nn \l__zdraw_cap_tl {butt}
+    \tl_set:Nn \l__zdraw_join_tl {miter}
+    \tl_set:Nn \l__zdraw_arrow_tl {latex}
+    \bool_set_false:N \l__zdraw_dimension_bool
+    \fp_zero:N \l__zdraw_radius_fp
+    \clist_clear:N \l__zdraw_dash_clist
+    \fp_zero:N \l__zdraw_dash_period_fp \fp_zero:N \l__zdraw_dash_phase_fp
+    \tl_set:Nn \l__zdraw_start_arrow_tl {none}
+    \tl_set:Nn \l__zdraw_end_arrow_tl {none}
+    \tl_set:Nn \l__zdraw_arrow_scope_tl {path}
+    \dim_zero:N \l__zdraw_arrow_length_dim \dim_zero:N \l__zdraw_arrow_width_dim
+    \dim_set:Nn \l__zdraw_arrow_tolerance_dim {.02pt}
+    \seq_clear:N \l__zdraw_style_stack_seq
+    \__zdraw_identity:
+  }
+
+\cs_new_protected:Npn \zdraw_transform_shift:nn #1 #2
+  {
+    \bool_if:NTF \l__zdraw_painting_bool
+      {\msg_error:nnnn {zdraw}{value}{transform}{set~before~path~construction}}
+      {\__zdraw_transform_shift:nn {#1}{#2}}
+  }
+
+\cs_new_protected:Npn \zdraw_transform_scale:nn #1 #2
+  {
+    \bool_if:NTF \l__zdraw_painting_bool
+      {\msg_error:nnnn {zdraw}{value}{transform}{set~before~path~construction}}
+      {\__zdraw_transform_scale:nn {#1}{#2}}
+  }
+
+\cs_new_protected:Npn \zdraw_transform_rotate:n #1
+  {
+    \bool_if:NTF \l__zdraw_painting_bool
+      {\msg_error:nnnn {zdraw}{value}{transform}{set~before~path~construction}}
+      {\__zdraw_transform_rotate:n {#1}}
+  }

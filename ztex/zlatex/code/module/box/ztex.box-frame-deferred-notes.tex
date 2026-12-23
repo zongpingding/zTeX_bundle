@@ -1,0 +1,473 @@
+% This is file 'ztex.box-frame-deferred-notes.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-deferred-notes }
+  { 2026/11/14 } { Deferred~fragment~note~queues }
+% A source owns immutable note boxes and its live continuation. A plan forks
+% the continuation and cursor. Each accepted piece owns a separate note slice;
+% cancellation releases only those copies, never the source's note boxes.
+\prop_new:N \g__zframe_deferred_notes_source_prop
+\prop_new:N \g__zframe_deferred_notes_source_cursor_prop
+\prop_new:N \g__zframe_deferred_notes_source_pending_prop
+\prop_new:N \g__zframe_deferred_notes_color_prop
+\prop_new:N \g__zframe_deferred_notes_plan_cursor_prop
+\prop_new:N \g__zframe_deferred_notes_plan_pending_prop
+\prop_new:N \g__zframe_deferred_notes_piece_prop
+\prop_new:N \g__zframe_deferred_notes_warning_prop
+\tl_new:N \l__zframe_deferred_notes_box_tl
+\tl_new:N \l__zframe_deferred_notes_pending_tl
+\tl_new:N \l__zframe_deferred_notes_value_tl
+\tl_new:N \l__zframe_deferred_notes_color_tl
+\int_new:N \l__zframe_deferred_notes_cursor_int
+\dim_new:N \l__zframe_deferred_notes_total_dim
+\dim_new:N \l__zframe_deferred_notes_probe_dim
+\dim_new:N \l__zframe_deferred_notes_low_dim
+\dim_new:N \l__zframe_deferred_notes_high_dim
+\dim_new:N \l__zframe_deferred_notes_depth_dim
+\bool_new:N \l__zframe_deferred_notes_orphan_bool
+\bool_new:N \l__zframe_deferred_notes_best_bool
+\bool_new:N \l__zframe_deferred_notes_best_orphan_bool
+\box_new:N \l__zframe_deferred_notes_best_body_box
+\box_new:N \l__zframe_deferred_notes_best_tail_box
+\box_new:N \l__zframe_deferred_notes_best_piece_box
+\box_new:N \l__zframe_deferred_notes_best_pending_box
+\int_new:N \l__zframe_deferred_notes_best_cursor_int
+
+\cs_new_protected:Npn \__zframe_deferred_notes_save:
+  {
+    \str_if_eq:VnT \l__zframe_note_placement_str { fragment }
+      {
+        \prop_gput:NVV \g__zframe_deferred_notes_source_prop
+          \l__zframe_deferred_source_tl \l__zframe_fragment_boxes_seq
+        \prop_gput:NVn \g__zframe_deferred_notes_source_cursor_prop
+          \l__zframe_deferred_source_tl { 0 }
+        \prop_gput:NVn \g__zframe_deferred_notes_color_prop
+          \l__zframe_deferred_source_tl { }
+        \__zframe_deferred_pool_take:N \l__zframe_deferred_notes_box_tl
+        \prop_gput:NVV \g__zframe_deferred_notes_source_pending_prop
+          \l__zframe_deferred_source_tl \l__zframe_deferred_notes_box_tl
+        % Ownership moves to the source. The ordinary collector must not
+        % return these registers to its note pool at the end of this group.
+        \seq_clear:N \l__zframe_fragment_boxes_seq
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_plan:nN #1#2
+  {
+    \prop_if_in:NnT \g__zframe_deferred_notes_source_prop { #1 }
+      {
+        \prop_get:NnN \g__zframe_deferred_notes_source_cursor_prop
+          { #1 } \l__zframe_deferred_notes_value_tl
+        \prop_gput:NVV \g__zframe_deferred_notes_plan_cursor_prop
+          #2 \l__zframe_deferred_notes_value_tl
+        \__zframe_deferred_pool_take:N \l__zframe_deferred_notes_box_tl
+        \prop_get:NnN \g__zframe_deferred_notes_source_pending_prop
+          { #1 } \l__zframe_deferred_notes_pending_tl
+        \box_gset_eq:cc { \l__zframe_deferred_notes_box_tl }
+          { \l__zframe_deferred_notes_pending_tl }
+        \prop_gput:NVV \g__zframe_deferred_notes_plan_pending_prop
+          #2 \l__zframe_deferred_notes_box_tl
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_if_done:nnTF #1#2#3#4
+  {
+    \prop_get:cnNTF { g__zframe_deferred_notes_#1_pending_prop }
+      { #2 } \l__zframe_deferred_notes_box_tl
+      {
+        \box_if_empty:cTF { \l__zframe_deferred_notes_box_tl }
+          {
+            \str_if_eq:nnTF { #1 } { source }
+              { \tl_set:Nn \l__zframe_deferred_notes_value_tl { #2 } }
+              {
+                \prop_get:NnN \g__zframe_deferred_plan_owner_prop
+                  { #2 } \l__zframe_deferred_notes_value_tl
+              }
+            \prop_get:NVN \g__zframe_deferred_notes_source_prop
+              \l__zframe_deferred_notes_value_tl \l__zframe_fragment_boxes_seq
+            \prop_get:cnN { g__zframe_deferred_notes_#1_cursor_prop }
+              { #2 } \l__zframe_deferred_notes_value_tl
+            \int_compare:nNnTF { \l__zframe_deferred_notes_value_tl }
+              = { \seq_count:N \l__zframe_fragment_boxes_seq } { #3 } { #4 }
+          }
+          { #4 }
+      }
+      { #3 }
+  }
+
+% All geometry below uses copies. The existing fragment splitter supplies
+% source-line eligibility and note-start checks; no page output is invoked.
+\cs_new_protected:Npn \__zframe_deferred_notes_cut:
+  {
+    \prop_get:NVN \g__zframe_deferred_notes_source_prop
+      \l__zframe_deferred_source_tl \l__zframe_fragment_boxes_seq
+    \prop_get:NVN \g__zframe_deferred_notes_plan_cursor_prop
+      \l__zframe_deferred_plan_tl \l__zframe_deferred_notes_value_tl
+    \int_set:Nn \l__zframe_notes_committed_int { \l__zframe_deferred_notes_value_tl }
+    \prop_get:NVN \g__zframe_deferred_notes_plan_pending_prop
+      \l__zframe_deferred_plan_tl \l__zframe_deferred_notes_pending_tl
+    \box_set_eq:Nc \l__zframe_notes_pending_box { \l__zframe_deferred_notes_pending_tl }
+    \bool_set_false:N \l__zframe_deferred_notes_orphan_bool
+    \int_compare:nNnTF { \l__zframe_segment_int } = { 0 }
+      {
+        \tl_set:Nn \l__zframe_terminal_tl { whole }
+        \tl_set:Nn \l__zframe_continuation_tl { first }
+      }
+      {
+        \tl_set:Nn \l__zframe_terminal_tl { last }
+        \tl_set:Nn \l__zframe_continuation_tl { middle }
+      }
+    % Try the complete tail with its real terminal decoration first.
+    \__zframe_geometry:V \l__zframe_terminal_tl
+    \box_set_eq:NN \l__zframe_piece_box \l__zframe_body_box
+    \box_clear:N \l__zframe_trial_box
+    \int_set:Nn \l__zframe_notes_eligible_int { \seq_count:N \l__zframe_fragment_boxes_seq }
+    \__zframe_fragment_notes_build:
+    \box_set_eq:NN \l__zframe_notes_piece_box \l__zframe_notes_trial_box
+    \box_clear:N \l__zframe_notes_trial_box
+    \__zframe_deferred_notes_measure:
+    \dim_compare:nNnTF { \l__zframe_deferred_notes_total_dim } > { \l__zframe_room_dim }
+      { \__zframe_deferred_notes_search: }
+      { \__zframe_deferred_accept: }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_measure:
+  {
+    \dim_set:Nn \l__zframe_deferred_notes_total_dim
+      { \box_ht_plus_dp:N \l__zframe_piece_box + \l__zframe_top_dim + \l__zframe_bottom_dim }
+    \box_if_empty:NF \l__zframe_notes_piece_box
+      {
+        \dim_add:Nn \l__zframe_deferred_notes_total_dim
+          { \box_ht_plus_dp:N \l__zframe_notes_piece_box + \l__zframe_notes_gap_dim }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_search:
+  {
+    \__zframe_geometry:V \l__zframe_continuation_tl
+    \dim_set:Nn \l__zframe_fragment_budget_dim
+      { \l__zframe_room_dim - \l__zframe_top_dim - \l__zframe_bottom_dim }
+    \dim_compare:nNnT { \l__zframe_fragment_budget_dim } > { 0pt }
+      {
+        \__zframe_note_allocation_prepare:
+        \__zframe_deferred_notes_search_body:
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_search_body:
+  {
+    \dim_zero:N \l__zframe_deferred_notes_low_dim
+    \dim_set_eq:NN \l__zframe_deferred_notes_high_dim \l__zframe_note_ratio_body_dim
+    \dim_set_eq:NN \l__zframe_body_probe_dim \l__zframe_note_ratio_body_dim
+    \__zframe_deferred_notes_trial:
+    \bool_if:NTF \l__zframe_fragment_valid_bool
+      { \__zframe_deferred_accept: }
+      {
+        % Retain the greatest fitting candidate. Stopping at the first
+        % midpoint would needlessly leave up to half a column unused.
+        \bool_set_false:N \l__zframe_deferred_notes_best_bool
+        \int_step_inline:nn { 30 }
+          {
+            \dim_compare:nNnT
+              { \l__zframe_deferred_notes_high_dim-\l__zframe_deferred_notes_low_dim } > { 1sp }
+              {
+                \dim_set:Nn \l__zframe_body_probe_dim
+                  { \l__zframe_deferred_notes_low_dim
+                    + (\l__zframe_deferred_notes_high_dim-\l__zframe_deferred_notes_low_dim)/2 }
+                \__zframe_deferred_notes_trial:
+                \bool_if:NTF \l__zframe_fragment_valid_bool
+                  {
+                    \__zframe_deferred_notes_remember:
+                    \dim_set_eq:NN \l__zframe_deferred_notes_low_dim \l__zframe_body_probe_dim
+                  }
+                  {
+                    \bool_if:NTF \l__zframe_progress_bool
+                      { \dim_set_eq:NN \l__zframe_deferred_notes_high_dim \l__zframe_body_probe_dim }
+                      { \dim_set_eq:NN \l__zframe_deferred_notes_low_dim \l__zframe_body_probe_dim }
+                  }
+              }
+          }
+        \bool_if:NTF \l__zframe_deferred_notes_best_bool
+          {
+            \__zframe_deferred_notes_restore:
+            \__zframe_deferred_accept:
+          }
+          { \__zframe_deferred_notes_retry: }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_retry:
+  {
+    \bool_lazy_and:nnTF
+      { \l__zframe_note_ratio_limit_bool }
+      { \box_if_empty_p:N \l__zframe_notes_pending_box }
+      {
+        \bool_set_false:N \l__zframe_note_ratio_limit_bool
+        \dim_set_eq:NN \l__zframe_note_ratio_body_dim \l__zframe_fragment_budget_dim
+        \__zframe_deferred_notes_search_body:
+      }
+      { \__zframe_deferred_notes_continuation: }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_remember:
+  {
+    \bool_set_true:N \l__zframe_deferred_notes_best_bool
+    \box_set_eq:NN \l__zframe_deferred_notes_best_body_box \l__zframe_piece_box
+    \box_set_eq:NN \l__zframe_deferred_notes_best_tail_box \l__zframe_trial_box
+    \box_set_eq:NN \l__zframe_deferred_notes_best_piece_box \l__zframe_notes_piece_box
+    \box_set_eq:NN \l__zframe_deferred_notes_best_pending_box \l__zframe_notes_trial_box
+    \int_set_eq:NN \l__zframe_deferred_notes_best_cursor_int \l__zframe_notes_eligible_int
+    \bool_set_eq:NN \l__zframe_deferred_notes_best_orphan_bool \l__zframe_deferred_notes_orphan_bool
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_restore:
+  {
+    \box_set_eq:NN \l__zframe_piece_box \l__zframe_deferred_notes_best_body_box
+    \box_set_eq:NN \l__zframe_trial_box \l__zframe_deferred_notes_best_tail_box
+    \box_set_eq:NN \l__zframe_notes_piece_box \l__zframe_deferred_notes_best_piece_box
+    \box_set_eq:NN \l__zframe_notes_trial_box \l__zframe_deferred_notes_best_pending_box
+    \int_set_eq:NN \l__zframe_notes_eligible_int \l__zframe_deferred_notes_best_cursor_int
+    \bool_set_eq:NN \l__zframe_deferred_notes_orphan_bool \l__zframe_deferred_notes_best_orphan_bool
+    \__zframe_deferred_notes_validate:
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_trial:
+  {
+    \dim_set_eq:NN \l__zframe_budget_dim \l__zframe_body_probe_dim
+    \__zframe_trial:
+    % Read this immediately: splitting the detached notes overwrites it.
+    \tl_set:Ne \l__zframe_note_split_mark_tl
+      { \tex_splitbotmarks:D \g__zframe_note_source_marks }
+    \int_set_eq:NN \l__zframe_notes_eligible_int \l__zframe_notes_committed_int
+    \tl_if_empty:NF \l__zframe_note_split_mark_tl
+      {
+        \int_set:Nn \l__zframe_notes_eligible_int
+          { \int_max:nn { \l__zframe_notes_committed_int }
+              { \int_min:nn { \seq_count:N \l__zframe_fragment_boxes_seq }
+                  { \l__zframe_note_split_mark_tl } } }
+      }
+    \bool_set_false:N \l__zframe_deferred_notes_orphan_bool
+    \box_if_empty:NT \l__zframe_trial_box
+      {
+        \int_compare:nNnT { \l__zframe_notes_eligible_int }
+          < { \seq_count:N \l__zframe_fragment_boxes_seq }
+          {
+            \bool_set_true:N \l__zframe_deferred_notes_orphan_bool
+            \int_set:Nn \l__zframe_notes_eligible_int { \seq_count:N \l__zframe_fragment_boxes_seq }
+          }
+      }
+    \__zframe_fragment_notes_build:
+    \dim_set:Nn \l__zframe_notes_budget_dim
+      { \l__zframe_fragment_budget_dim - \box_ht_plus_dp:N \l__zframe_piece_box
+        - \l__zframe_notes_gap_dim }
+    \__zframe_note_allocation_limit:
+    \__zframe_fragment_notes_split:
+    \bool_set:Nn \l__zframe_fragment_valid_bool
+      { \l__zframe_progress_bool && \l__zframe_notes_progress_bool
+        && \int_compare_p:n { \l__zframe_notes_started_int >= \l__zframe_notes_eligible_int } }
+    \__zframe_note_allocation_validate:
+    \__zframe_deferred_notes_validate:
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_validate:
+  {
+    \bool_if:nTF
+      { \box_if_empty_p:N \l__zframe_trial_box
+        && \box_if_empty_p:N \l__zframe_notes_trial_box
+        && \int_compare_p:nNn { \l__zframe_notes_eligible_int }
+          = { \seq_count:N \l__zframe_fragment_boxes_seq } }
+      { \__zframe_geometry:V \l__zframe_terminal_tl }
+      { \__zframe_geometry:V \l__zframe_continuation_tl }
+    \__zframe_deferred_notes_measure:
+    \dim_compare:nNnT { \l__zframe_deferred_notes_total_dim } > { \l__zframe_room_dim }
+      { \bool_set_false:N \l__zframe_fragment_valid_bool }
+  }
+
+% A previous note may use a whole column before another marker can fit.
+% Drain that pending copy without advancing the body or admitting new notes.
+\cs_new_protected:Npn \__zframe_deferred_notes_continuation:
+  {
+    \box_if_empty:NF \l__zframe_notes_pending_box
+      {
+        \box_clear:N \l__zframe_piece_box
+        \box_set_eq:NN \l__zframe_trial_box \l__zframe_body_box
+        \int_set_eq:NN \l__zframe_notes_eligible_int \l__zframe_notes_committed_int
+        \bool_set_false:N \l__zframe_deferred_notes_orphan_bool
+        \__zframe_fragment_notes_build:
+        \dim_set:Nn \l__zframe_notes_budget_dim
+          { \l__zframe_fragment_budget_dim - \l__zframe_notes_gap_dim }
+        \dim_set_eq:NN \l__zframe_deferred_notes_high_dim \l__zframe_notes_budget_dim
+        \__zframe_fragment_notes_split:
+        \bool_set_eq:NN \l__zframe_fragment_valid_bool \l__zframe_notes_progress_bool
+        \__zframe_deferred_notes_validate:
+        \bool_if:NTF \l__zframe_fragment_valid_bool
+          { \__zframe_deferred_accept: }
+          {
+            % A large last-piece decoration must not reserve its height in
+            % every notes-only continuation. Find a genuine earlier note break.
+            \dim_zero:N \l__zframe_deferred_notes_low_dim
+            \bool_set_false:N \l__zframe_deferred_notes_best_bool
+            \int_step_inline:nn { 30 }
+              {
+                \dim_compare:nNnT
+                  { \l__zframe_deferred_notes_high_dim-\l__zframe_deferred_notes_low_dim } > { 1sp }
+                  {
+                    \dim_set:Nn \l__zframe_deferred_notes_probe_dim
+                      { \l__zframe_deferred_notes_low_dim
+                        + (\l__zframe_deferred_notes_high_dim-\l__zframe_deferred_notes_low_dim)/2 }
+                    \__zframe_fragment_notes_build:
+                    \dim_set_eq:NN \l__zframe_notes_budget_dim \l__zframe_deferred_notes_probe_dim
+                    \__zframe_fragment_notes_split:
+                    \bool_set_eq:NN \l__zframe_fragment_valid_bool \l__zframe_notes_progress_bool
+                    \__zframe_deferred_notes_validate:
+                    \bool_if:NTF \l__zframe_fragment_valid_bool
+                      {
+                        \__zframe_deferred_notes_remember:
+                        \dim_set_eq:NN \l__zframe_deferred_notes_low_dim \l__zframe_deferred_notes_probe_dim
+                      }
+                      {
+                        \bool_if:NTF \l__zframe_notes_progress_bool
+                          { \dim_set_eq:NN \l__zframe_deferred_notes_high_dim \l__zframe_deferred_notes_probe_dim }
+                          { \dim_set_eq:NN \l__zframe_deferred_notes_low_dim \l__zframe_deferred_notes_probe_dim }
+                      }
+                  }
+              }
+            \bool_if:NT \l__zframe_deferred_notes_best_bool
+              {
+                \__zframe_deferred_notes_restore:
+                \__zframe_deferred_accept:
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_accept:
+  {
+    \str_if_eq:VnT \l__zframe_note_placement_str { fragment }
+      {
+        \__zframe_deferred_pool_take:N \l__zframe_deferred_notes_box_tl
+        \box_gset_eq:cN { \l__zframe_deferred_notes_box_tl } \l__zframe_notes_piece_box
+        \prop_gput:NVV \g__zframe_deferred_notes_piece_prop
+          \l__zframe_deferred_box_tl \l__zframe_deferred_notes_box_tl
+        \box_gset_eq:cN { \l__zframe_deferred_notes_pending_tl } \l__zframe_notes_trial_box
+        \prop_gput:NVx \g__zframe_deferred_notes_plan_cursor_prop
+          \l__zframe_deferred_plan_tl { \int_use:N \l__zframe_notes_eligible_int }
+        \bool_if:NT \l__zframe_deferred_notes_orphan_bool
+          { \prop_gput:NVn \g__zframe_deferred_notes_warning_prop \l__zframe_deferred_box_tl { 1 } }
+        % Record the actual combined occupancy, including the separator.
+        \dim_set:Nn \l__zframe_deferred_notes_total_dim
+          { \box_ht_plus_dp:N \l__zframe_piece_box }
+        \box_if_empty:NF \l__zframe_notes_piece_box
+          {
+            \dim_add:Nn \l__zframe_deferred_notes_total_dim
+              { \box_ht_plus_dp:N \l__zframe_notes_piece_box + \l__zframe_notes_gap_dim }
+          }
+        % Keep occupancy as a dimension, independent of the body register.
+        % TeX ignores height assignments to a void box: notes-only pieces
+        % would otherwise advertise only their decoration's height.
+      }
+  }
+
+% Only adopted pieces balance backend color stacks. Fonts, labels, anchors,
+% writes and registered marks remain in the original pre-typeset nodes.
+\cs_new_protected:Npn \__zframe_deferred_notes_prepare:n #1
+  {
+    \prop_get:NnNT \g__zframe_deferred_notes_piece_prop
+      { #1 } \l__zframe_deferred_notes_box_tl
+      {
+        \__zframe_color_balance:NN \l__zframe_piece_box \l__zframe_tail_color_tl
+        \box_set_eq:Nc \l__zframe_notes_piece_box { \l__zframe_deferred_notes_box_tl }
+        \prop_get:NVN \g__zframe_deferred_notes_color_prop
+          \l__zframe_deferred_source_tl \l__zframe_deferred_notes_color_tl
+        \box_if_empty:NF \l__zframe_notes_piece_box
+          { \__zframe_color_balance:NN \l__zframe_notes_piece_box \l__zframe_deferred_notes_color_tl }
+        \prop_gput:NVV \g__zframe_deferred_notes_color_prop
+          \l__zframe_deferred_source_tl \l__zframe_deferred_notes_color_tl
+        \dim_set:Nn \l__zframe_deferred_notes_total_dim
+          { \box_ht_plus_dp:N \l__zframe_piece_box }
+        \box_if_empty:NF \l__zframe_notes_piece_box
+          {
+            \dim_add:Nn \l__zframe_deferred_notes_total_dim
+              { \box_ht_plus_dp:N \l__zframe_notes_piece_box
+                + 2\l__zframe_notes_smallskip_dim + .3pt }
+          }
+        \dim_set:Nn \l__zframe_deferred_notes_depth_dim { \boxmaxdepth }
+        \boxmaxdepth=0pt
+        \vbox_set_to_ht:Nnn \l__zframe_piece_box { \l__zframe_deferred_notes_total_dim }
+          {
+            \vbox_unpack_drop:N \l__zframe_piece_box
+            \box_if_empty:NF \l__zframe_notes_piece_box
+              {
+                \kern \l__zframe_notes_smallskip_dim
+                \hrule width .3\l__zframe_content_width_dim height .3pt
+                \kern \l__zframe_notes_smallskip_dim
+                \vbox_unpack_drop:N \l__zframe_notes_piece_box
+              }
+          }
+        \boxmaxdepth=\l__zframe_deferred_notes_depth_dim
+        \prop_if_in:NnT \g__zframe_deferred_notes_warning_prop { #1 }
+          { \zlog_warn:nne { box } { frame-note-association } { \zframeid } }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_adopt:n #1
+  {
+    \prop_get:NnNT \g__zframe_deferred_notes_plan_pending_prop
+      { #1 } \l__zframe_deferred_notes_box_tl
+      {
+        \prop_get:NVN \g__zframe_deferred_notes_source_pending_prop
+          \l__zframe_deferred_source_tl \l__zframe_deferred_notes_pending_tl
+        \box_gset_eq:cc { \l__zframe_deferred_notes_pending_tl } { \l__zframe_deferred_notes_box_tl }
+        \prop_get:NnN \g__zframe_deferred_notes_plan_cursor_prop
+          { #1 } \l__zframe_deferred_notes_value_tl
+        \prop_gput:NVV \g__zframe_deferred_notes_source_cursor_prop
+          \l__zframe_deferred_source_tl \l__zframe_deferred_notes_value_tl
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_cancel:n #1
+  {
+    \prop_get:NnNT \g__zframe_deferred_notes_plan_pending_prop
+      { #1 } \l__zframe_deferred_notes_box_tl
+      {
+        \exp_args:NV \__zframe_deferred_pool_free:n \l__zframe_deferred_notes_box_tl
+        \prop_get:NnN \g__zframe_deferred_plan_pieces_prop { #1 } \l__zframe_deferred_pieces_tl
+        \group_begin:
+          \cs_set_protected:Npn \__zframe_deferred_piece:nnn ##1##2##3
+            {
+              \prop_get:NnN \g__zframe_deferred_notes_piece_prop { ##1 } \l__zframe_deferred_notes_box_tl
+              \exp_args:NV \__zframe_deferred_pool_free:n \l__zframe_deferred_notes_box_tl
+              \prop_gremove:Nn \g__zframe_deferred_notes_piece_prop { ##1 }
+              \prop_gremove:Nn \g__zframe_deferred_notes_warning_prop { ##1 }
+            }
+          \l__zframe_deferred_pieces_tl
+        \group_end:
+        \prop_gremove:Nn \g__zframe_deferred_notes_plan_pending_prop { #1 }
+        \prop_gremove:Nn \g__zframe_deferred_notes_plan_cursor_prop { #1 }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_deferred_notes_release:n #1
+  {
+    \prop_get:NnNT \g__zframe_deferred_notes_source_pending_prop
+      { #1 } \l__zframe_deferred_notes_box_tl
+      {
+        \exp_args:NV \__zframe_deferred_pool_free:n \l__zframe_deferred_notes_box_tl
+        \prop_get:NnN \g__zframe_deferred_notes_source_prop { #1 } \l__zframe_fragment_boxes_seq
+        \__zframe_fragment_release:
+        \clist_map_inline:nn { source,source_cursor,source_pending,color }
+          { \prop_gremove:cn { g__zframe_deferred_notes_##1_prop } { #1 } }
+      }
+  }

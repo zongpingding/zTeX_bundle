@@ -2,6 +2,8 @@
 *.aux
 *.lof
 *.log
+*.tog
+*.toi
 *.lot
 *.fls
 *.out
@@ -16,6 +18,15 @@
 *.ttc
 *.out
 *.tmp
+
+## Intermediate example captures from manual builds
+*-docexample.tex
+*-dxample.verb.tex
+ztex-doc-local.tex
+dxample.verb.tex
+debug.pdf
+testIO.txt
+testSpaces.txt
 
 ## Intermediate documents:
 *.dvi
@@ -45,24 +56,38 @@
 *.synctex.gz(busy)
 *.pdfsync
 *.thlist
+*.toc
+*.ptoc
+*.lom
+*.plom
+*.lot
+*.plot
+*.lof
+*.plof
 
 ## Build tool directories for auxiliary files
 # latexrun
 latex.out/
 ztikz_output/
 keytheorems/
-<<<<<<< HEAD
-=======
-ZTEX_INSTALL/
->>>>>>> dev
+zTeX_TDS/
+zTeX_TDS.tar.gz
 Fonts/
+target/
+auto/
 *.hd
 testIO.txt
 # debug.*
 # debug/
 
 ## l3build
-build/
+/build/
+/zTeX/*/build/
+# Static input fixtures for TOC regression tests.
+!zTeX/zlatex/testfiles/support/*.toc
+# TOC-derived manual figures rebuilt by l3build doc.
+/zTeX/zlatex/doc/support/pics/toclevel.pdf
+/zTeX/zlatex/doc/support/pics/toctree.pdf
 
 ## Auxiliary and intermediate files from other packages:
 # algorithms
@@ -188,6 +213,7 @@ acs-*.bib
 *.stc[0-9]*
 
 # minted
+*.minted
 _minted*
 *.pyg
 
@@ -322,3 +348,25 @@ TSWLatexianTemp*
 
 [credential]
     helper = store
+
+# Python build tools
+__pycache__/
+*.pyc
+
+# Review archives stay local; keep reports and checksum catalogs in Git.
+/docs/reviews/**/archives/
+/docs/reviews/**/*.tar
+/docs/reviews/**/*.tar.*
+/docs/reviews/**/*.zip
+/docs/reviews/**/*.7z
+
+# Fancy typography reference books and publisher samples stay local.
+/docs/references/fancy/local/
+
+# my own local files
+Examples/example_ix/Garamond-Math.otf
+docs/references/clever-ref/
+docs/references/framed_remake/
+docs/references/hawkdraw/
+docs/references/moloch/
+feedback/

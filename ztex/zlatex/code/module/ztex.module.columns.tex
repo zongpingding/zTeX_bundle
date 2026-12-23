@@ -1,0 +1,103 @@
+% This is file 'ztex.module.columns.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_module:nnn { columns } { 2026/12/10 }
+  { Native~multi-column~layout~engine }
+\ztex_require_deps:n
+  {
+    ztool   = { box },
+    module  = { log, color, box },
+  }
+
+\zcolor_register_slot:nnn { columns } { rule } { black!35 }
+
+\zlog_define:nnn { columns } { invalid-count }
+  { Column~count~'#1'~must~be~between~1~and~10;~clamping. }
+\zlog_define:nnn { columns } { context }
+  { Multi-column~layout~does~not~support~#1. }
+\zlog_define:nnn { columns } { stalled }
+  { Multi-column~range~planner~cannot~make~progress. }
+\zlog_define:nnn { columns } { page-space }
+  { No~legal~whole-page~footnote~and~body~candidate~fits~this~page. }
+\zlog_define:nnn { columns } { frame-context }
+  { Streaming~outer~column~frames~do~not~support~#1. }
+\zlog_define:nnn { columns } { unknown-rule }
+  { Unknown~column~rule~style~'#1';~using~'none'. }
+
+\bool_new:N \l_ztex_columns_active_bool
+\prg_new_conditional:Npnn \zcolumns_if_active: { p, T, F, TF }
+  {
+    \bool_if:NTF \l_ztex_columns_active_bool
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+
+\cs_new_protected:Npn \__zcol_multicol_enter:
+  {
+    \bool_if:nT { \l_ztex_columns_active_bool || \l__zcol_frame_active_bool }
+      { \zlog_fatal:nnn { columns } { context } { multicols~inside~zcolumns } }
+    \bool_if:nT
+      {
+        !\l__zcol_frame_active_bool
+        && \str_if_eq_p:Vn \l__zframe_state_str { collecting }
+        && \l__zframe_breakable_bool
+      }
+      {
+        \zlog_fatal:nnn { columns } { context }
+          { multicols~inside~breakable~zframed }
+      }
+  }
+\hook_gput_code:nnn { env / multicols / begin } { ztex / columns }
+  { \__zcol_multicol_enter: }
+\hook_gput_code:nnn { env / multicols* / begin } { ztex / columns }
+  { \__zcol_multicol_enter: }
+
+\cs_if_exist:NF \__zframe_deferred_begin:nn
+  { \ztex_code_input:n { module/box/ztex.box-frame-deferred.tex } }
+
+\cs_new_protected:Npn \__zcol_load_lua_core:
+  {
+    \lua_now:n
+      {
+        if~not~_G.ztex_lua_core~then~
+          local~p=kpse.find_file("module/ztex-lua-core.lua","tex")
+            ~or~kpse.find_file("ztex-lua-core.lua","tex")
+            ~or~kpse.find_file("ztex-lua-core.lua","lua")
+          if~not~p~then~
+            local~ip=token.get_macro("input@path")~or~""~
+            for~d~in~string.gmatch(ip,"{(.-)}")~do~
+              for~_,s~in~ipairs({"module/",""})~do~
+                local~c=d..s.."ztex-lua-core.lua"~
+                local~f=io.open(c,"r")~
+                if~f~then~f:close()~p=c~break~end~
+              end~
+              if~p~then~break~end~
+            end~
+          end~
+          dofile(assert(p,"ztex-lua-core.lua~not~found"))
+        end~
+        ztex_columns=ztex_lua_core.load_module(
+          "ztex_columns","module/columns/ztex-columns.lua")
+      }
+  }
+\sys_if_engine_luatex:T { \__zcol_load_lua_core: }
+
+\ztex_code_input:n { module/columns/ztex.columns-keys.tex }
+\ztex_code_input:n { module/columns/ztex.columns-rule.tex }
+\ztex_code_input:n { module/columns/ztex.columns-ranges.tex }
+\ztex_code_input:n { module/columns/ztex.columns-balance.tex }
+\ztex_code_input:n { module/columns/ztex.columns-page.tex }
+\ztex_code_input:n { module/columns/ztex.columns-core.tex }
+\ztex_code_input:n { module/columns/ztex.columns-frame.tex }

@@ -1,0 +1,160 @@
+% This is file 'ztex.class-font-presets.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztex.class-font-presets.tex}{2026/12/02}{1.3}
+  {Shared~font~package~and~CJK~Fandol~presets~for~zTeX~classes}
+
+\bool_new:N \g__zfont_vareuler_loaded_bool
+
+\zlog_define:nnn { font } { lmm-font-pdftex }
+  {
+    Option~'doc=lmm'~is~for~pdfLaTeX;~ignored~under~XeLaTeX/LuaLaTeX.~
+    \msg_line_context:
+  }
+\zlog_define:nnn { font } { cjk-fandol-missing }
+  {
+    Default~Fandol~CJK~fonts~were~not~found;~
+    configure~CJK~fonts~explicitly~in~the~preamble.~\msg_line_context:
+  }
+
+\cs_new_protected:Npn \__zfont_doc_lmm:
+  {
+    \sys_if_engine_pdftex:TF
+      {
+        \RequirePackage { lmodern }
+        \RequirePackage { fixcmex }
+      }
+      { \zlog_warn:nn { font } { lmm-font-pdftex } }
+  }
+
+\cs_new_protected:Npn \__zfont_math_vareuler:
+  {
+    \RequirePackage [ OT1 ] { eulervm }
+    \DeclareSymbolFont { cmmlargesymbols } { OMX } { cmex } { m } { n }
+    \DeclareSymbolFont { greekletters } { OML } { cmm } { m } { it }
+    \DeclareMathDelimiter { \new@int } { \mathop }
+      { cmmlargesymbols } { "52 } { cmmlargesymbols } { "5A }
+    \DeclareMathDelimiter { \new@sum } { \mathop }
+      { cmmlargesymbols } { "50 } { cmmlargesymbols } { "58 }
+    \bool_if:NF \g__zfont_vareuler_loaded_bool
+      {
+        \bool_gset_true:N \g__zfont_vareuler_loaded_bool
+        \ztex_hook_doc_begin:n
+          {
+            \DeclareRobustCommand \int { \new@int }
+            \DeclareMathSymbol { \kappa } { \mathord } { greekletters } { "14 }
+            \DeclareMathSymbol { \tau } { \mathord } { greekletters } { "1C }
+            \DeclareMathSymbol { \omega } { \mathord } { greekletters } { "21 }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zfont_math_mathpazo:
+  {
+    \let \cmrrmdefault \rmdefault
+    \let \cmrsfdefault \sfdefault
+    \let \cmrttdefault \ttdefault
+    \RequirePackage { mathpazo }
+    \let \rmdefault \cmrrmdefault
+    \let \sfdefault \cmrsfdefault
+    \let \ttdefault \cmrttdefault
+  }
+
+\zfont_define_preset:nnn { doc }  { newtx }
+  { \RequirePackage { newtxtext } \RequirePackage { newtxmath } }
+\zfont_define_preset:nnn { doc }  { lmm }       { \__zfont_doc_lmm: }
+\zfont_define_preset:nnn { text } { times }     { \RequirePackage { newtxtext } }
+\zfont_define_preset:nnn { math } { newtx }     { \RequirePackage { newtxmath } }
+\zfont_define_preset:nnn { math } { mtpro2 }
+  {
+    \RequirePackage [ lite, subscriptcorrection, slantedGreek, nofontinfo ]
+      { mtpro2 }
+  }
+\zfont_define_preset:nnn { math } { euler }
+  { \RequirePackage [ OT1, euler-digits ] { eulervm } }
+\zfont_define_preset:nnn { math } { var-euler } { \__zfont_math_vareuler: }
+\zfont_define_preset:nnn { math } { mathpazo }  { \__zfont_math_mathpazo: }
+
+\cs_new_protected:Npn \__zfont_cjk_load_fandol_xetex:
+  {
+    \IfFontExistsTF { FandolSong-Regular.otf }
+      {
+        \setCJKmainfont
+          [
+            BoldFont   = FandolSong-Bold.otf,
+            ItalicFont = FandolKai-Regular.otf,
+          ]
+          { FandolSong-Regular.otf }
+        \setCJKsansfont
+          [ BoldFont = FandolHei-Bold.otf ]
+          { FandolHei-Regular.otf }
+        \setCJKmonofont { FandolFang-Regular.otf }
+        \setCJKfamilyfont { zhsong }
+          [ BoldFont = FandolSong-Bold.otf ]
+          { FandolSong-Regular.otf }
+        \setCJKfamilyfont { zhhei }
+          [ BoldFont = FandolHei-Bold.otf ]
+          { FandolHei-Regular.otf }
+        \setCJKfamilyfont { zhkai } { FandolKai-Regular.otf }
+        \setCJKfamilyfont { zhfs }  { FandolFang-Regular.otf }
+      }
+      { \zlog_warn:nn { font } { cjk-fandol-missing } }
+    \ProvideDocumentCommand \songti   { } { \CJKfamily { zhsong } }
+    \ProvideDocumentCommand \heiti    { } { \CJKfamily { zhhei } }
+    \ProvideDocumentCommand \kaishu   { } { \CJKfamily { zhkai } }
+    \ProvideDocumentCommand \fangsong { } { \CJKfamily { zhfs } }
+  }
+
+\cs_new_protected:Npn \__zfont_cjk_load_fandol_luatex:
+  {
+    \IfFontExistsTF { FandolSong-Regular.otf }
+      {
+        \setmainjfont
+          [
+            BoldFont   = FandolSong-Bold.otf,
+            ItalicFont = FandolKai-Regular.otf,
+          ]
+          { FandolSong-Regular.otf }
+        \setsansjfont
+          [ BoldFont = FandolHei-Bold.otf ]
+          { FandolHei-Regular.otf }
+        \setmonojfont { FandolFang-Regular.otf }
+        \newjfontfamily \__zfont_j_song
+          [ BoldFont = FandolSong-Bold.otf ]
+          { FandolSong-Regular.otf }
+        \newjfontfamily \__zfont_j_hei
+          [ BoldFont = FandolHei-Bold.otf ]
+          { FandolHei-Regular.otf }
+        \newjfontfamily \__zfont_j_kai { FandolKai-Regular.otf }
+        \newjfontfamily \__zfont_j_fs  { FandolFang-Regular.otf }
+      }
+      {
+        \zlog_warn:nn { font } { cjk-fandol-missing }
+        \cs_set_eq:NN \__zfont_j_song \rmfamily
+        \cs_set_eq:NN \__zfont_j_hei  \sffamily
+        \cs_set_eq:NN \__zfont_j_kai  \itshape
+        \cs_set_eq:NN \__zfont_j_fs   \ttfamily
+      }
+    \ProvideDocumentCommand \songti   { } { \__zfont_j_song }
+    \ProvideDocumentCommand \heiti    { } { \__zfont_j_hei }
+    \ProvideDocumentCommand \kaishu   { } { \__zfont_j_kai }
+    \ProvideDocumentCommand \fangsong { } { \__zfont_j_fs }
+  }
+
+\zfont_define_cjk_default:n
+  {
+    \sys_if_engine_xetex:T  { \__zfont_cjk_load_fandol_xetex: }
+    \sys_if_engine_luatex:T { \__zfont_cjk_load_fandol_luatex: }
+  }

@@ -1,0 +1,207 @@
+% This is file 'ztex.columns-rule.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { columns } { rule }
+  { 2026/12/10 } { Column~row~assembly~and~rule~decorations }
+
+\dim_new:N \l__zcol_rule_eff_ht_dim
+\tl_new:N \l__zcol_rule_resolved_color_tl
+\prop_new:N \g__zcol_col_nonempty_prop
+\box_new:N \l__zcol_row_box
+
+\cs_new:Npn \zcolumnsruleheight { 0pt }
+\cs_new:Npn \zcolumnsrulesep    { 0pt }
+\cs_new:Npn \zcolumnsruleindex  { 0 }
+\cs_new:Npn \zcolumnsrulecount  { 0 }
+
+\cs_new_protected:Npn \__zcol_assemble_row_body:
+  {
+    \int_step_inline:nn { \l__zcol_count_int }
+      {
+        \int_compare:nNnT { ##1 } > { 1 }
+          { \__zcol_render_gap:n { \int_eval:n { ##1 - 1 } } }
+        \hbox_to_wd:nn { \l__zcol_colwidth_dim }
+          { \box_use_drop:c { g__zcol_col_##1_box } \hss }
+      }
+    \hss
+  }
+
+\cs_new_protected:Npn \__zcol_assemble_row:
+  {
+    \sys_if_engine_luatex:TF
+      {
+        \hbox_set_to_wd:Nnn \l__zcol_row_box { \l__zcol_total_width_dim }
+          { \__zcol_assemble_row_body: }
+        \lua_now:e
+          {
+            ztex_columns.extract_row(
+              \int_use:N \l__zcol_row_box, true)
+          }
+        \box_use_drop:N \l__zcol_row_box
+      }
+      {
+        \hbox_to_wd:nn { \l__zcol_total_width_dim }
+          { \__zcol_assemble_row_body: }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_render_gap:n #1
+  {
+    \bool_if:nTF
+      {
+        \str_if_eq_p:Vn \l__zcol_rule_style_tl { none }
+        || ( !\l__zcol_rule_empty_cols_bool
+             && !\__zcol_col_nonempty_p:n { \int_eval:n { #1 + 1 } } )
+      }
+      { \skip_horizontal:N \l__zcol_sep_dim }
+      { \__zcol_render_rule:n { #1 } }
+  }
+
+\prg_new_conditional:Npnn \__zcol_col_nonempty:n #1 { p, T, F, TF }
+  {
+    \prop_if_in:NeTF \g__zcol_col_nonempty_prop { \int_eval:n { #1 } }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+
+\cs_new_protected:Npn \__zcol_render_rule:n #1
+  {
+    \dim_set:Nn \l__zcol_rule_eff_ht_dim
+      {
+        \l__zcol_height_dim
+        - \l__zcol_rule_top_inset_dim
+        - \l__zcol_rule_bottom_inset_dim
+      }
+    \dim_compare:nNnTF { \l__zcol_rule_eff_ht_dim } > { 0pt }
+      { \__zcol_render_rule_box:n { #1 } }
+      { \skip_horizontal:N \l__zcol_sep_dim }
+  }
+
+\cs_new_protected:Npn \__zcol_render_rule_box:n #1
+  {
+    \vbox_to_ht:nn { \l__zcol_height_dim }
+      {
+        \group_begin:
+          \cs_set:Npe \zcolumnsruleheight
+            { \dim_use:N \l__zcol_rule_eff_ht_dim }
+          \cs_set:Npe \zcolumnsrulesep { \dim_use:N \l__zcol_sep_dim }
+          \cs_set:Npe \zcolumnsruleindex { \int_eval:n { #1 } }
+          \cs_set:Npe \zcolumnsrulecount
+            { \int_eval:n { \l__zcol_count_int - 1 } }
+          \skip_vertical:N \l__zcol_rule_top_inset_dim
+          \hbox_to_wd:nn { \l__zcol_sep_dim }
+            {
+              \hss
+              \dim_compare:nNnF { \l__zcol_rule_offset_dim } = { 0pt }
+                { \tex_kern:D \l__zcol_rule_offset_dim }
+              \__zcol_render_rule_body:
+              \hss
+            }
+          \skip_vertical:N \l__zcol_rule_bottom_inset_dim
+        \group_end:
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_render_rule_body:
+  {
+    \str_case:Vn \l__zcol_rule_style_tl
+      {
+        { solid }  { \__zcol_rule_colored:n { \__zcol_rule_solid: } }
+        { double } { \__zcol_rule_colored:n { \__zcol_rule_double: } }
+        { dashed } { \__zcol_rule_colored:n { \__zcol_rule_dashed: } }
+        { dotted } { \__zcol_rule_colored:n { \__zcol_rule_dotted: } }
+        { custom } { \__zcol_rule_custom: }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_rule_colored:n #1
+  {
+    \group_begin:
+      \tl_if_empty:NF \l__zcol_rule_color_tl
+        {
+          \tl_set:Ne \l__zcol_rule_resolved_color_tl
+            { \exp_args:NV \zcolor_use:n \l__zcol_rule_color_tl }
+          \exp_args:NV \color \l__zcol_rule_resolved_color_tl
+        }
+      #1
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__zcol_rule_solid:
+  {
+    \tex_vrule:D
+      width \l__zcol_rule_width_dim
+      height \l__zcol_rule_eff_ht_dim
+      depth 0pt \scan_stop:
+  }
+
+\cs_new_protected:Npn \__zcol_rule_double:
+  {
+    \__zcol_rule_solid:
+    \tex_kern:D \l__zcol_rule_gap_dim
+    \__zcol_rule_solid:
+  }
+
+\cs_new_protected:Npn \__zcol_rule_dashed:
+  {
+    \vbox_to_ht:nn { \l__zcol_rule_eff_ht_dim }
+      {
+        \tex_xleaders:D
+          \vbox:n
+            {
+              \skip_vertical:n { 0.5\l__zcol_rule_gap_dim }
+              \hbox:n
+                {
+                  \tex_vrule:D
+                    width \l__zcol_rule_width_dim
+                    height \l__zcol_rule_dash_dim
+                    depth 0pt \scan_stop:
+                }
+              \skip_vertical:n { 0.5\l__zcol_rule_gap_dim }
+            }
+          \vfill
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_rule_dotted:
+  {
+    \vbox_to_ht:nn { \l__zcol_rule_eff_ht_dim }
+      {
+        \tex_xleaders:D
+          \vbox:n
+            {
+              \skip_vertical:n { 0.5\l__zcol_rule_gap_dim }
+              \hbox:n
+                {
+                  \tex_vrule:D
+                    width \l__zcol_rule_width_dim
+                    height \l__zcol_rule_width_dim
+                    depth 0pt \scan_stop:
+                }
+              \skip_vertical:n { 0.5\l__zcol_rule_gap_dim }
+            }
+          \vfill
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_rule_custom:
+  {
+    \vbox_to_ht:nn { \l__zcol_rule_eff_ht_dim }
+      {
+        \vss
+        \hbox:n { \l__zcol_rule_code_tl }
+        \vss
+      }
+  }

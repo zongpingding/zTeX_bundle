@@ -1,0 +1,39 @@
+\documentclass{zbeamer}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetupslide{theme=Bergen,aspect=16|9}
+\ztexloadlib{thm}
+\usepackage{amssymb}
+\title{原生分页框与 slide}
+\author{zTeX}
+\date{}
+\begin{document}
+\maketitle
+\section{内容块}
+\begin{zslideblock}[example]{原生背景与侧栏布局}
+  内容块的正文、标题颜色和主题配置保持各自作用域。
+  \begin{itemize}
+    \item Bergen 的 margin 块采用原生 plain 分片。
+    \item 窄区域自动回退到带背景的 plain 块。
+  \end{itemize}
+\end{zslideblock}
+\begin{minipage}{.65\linewidth}
+  \begin{zslideblock}{窄区域中的背景块}
+    这里检查背景绘制与正文颜色分离，以及内层盒子的不可分页行为。
+  \end{zslideblock}
+\end{minipage}
+\newpage
+\section{定理框}
+\zsetupthm{style=leftbar}
+\begin{theorem}[侧线]
+  若 $f$ 在紧集 $K$ 上连续，则 $f$ 在 $K$ 上有界。
+\end{theorem}
+\zsetupthm{style=background}
+\begin{lemma}[背景]
+  对任意 $x,y\in\mathbb R$，有 $|x+y|\leq |x|+|y|$。
+\end{lemma}
+\zsetupthm{style=fancy}
+\begin{theorem}[组合]
+  边框颜色、背景和正文应在环境结束后恢复。
+\end{theorem}
+\end{document}

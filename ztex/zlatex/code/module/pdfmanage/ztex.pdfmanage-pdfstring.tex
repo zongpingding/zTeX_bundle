@@ -1,0 +1,203 @@
+% This is file 'ztex.pdfmanage-pdfstring.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { pdfmanage } { pdfstring }
+  { 2026/12/10 } { Three-layer~PDF~string~normalization~and~UTF-16BE~encoding }
+
+\bool_new:N \l__zpdf_in_pdfstring_bool
+\tl_new:N   \g__zpdf_pdfstring_rules_tl
+\tl_new:N   \l__zpdf_str_tmp_tl
+\str_new:N  \l__zpdf_str_clean_str
+
+\cs_new:Npn \__zpdf_texorpdfstring:nn #1#2
+  { \bool_if:NTF \l__zpdf_in_pdfstring_bool { #2 } { #1 } }
+\cs_if_exist:NF \texorpdfstring
+  { \cs_new_eq:NN \texorpdfstring \__zpdf_texorpdfstring:nn }
+
+\cs_new_protected:Npn \__zpdf_pdfstring_empty:n #1
+  { \tl_gput_right:Nn \g__zpdf_pdfstring_rules_tl { \def #1 { } } }
+\cs_new_protected:Npn \__zpdf_pdfstring_kv:nn #1#2
+  { \tl_gput_right:Nn \g__zpdf_pdfstring_rules_tl { \def #1 { #2 } } }
+
+\cs_new_protected:Npn \zpdf_pdfstring_add:n #1
+  {
+    \keyval_parse:NNn
+      \__zpdf_pdfstring_empty:n
+      \__zpdf_pdfstring_kv:nn
+      { #1 }
+  }
+
+\cs_new:Npn \__zpdf_strip_opt_arg:n #1
+  { \str_if_eq:nnT { #1 } { [ } { \__zpdf_strip_opt_eat:w } }
+\cs_new:Npn \__zpdf_strip_opt_eat:w #1 ] #2 { }
+\cs_new:Npn \__zpdf_strip_star_arg:n #1
+  { \str_if_eq:nnT { #1 } { * } { \use_none:n } }
+\cs_new:Npn \__zpdf_strip_textcolor:n #1
+  {
+    \str_if_eq:nnTF { #1 } { [ }
+      { \__zpdf_strip_tc_opt:w }
+      { \use:n }
+  }
+\cs_new:Npn \__zpdf_strip_tc_opt:w #1 ] #2 #3 { #3 }
+
+\str_const:Nn \c__zpdf_tex_str    { TeX }
+\str_const:Nn \c__zpdf_latex_str  { LaTeX }
+\str_const:Nn \c__zpdf_latexe_str { LaTeX2e }
+
+\cs_new_protected:Npn \__zpdf_pdfstring_setup_spaces:
+  {
+    \cs_set_eq:NN \ignorespaces \c_empty_tl
+    \cs_set_eq:NN \nobreak \c_empty_tl
+    \cs_set_eq:NN \noindent \c_empty_tl
+    \cs_set_eq:NN \leavevmode \c_empty_tl
+    \cs_set_eq:NN \! \c_empty_tl
+    \cs_set_eq:NN \par \c_space_tl
+    \cs_set_eq:NN \\ \c_space_tl
+    \cs_set_eq:NN \newline \c_space_tl
+    \cs_set_eq:NN \linebreak \c_space_tl
+    \cs_set_eq:NN \quad \c_space_tl
+    \cs_set_eq:NN \qquad \c_space_tl
+    \cs_set_eq:NN \; \c_space_tl
+    \cs_set_eq:NN \, \c_space_tl
+    \cs_set_eq:NN \: \c_space_tl
+    \cs_set_eq:NN \space \c_space_tl
+  }
+
+\cs_new_protected:Npn \__zpdf_pdfstring_setup_markup:
+  {
+    \cs_set_eq:NN \textbf \use:n
+    \cs_set_eq:NN \textit \use:n
+    \cs_set_eq:NN \textrm \use:n
+    \cs_set_eq:NN \textsf \use:n
+    \cs_set_eq:NN \texttt \use:n
+    \cs_set_eq:NN \textsc \use:n
+    \cs_set_eq:NN \textmd \use:n
+    \cs_set_eq:NN \textsl \use:n
+    \cs_set_eq:NN \textup \use:n
+    \cs_set_eq:NN \textnormal \use:n
+    \cs_set_eq:NN \emph \use:n
+    \cs_set_eq:NN \mbox \use:n
+    \cs_set_eq:NN \rlap \use:n
+    \cs_set_eq:NN \llap \use:n
+    \cs_set_eq:NN \clap \use:n
+    \cs_set_eq:NN \phantom \use_none:n
+    \cs_set_eq:NN \vphantom \use_none:n
+    \cs_set_eq:NN \hphantom \use_none:n
+  }
+
+\cs_new_protected:Npn \__zpdf_pdfstring_setup_fonts:
+  {
+    \cs_set_eq:NN \bfseries \c_empty_tl
+    \cs_set_eq:NN \mdseries \c_empty_tl
+    \cs_set_eq:NN \itshape \c_empty_tl
+    \cs_set_eq:NN \slshape \c_empty_tl
+    \cs_set_eq:NN \scshape \c_empty_tl
+    \cs_set_eq:NN \upshape \c_empty_tl
+    \cs_set_eq:NN \rmfamily \c_empty_tl
+    \cs_set_eq:NN \sffamily \c_empty_tl
+    \cs_set_eq:NN \ttfamily \c_empty_tl
+    \cs_set_eq:NN \normalfont \c_empty_tl
+    \cs_set_eq:NN \em \c_empty_tl
+    \cs_set_eq:NN \selectfont \c_empty_tl
+    \cs_set_eq:NN \displaystyle \c_empty_tl
+    \cs_set_eq:NN \textstyle \c_empty_tl
+    \cs_set_eq:NN \scriptstyle \c_empty_tl
+    \cs_set_eq:NN \scriptscriptstyle \c_empty_tl
+  }
+
+\cs_new_protected:Npn \__zpdf_pdfstring_setup_sizes:
+  {
+    \cs_set_eq:NN \tiny \c_empty_tl
+    \cs_set_eq:NN \scriptsize \c_empty_tl
+    \cs_set_eq:NN \footnotesize \c_empty_tl
+    \cs_set_eq:NN \small \c_empty_tl
+    \cs_set_eq:NN \normalsize \c_empty_tl
+    \cs_set_eq:NN \large \c_empty_tl
+    \cs_set_eq:NN \Large \c_empty_tl
+    \cs_set_eq:NN \LARGE \c_empty_tl
+    \cs_set_eq:NN \huge \c_empty_tl
+    \cs_set_eq:NN \Huge \c_empty_tl
+  }
+
+\cs_new_protected:Npn \__zpdf_pdfstring_setup_env:
+  {
+    \bool_set_true:N \l__zpdf_in_pdfstring_bool
+    \cs_set_eq:NN \texorpdfstring \use_ii:nn
+    \__zpdf_pdfstring_setup_spaces:
+    \__zpdf_pdfstring_setup_markup:
+    \__zpdf_pdfstring_setup_fonts:
+    \__zpdf_pdfstring_setup_sizes:
+    \cs_set_eq:NN \color \__zpdf_strip_opt_arg:n
+    \cs_set_eq:NN \textcolor \__zpdf_strip_textcolor:n
+    \cs_set_eq:NN \label \use_none:n
+    \cs_set_eq:NN \index \use_none:n
+    \cs_set_eq:NN \footnote \__zpdf_strip_opt_arg:n
+    \cs_set_eq:NN \thanks \use_none:n
+    \cs_set_eq:NN \hspace \__zpdf_strip_star_arg:n
+    \cs_set_eq:NN \vspace \__zpdf_strip_star_arg:n
+    \cs_set_eq:NN \TeX \c__zpdf_tex_str
+    \cs_set_eq:NN \LaTeX \c__zpdf_latex_str
+    \cs_set_eq:NN \LaTeXe \c__zpdf_latexe_str
+    \tl_use:N \g__zpdf_pdfstring_rules_tl
+  }
+
+\zpdf_pdfstring_add:n
+  {
+    \ztex   = zTeX,
+    \zTeX   = zTeX,
+    \zlatex = zLaTeX,
+    \zLaTeX = zLaTeX,
+  }
+
+\cs_new_protected:Npn \__zpdf_str_collapse_spaces:N #1
+  {
+    \exp_args:NNe \str_if_in:NnT #1 { \c_space_tl \c_space_tl }
+      {
+        \exp_args:NNe \str_replace_all:Nnn #1
+          { \c_space_tl \c_space_tl } { ~ }
+        \__zpdf_str_collapse_spaces:N #1
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_str_normalize:N #1
+  {
+    \str_set:Ne \l__zpdf_str_clean_str { \tl_to_str:N #1 }
+    \__zpdf_str_collapse_spaces:N \l__zpdf_str_clean_str
+    \tl_set:Ne #1 { \tl_trim_spaces:e { \l__zpdf_str_clean_str } }
+  }
+
+\cs_new_protected:Npn \zpdf_pdfstring_plain:nN #1#2
+  {
+    \group_begin:
+      \__zpdf_pdfstring_setup_env:
+      \tl_set:Ne \l__zpdf_str_tmp_tl { \text_purify:n { #1 } }
+      \__zpdf_str_normalize:N \l__zpdf_str_tmp_tl
+      \exp_args:NNNV
+    \group_end:
+    \tl_set:Nn #2 \l__zpdf_str_tmp_tl
+  }
+\cs_generate_variant:Nn \zpdf_pdfstring_plain:nN { V, e }
+
+\cs_new_protected:Npn \zpdf_pdfstring_encode:nN #1#2
+  {
+    \zpdf_pdfstring_plain:nN { #1 } \l__zpdf_str_tmp_tl
+    \cs_if_exist:NTF \pdf_string_from_unicode:nVN
+      { \pdf_string_from_unicode:nVN { utf16/hex } \l__zpdf_str_tmp_tl #2 }
+      { \tl_set:Ne #2 { ( \tl_to_str:N \l__zpdf_str_tmp_tl ) } }
+  }
+\cs_generate_variant:Nn \zpdf_pdfstring_encode:nN { V, e }
+
+\cs_new_protected:Npn \zpdf_pdfstring_enter:
+  { \__zpdf_pdfstring_setup_env: }

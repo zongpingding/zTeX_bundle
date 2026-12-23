@@ -1,0 +1,238 @@
+% This is file 'ztikz.library.wolfscript.tex' of ztex bundle.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztikz.library.wolfscript.tex}{2026/12/08}
+  {2.0.0}{Wolfram~v6~execution~wrapper~generator~for~ztikz}
+\sys_if_shell_unrestricted:F { \file_input_stop: }
+\ExplSyntaxOff
+\begingroup
+\ztikzMkdir{ztikz_output/scripts/}
+\begin{filecontents}[overwrite,noheader]{ztikz_output/scripts/ztex_wolfram_v6.wls}
+(* Wolfram v6 isolated execution, framing, and status receipt runtime. *)
+(* Use Begin/End instead of BeginPackage so $ContextPath is never mutated. *)
+Begin["ZTeXWolframRuntime`"];
+
+encodeHex[str_String] := StringJoin[
+  Map[Function[b, IntegerString[b, 16, 2]], ToCharacterCode[str, "UTF8"]]
+];
+
+encodeCell[cell_] := If[
+  StringQ[cell],
+  "T:" <> encodeHex[cell],
+  "M:" <> encodeHex[ToString[TeXForm[cell]]]
+];
+
+writeReceipt[base_, hash_, stage_, start_, msgs_] := Export[
+  base <> ".pending.status",
+  StringRiffle[
+    {
+      "ZTEX-WOLFRAM-6:" <> hash,
+      stage,
+      ToString[N[AbsoluteTime[] - start], InputForm],
+      StringRiffle[Map[Function[m, ToString[m, InputForm]], msgs], ","],
+      $Version
+    },
+    FromCharacterCode[10]
+  ],
+  "Text"
+];
+
+restoreDir[origDir_, origStack_] := Check[
+  Module[{depth, missing},
+    While[
+      !(Length[DirectoryStack[]] <= Length[origStack]
+        && DirectoryStack[] === Take[origStack, -Length[DirectoryStack[]]]),
+      depth = Length[DirectoryStack[]];
+      ResetDirectory[];
+      If[Length[DirectoryStack[]] >= depth, Return[False]]
+    ];
+    missing = Length[origStack] - Length[DirectoryStack[]];
+    If[missing > 0,
+      Scan[
+        SetDirectory,
+        Reverse[Prepend[Most[Take[origStack, missing]], origDir]]
+      ]
+    ];
+    Directory[] === origDir && DirectoryStack[] === origStack
+  ],
+  False
+];
+
+encodePayload[kind_, val_] := Module[{rows = 0, cols = 0, data = $Failed},
+  data = Switch[
+    kind,
+    "tex", rows = 1; cols = 1; {"M:" <> encodeHex[ToString[val]]},
+    "text", rows = 1; cols = 1; {"T:" <> encodeHex[ToString[val]]},
+    "solutions",
+      If[ListQ[val],
+        rows = Length[val]; cols = 1;
+        Map[Function[c, "M:" <> encodeHex[ToString[c]]], val],
+        $Failed
+      ],
+    "table",
+      If[ListQ[val] && AllTrue[val, ListQ],
+        rows = Length[val];
+        cols = If[rows === 0, 0, Length[First[val]]];
+        If[(rows === 0 || cols > 0)
+          && AllTrue[val, Function[r, Length[r] === cols]],
+          Map[encodeCell, Flatten[val, 1]],
+          $Failed
+        ],
+        $Failed
+      ],
+    _, $Failed
+  ];
+  {rows, cols, data}
+];
+
+exportArtifact[base_, ext_, kind_, objName_] := Module[
+  {val, rows, cols, data, exported},
+  If[ext === "", Return[{True, "export"}]];
+  Check[
+    If[!TrueQ[ToExpression["ValueQ[" <> objName <> "]"]],
+      Return[{False, "missing-object"}]
+    ];
+    val = ToExpression[objName];
+    If[!FreeQ[val, $Failed | $Aborted | _Failure],
+      Return[{False, "invalid-result"}]
+    ];
+    If[ext === "txt",
+      {rows, cols, data} = encodePayload[kind, val];
+      If[data === $Failed, Return[{False, "invalid-result"}]];
+      exported = Export[
+        base <> ".pending.txt",
+        StringRiffle[
+          Join[
+            {"ZTEX-WOLFRAM-6", kind, ToString[rows], ToString[cols]},
+            data,
+            {"END"}
+          ],
+          FromCharacterCode[10]
+        ],
+        "Text"
+      ];
+      If[StringQ[exported], {True, "export"}, {False, "export-failed"}],
+      exported = Export[base <> ".pending." <> ext, val, "PDF"];
+      If[StringQ[exported], {True, "export"}, {False, "export-failed"}]
+    ],
+    {False, "export-failed"}
+  ]
+];
+
+evalInBlock[base_, initPaths_, seed_, allowed_] := Module[
+  {val = $Failed, initRes, tag},
+  Block[
+    {$Context = $Context, $ContextPath = $ContextPath,
+     $Path = $Path, $Assumptions = True, $HistoryLength = 0,
+     $Pre, $Post, $PreRead, $PrePrint, $MessagePrePrint,
+     $CharacterEncoding = "UTF8", $Messages = $Messages,
+     $Output = $Output, $MaxExtraPrecision = $MaxExtraPrecision,
+     $MinPrecision = $MinPrecision, $MaxPrecision = $MaxPrecision,
+     $IterationLimit = $IterationLimit,
+     $RecursionLimit = $RecursionLimit, $MessageList = {}},
+    val = Check[
+      val = BlockRandom[
+        If[IntegerQ[seed], SeedRandom[seed], SeedRandom[]];
+        Catch[
+          Scan[
+            Function[p,
+              initRes = Get[p];
+              If[!FreeQ[initRes, $Failed | $Aborted | _Failure],
+                Throw[$Failed, tag]]
+            ],
+            initPaths
+          ];
+          Get[base <> ".source.wls"],
+          tag
+        ]
+      ],
+      If[Complement[$MessageList,
+          Append[allowed, HoldForm[General::stop]]] === {}
+        && Intersection[$MessageList, allowed] =!= {},
+        val,
+        $Failed
+      ]
+    ];
+    {val, DeleteDuplicates[$MessageList]}
+  ]
+];
+
+evalRequest[base_, initPaths_, seed_, timeout_, allowed_] := Module[
+  {origDir = Directory[], origStack = DirectoryStack[],
+   clean = False, returned = False, stage = "evaluation",
+   msgs = {}, val = $Failed, evalRes},
+  val = CheckAbort[
+    val = Catch[
+      evalRes = Catch[
+        TimeConstrained[
+          WithCleanup[
+            {val, msgs} = evalInBlock[base, initPaths, seed, allowed];
+            val,
+            clean = restoreDir[origDir, origStack]
+          ],
+          timeout,
+          stage = "kernel-timeout"; $Failed
+        ],
+        _,
+        Function[{thrown, thrownTag}, stage = "uncaught-throw"; $Failed]
+      ];
+      returned = True;
+      evalRes
+    ];
+    If[!TrueQ[returned], stage = "uncaught-throw"; val = $Failed];
+    val,
+    stage = "aborted"; $Aborted
+  ];
+  {val, msgs, stage, clean}
+];
+
+ZTeXWolframRun[cfg_Association] := Module[
+  {hash = cfg["hash"], base = ExpandFileName[cfg["base"]],
+   kind = cfg["kind"], ext = cfg["ext"], obj = cfg["object"],
+   timeout = cfg["timeout"], seed = cfg["seed"],
+   allowed = cfg["allowed"],
+   initPaths = Map[ExpandFileName, cfg["initPaths"]],
+   ctx, start = AbsoluteTime[], val, msgs = {}, stage = "evaluation",
+   clean = False, ok = False},
+  ctx = StringJoin[
+    "ZTeXWolfram", FromCharacterCode[96], "h", hash, FromCharacterCode[96]
+  ];
+  Block[{$Context = ctx, $ContextPath = {"System`"}},
+    ClearAll[Evaluate[ctx <> "*"]];
+    writeReceipt[base, hash, stage, start, msgs];
+    {val, msgs, stage, clean} =
+      evalRequest[base, initPaths, seed, timeout, allowed];
+    ok = If[!FreeQ[val, $Failed | $Aborted | _Failure],
+      If[stage === "evaluation", stage = "evaluation-failed"];
+      False,
+      CheckAbort[
+        {ok, stage} = exportArtifact[base, ext, kind, obj];
+        ok,
+        stage = "aborted"; False
+      ]
+    ];
+    If[!TrueQ[clean], stage = "cleanup-failed"; ok = False];
+    If[TrueQ[ok], stage = If[msgs === {}, "ok", "warning"]];
+    writeReceipt[base, hash, stage, start, msgs];
+    Quiet[Remove[Evaluate[ctx <> "*"]]];
+    If[TrueQ[ok],
+      Export[base <> ".pending.ok", "ZTEX-WOLFRAM-6:" <> hash, "Text"],
+      $Failed
+    ]
+  ]
+];
+
+End[];
+\end{filecontents}
+\endgroup\ExplSyntaxOn

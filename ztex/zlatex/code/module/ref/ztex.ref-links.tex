@@ -1,0 +1,283 @@
+% This is file 'ztex.ref-links.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { ref } { links }
+  { 2026/12/05 } { Reference~targets,~links,~and~named~link~styles }
+% Link target availability is owned directly by pdfmanage.
+\prg_new_conditional:Npnn \zref_links_active: { p, T, F, TF }
+  {
+    \bool_lazy_and:nnTF
+      { \zpdf_hyper_if_active_p: }
+      { \zpdf_target_if_on_p: }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+
+\cs_new_protected:Npn \zref_link:nn #1#2
+  {
+    \bool_lazy_and:nnTF
+      { \zpdf_link_if_enabled_p: }
+      { ! \tl_if_blank_p:n { #1 } }
+      { \hyperlink { #1 } { #2 } }
+      { #2 }
+  }
+\cs_generate_variant:Nn \zref_link:nn {Vn,en}
+
+\cs_new_protected:Npn \zref_href:nn #1#2
+  {
+    \bool_if:nTF
+      {
+        \zpdf_link_if_enabled_p:
+        && ! \zpdf_hyper_if_suppressed_p:n { url }
+        && ! \tl_if_blank_p:n { #1 }
+      }
+      { \href { #1 } { #2 } }
+      { #2 }
+  }
+\cs_generate_variant:Nn \zref_href:nn {Vn,en}
+
+% hypertarget neither changes currentHref nor consumes NextLinkTarget.
+% Destination names stay unfiltered here: hyperref filters both ends once.
+\cs_new_protected:Npn \zref_destination:n #1
+  {
+    \zref_links_active:T { \hypertarget { #1 } { } }
+    \cs_if_exist:NT \zref_record_dest:n { \zref_record_dest:n { #1 } }
+  }
+\cs_generate_variant:Nn \zref_destination:n {e}
+
+% Named hyperlink style registry (unified \zdefinelinkstyle with explicit/code or KV).
+\prop_new:N \g__zref_link_styles_prop
+\tl_new:N   \g__zref_default_link_style_tl
+\tl_gset:Nn \g__zref_default_link_style_tl { plain }
+\tl_new:N   \l__zref_ls_name_tl
+\tl_new:N   \l__zref_ls_spec_tl
+\bool_new:N \l__zref_ls_explicit_bool
+\bool_new:N \l__zref_ls_wrap_link_bool
+\tl_new:N   \l__zref_ls_code_tl
+\tl_new:N   \l__zref_ls_icon_tl
+\str_new:N  \l__zref_ls_icon_pos_str
+\dim_new:N  \l__zref_ls_icon_sep_dim
+\bool_new:N \l__zref_ls_icon_linked_bool
+\tl_new:N   \l__zref_ls_color_tl
+\tl_new:N   \l__zref_ls_format_tl
+\tl_new:N   \l__zref_ls_before_tl
+\tl_new:N   \l__zref_ls_after_tl
+\tl_new:N   \l__zref_ls_linked_tl
+
+\zlog_define:nnn { ref } { link-style-unknown }
+  { Unknown~link~style~'#1';~falling~back~to~'plain'. }
+
+\hook_new_with_args:nn { ztex / ref / link / before } { 3 }
+\hook_new_with_args:nn { ztex / ref / link / after }  { 3 }
+
+\ztex_keys_define:nn { ref / link-style }
+  {
+    explicit    .bool_set:N = \l__zref_ls_explicit_bool,
+    explicit    .default:n  = true,
+    wrap-link   .bool_set:N = \l__zref_ls_wrap_link_bool,
+    wrap-link   .default:n  = true,
+    code        .tl_set:N   = \l__zref_ls_code_tl,
+    icon        .tl_set:N   = \l__zref_ls_icon_tl,
+    icon-pos    .choices:nn = { before, after }
+      { \str_set_eq:NN \l__zref_ls_icon_pos_str \l_keys_choice_tl },
+    icon-sep    .dim_set:N  = \l__zref_ls_icon_sep_dim,
+    icon-linked .bool_set:N = \l__zref_ls_icon_linked_bool,
+    icon-linked .default:n  = true,
+    color       .tl_set:N   = \l__zref_ls_color_tl,
+    format      .tl_set:N   = \l__zref_ls_format_tl,
+    before      .tl_set:N   = \l__zref_ls_before_tl,
+    after         .tl_set:N = \l__zref_ls_after_tl,
+    border        .code:n   = { \zpdf_link_annot_set:n { border = { #1 } } },
+    border-width  .code:n   = { \zpdf_link_annot_set:n { border-width = { #1 } } },
+    border-color  .code:n   = { \zpdf_link_annot_set:n { border-color = { #1 } } },
+    border-radius .code:n   = { \zpdf_link_annot_set:n { border-radius = { #1 } } },
+    highlight     .code:n   = { \zpdf_link_annot_set:n { highlight = { #1 } } },
+  }
+
+\cs_new_protected:Npn \__zref_ls_reset:
+  {
+    \bool_set_false:N \l__zref_ls_explicit_bool
+    \bool_set_false:N \l__zref_ls_wrap_link_bool
+    \tl_clear:N \l__zref_ls_code_tl
+    \tl_clear:N \l__zref_ls_icon_tl
+    \str_set:Nn \l__zref_ls_icon_pos_str { after }
+    \dim_set:Nn \l__zref_ls_icon_sep_dim { 0.2em }
+    \bool_set_false:N \l__zref_ls_icon_linked_bool
+    \tl_clear:N \l__zref_ls_color_tl
+    \tl_clear:N \l__zref_ls_format_tl
+    \tl_clear:N \l__zref_ls_before_tl
+    \tl_clear:N \l__zref_ls_after_tl
+    \zpdf_link_annot_reset:
+  }
+
+\cs_generate_variant:Nn \prop_gput:Nnn { NeV }
+\cs_new_protected:Npn \__zref_ls_store_one:n #1
+  {
+    \prop_gput:NeV \g__zref_link_styles_prop
+      { \tl_to_str:n { #1 } } \l__zref_ls_spec_tl
+  }
+\cs_new_protected:Npn \zref_define_link_style:nn #1#2
+  {
+    \tl_set:Nn \l__zref_ls_spec_tl { #2 }
+    \clist_map_function:nN { #1 } \__zref_ls_store_one:n
+  }
+
+% Built-in minimal default style: plain only.
+\zref_define_link_style:nn { plain } { }
+
+\tl_new:N \l__zref_ls_kind_tl
+\tl_new:N \l__zref_ls_target_tl
+\tl_new:N \l__zref_ls_anchor_tl
+\tl_new:N \l__zref_ls_page_tl
+\tl_new:N \l__zref_ls_sect_num_tl
+\tl_new:N \l__zref_ls_sect_title_tl
+
+\cs_new_protected:Npn \__zref_ls_apply_code_set:n #1
+  { \cs_set_protected:Npn \__zref_ls_apply_code:nnnnn ##1##2##3##4##5 { #1 } }
+\cs_new_protected:Npn \__zref_ls_invoke_code:nnnnn #1#2#3#4#5
+  { \__zref_ls_apply_code:nnnnn { #1 } { #2 } { #3 } { #4 } { #5 } }
+\cs_generate_variant:Nn \__zref_ls_invoke_code:nnnnn { nVVVV }
+
+\NewExpandableDocumentCommand { \zlinkmeta } { m }
+  {
+    \str_case:nnF { #1 }
+      {
+        { kind }   { \tl_use:N \l__zref_ls_kind_tl }
+        { target } { \tl_use:N \l__zref_ls_target_tl }
+        { anchor } { \tl_use:N \l__zref_ls_anchor_tl }
+      }
+      {
+        \str_if_eq:VnF \l__zref_ls_kind_tl { url }
+          { \zref_link_field:VVn \l__zref_ls_kind_tl \l__zref_ls_target_tl { #1 } }
+      }
+  }
+
+\cs_new_protected:Npn \__zref_ls_color_wrap:n #1
+  {
+    \tl_if_blank:VTF \l__zref_ls_color_tl
+      { #1 }
+      { { \exp_args:NV \color \l__zref_ls_color_tl #1 } }
+  }
+
+\cs_new_protected:Npn \__zref_ls_render_kv:Nnn #1#2#3
+  {
+    \l__zref_ls_before_tl
+    \tl_if_empty:VTF \l__zref_ls_icon_tl
+      {
+        #1 { #2 }
+          { \__zref_ls_color_wrap:n { \l__zref_ls_format_tl #3 } }
+      }
+      {
+        \bool_if:NTF \l__zref_ls_icon_linked_bool
+          {
+            #1 { #2 }
+              {
+                \__zref_ls_color_wrap:n
+                  {
+                    \str_if_eq:VnTF \l__zref_ls_icon_pos_str { before }
+                      { \l__zref_ls_icon_tl \kern\l__zref_ls_icon_sep_dim \l__zref_ls_format_tl #3 }
+                      { \l__zref_ls_format_tl #3 \kern\l__zref_ls_icon_sep_dim \l__zref_ls_icon_tl }
+                  }
+              }
+          }
+          {
+            \str_if_eq:VnTF \l__zref_ls_icon_pos_str { before }
+              {
+                \__zref_ls_color_wrap:n { \l__zref_ls_icon_tl }
+                \kern\l__zref_ls_icon_sep_dim
+                #1 { #2 } { \__zref_ls_color_wrap:n { \l__zref_ls_format_tl #3 } }
+              }
+              {
+                #1 { #2 } { \__zref_ls_color_wrap:n { \l__zref_ls_format_tl #3 } }
+                \kern\l__zref_ls_icon_sep_dim
+                \__zref_ls_color_wrap:n { \l__zref_ls_icon_tl }
+              }
+          }
+      }
+    \l__zref_ls_after_tl
+  }
+
+\cs_new_protected:Npn \__zref_link_render:Nnnnn #1#2#3#4#5
+  {% #1: \zref_link:nn or \zref_href:nn, #2: kind (dest|label|url), #3: style-or-kv, #4: target, #5: text
+    \group_begin:
+      \__zref_ls_reset:
+      \tl_set:Nn \l__zref_ls_kind_tl { #2 }
+      \tl_set:Nn \l__zref_ls_target_tl { #4 }
+      \str_if_eq:nnTF { #2 } { label }
+        { \tl_set:Ne \l__zref_ls_anchor_tl { \zref_link_field:nnn { label } { #4 } { anchor } } }
+        { \tl_set:Nn \l__zref_ls_anchor_tl { #4 } }
+      \str_if_eq:nnTF { #2 } { url }
+        {
+          \tl_clear:N \l__zref_ls_page_tl
+          \tl_clear:N \l__zref_ls_sect_num_tl
+          \tl_clear:N \l__zref_ls_sect_title_tl
+        }
+        {
+          \tl_set:Ne \l__zref_ls_page_tl
+            { \exp_not:N \zref_link_field:nnn { \tl_to_str:n { #2 } } { \tl_to_str:n { #4 } } { page } }
+          \tl_set:Ne \l__zref_ls_sect_num_tl
+            { \exp_not:N \zref_link_field:nnn { \tl_to_str:n { #2 } } { \tl_to_str:n { #4 } } { sect-num } }
+          \tl_set:Ne \l__zref_ls_sect_title_tl
+            { \exp_not:N \zref_link_field:nnn { \tl_to_str:n { #2 } } { \tl_to_str:n { #4 } } { sect-title } }
+        }
+      \tl_if_blank:nTF { #3 }
+        { \tl_set_eq:NN \l__zref_ls_name_tl \g__zref_default_link_style_tl }
+        { \tl_set:Nn \l__zref_ls_name_tl { #3 } }
+      \tl_if_in:NnTF \l__zref_ls_name_tl { = }
+        {
+          \keys_set:nV { ztex / ref / link-style } \l__zref_ls_name_tl
+          \tl_set:Nn \l__zref_ls_name_tl { inline }
+        }
+        {
+          \prop_get:NeNTF \g__zref_link_styles_prop
+            { \tl_to_str:V \l__zref_ls_name_tl } \l__zref_ls_spec_tl
+            { \keys_set:nV { ztex / ref / link-style } \l__zref_ls_spec_tl }
+            {
+              \zlog_warn:nnV { ref } { link-style-unknown } \l__zref_ls_name_tl
+              \tl_set:Nn \l__zref_ls_name_tl { plain }
+            }
+        }
+      \zpdf_link_annot_apply:
+      \hook_use:nnw { ztex / ref / link / before } { 3 }
+        { \l__zref_ls_name_tl } { #4 } { #5 }
+      \bool_if:NTF \l__zref_ls_explicit_bool
+        {
+          \exp_args:NV \__zref_ls_apply_code_set:n \l__zref_ls_code_tl
+          \bool_if:NTF \l__zref_ls_wrap_link_bool
+            {
+              \exp_args:NV #1 \l__zref_ls_anchor_tl
+                {
+                  \__zref_ls_invoke_code:nVVVV
+                    { #5 }
+                    \l__zref_ls_target_tl
+                    \l__zref_ls_page_tl
+                    \l__zref_ls_sect_num_tl
+                    \l__zref_ls_sect_title_tl
+                }
+            }
+            {
+              \__zref_ls_invoke_code:nVVVV
+                { \exp_args:NV #1 \l__zref_ls_anchor_tl { #5 } }
+                \l__zref_ls_target_tl
+                \l__zref_ls_page_tl
+                \l__zref_ls_sect_num_tl
+                \l__zref_ls_sect_title_tl
+            }
+        }
+        { \exp_args:NNV \__zref_ls_render_kv:Nnn #1 \l__zref_ls_anchor_tl { #5 } }
+      \hook_use:nnw { ztex / ref / link / after } { 3 }
+        { \l__zref_ls_name_tl } { #4 } { #5 }
+    \group_end:
+  }

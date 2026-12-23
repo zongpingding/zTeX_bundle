@@ -1,0 +1,45 @@
+\documentclass{zbook}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+
+% 由用户按需自行加载索引与参考文献宏包
+\usepackage{indextools}
+\usepackage[backend=biber,style=numeric,sorting=nyt]{biblatex}
+\addbibresource{mwe-refs.bib}
+
+% 索引配置：首页样式对齐 ztex 原生 plain，自动写入目录
+\makeindex[
+  noautomatic,
+  columns=2,
+  columnsep=18pt,
+  title={主题索引},
+  intoc
+]
+\indexsetup{firstpagestyle=plain.ztex-native}
+
+\title{zbook 外部文献与索引测试}
+\author{测试作者}
+\date{\today}
+
+\begin{document}
+\maketitle
+\frontmatter
+\tableofcontents
+
+\mainmatter
+\chapter{基础概念}\label{chap:basic}
+
+关于 \TeX{} 排版的经典教材可参考 \cite{knuth1984texbook}\index{TeX@\TeX{}}，
+而 \LaTeX{} 宏集的系统介绍见 \cite{lamport1994latex}\index{LaTeX@\LaTeX{}!入门教材}。
+这里同时验证 \ztex{} 自身的智能引用：\zref{chap:basic}。
+
+\chapter{进一步说明}\label{chap:more}
+
+本页继续补充索引词条\index{LaTeX@\LaTeX{}!宏包管理}\index{suoyin@索引!双栏排版}，
+并再次引用文献 \cite{knuth1984texbook,lamport1994latex}。
+
+\backmatter
+\printbibliography[heading=bibintoc,title={参考文献}]
+\printindex
+
+\end{document}

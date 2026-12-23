@@ -1,0 +1,280 @@
+% This is file 'ztex.box-frame-notes.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-notes }
+  { 2026/11/14 } { Local~frame~footnotes~and~content~restrictions }
+% text ownership and numbering ownership are deliberately independent
+% Each frame owns an accumulator. A local numbering context owns a global
+% property entry, shared by inheriting descendants and removed by its owner.
+% This survives user groups without restoring away inherited increments.
+\box_new:N \g__zframe_notes_box
+\box_new:N \l__zframe_saved_notes_box
+\box_new:N \l__zframe_note_box
+\int_new:N \g__zframe_note_anchor_int
+\int_new:N \g__zframe_note_label_anchor_int
+\int_new:N \l__zframe_note_value_int
+\int_new:N \l__zframe_note_spacefactor_int
+\prop_new:N \g__zframe_note_counters_prop
+\tl_new:N \l__zframe_note_context_tl
+\tl_new:N \l__zframe_note_value_tl
+\tl_new:N \l__zframe_note_label_tl
+\tl_new:N \l__zframe_note_target_tl
+\bool_new:N \l__zframe_note_owner_bool
+\bool_new:N \l__zframe_note_host_format_bool
+\bool_new:N \l__zframe_note_active_bool
+
+\cs_new:Npn \__zframe_local_note_number: { \arabic{footnote} }
+
+% A note's marker links to its beginning. Explicit labels need their own
+% positions: a label late in a split note must not link to the first page.
+% The kernel label hook has its own group, so this href does not replace the
+% note's surrounding reference context. Numbered objects keep their targets.
+\cs_new_protected:Npn \__zframe_note_label_target:
+  {
+    \bool_if:NT \l__zframe_note_active_bool
+      {
+        \str_if_eq:eeT { \@currentcounter } { footnote }
+          {
+            \cs_if_exist:NT \hypertarget
+              {
+                \int_gincr:N \g__zframe_note_label_anchor_int
+                \tl_set:Ne \@currentHref
+                  { \l__zframe_note_target_tl .label.\int_use:N \g__zframe_note_label_anchor_int }
+                \exp_args:NV \hypertarget \@currentHref {}
+              }
+          }
+      }
+  }
+\AddToHook { label } [ ztex/frame-note ] { \__zframe_note_label_target: }
+
+\cs_new_protected:Npn \__zframe_note_document_context:
+  {
+    \tl_set:Nn \l__zframe_note_context_tl { document }
+    \cs_set_eq:NN \__zframe_note_number: \__zframe_document_note_number:
+    \bool_set_true:N \l__zframe_note_host_format_bool
+  }
+
+\cs_new_protected:Npn \__zframe_notes_save:
+  {
+    \tl_clear:N \l__zframe_tail_color_tl
+    \__zframe_page_save:
+    \__zframe_fragment_save:
+    \box_set_eq:NN \l__zframe_saved_notes_box \g__zframe_notes_box
+    \box_gclear:N \g__zframe_notes_box
+    \bool_set_false:N \l__zframe_note_owner_bool
+    \tl_if_empty:NT \l__zframe_note_context_tl
+      {
+        % Capture the document formatter before a local context masks it.
+        % It remains callable by an explicitly document-numbered descendant.
+        \cs_set_eq:NN \__zframe_document_note_number: \thefootnote
+      }
+    \str_case:Vn \l__zframe_note_numbering_str
+      {
+        { local }
+          {
+            \tl_set:Ne \l__zframe_note_context_tl { \zframeid }
+            \prop_gput:NVn \g__zframe_note_counters_prop
+              \l__zframe_note_context_tl { 0 }
+            \bool_set_true:N \l__zframe_note_owner_bool
+            \bool_set_false:N \l__zframe_note_host_format_bool
+            \cs_set_eq:NN \__zframe_note_number: \__zframe_local_note_number:
+          }
+        { inherit }
+          {
+            \tl_if_empty:NT \l__zframe_note_context_tl
+              { \__zframe_note_document_context: }
+          }
+        { document } { \__zframe_note_document_context: }
+      }
+  }
+\cs_new_protected:Npn \__zframe_notes_restore:
+  {
+    \__zframe_page_restore:
+    \__zframe_fragment_restore:
+    \box_gset_eq:NN \g__zframe_notes_box \l__zframe_saved_notes_box
+    \bool_if:NT \l__zframe_note_owner_bool
+      { \prop_gremove:NV \g__zframe_note_counters_prop \l__zframe_note_context_tl }
+  }
+
+
+% freeze the numeric value and display text at the source call
+% An optional number affects this note only, as in LaTeX's footnote command.
+% Page information is NOT captured here: the note's writes travel with it.
+\cs_new_protected:Npn \__zframe_note_number:n #1
+  {
+    \IfNoValueTF {#1}
+      {
+        \tl_if_eq:NnTF \l__zframe_note_context_tl { document }
+          {
+            \stepcounter{footnote}
+            \int_set_eq:NN \l__zframe_note_value_int \c@footnote
+          }
+          {
+            \prop_get:NVN \g__zframe_note_counters_prop
+              \l__zframe_note_context_tl \l__zframe_note_value_tl
+            \int_set:Nn \l__zframe_note_value_int { \l__zframe_note_value_tl + 1 }
+            \tl_set:Ne \l__zframe_note_value_tl { \int_use:N \l__zframe_note_value_int }
+            \prop_gput:NVV \g__zframe_note_counters_prop
+              \l__zframe_note_context_tl \l__zframe_note_value_tl
+          }
+      }
+      { \int_set:Nn \l__zframe_note_value_int {#1} }
+    \int_set_eq:NN \c@footnote \l__zframe_note_value_int
+    \cs_set_eq:NN \thefootnote \__zframe_note_number:
+    \protected@edef\@thefnmark { \thefootnote }
+    \tl_set:No \l__zframe_note_label_tl { \@thefnmark }
+  }
+
+\cs_new_protected:Npn \__zframe_note_mark:
+  {
+    \leavevmode
+    \int_set:Nn \l__zframe_note_spacefactor_int { \spacefactor }
+    \nobreak
+    \bool_if:nTF
+      {
+        \cs_if_exist_p:N \hyperlink
+        && ! \zpdf_hyper_if_suppressed_p:n { footnotes }
+      }
+      {
+        \exp_args:NV \hyperlink \l__zframe_note_target_tl
+          { \__zframe_note_marker_print: }
+      }
+      { \__zframe_note_marker_print: }
+    \spacefactor=\l__zframe_note_spacefactor_int
+  }
+\cs_new_protected:Npn \__zframe_note_marker_print:
+  {
+    \bool_if:nTF
+      { \l__zframe_note_host_format_bool || \str_if_eq_p:Vn \l__zframe_note_placement_str {page} }
+      { \@makefnmark }
+      { \textsuperscript { \l__zframe_note_label_tl } }
+  }
+
+\cs_new_protected:Npn \__zframe_note_text:n #1
+  {
+    \vbox_set:Nn \l__zframe_note_box
+      {
+        \__zframe_color_collect_begin:
+        % A detached fragment note must carry its source color with it.
+        \color@setgroup
+        \str_if_eq:VnTF \l__zframe_note_placement_str {page}
+          { \hsize=\l__zframe_page_width_dim }
+          { \hsize=\l__zframe_content_width_dim }
+        \@parboxrestore
+        \linewidth=\hsize
+        \str_if_eq:VnT \l__zframe_note_placement_str {page}
+          { \textwidth=\hsize \columnwidth=\hsize }
+        \normalfont\footnotesize
+        \interlinepenalty=\interfootnotelinepenalty
+        \cs_set:Npn \@currentcounter { footnote }
+        \cs_set:Npn \@currentlabelname {}
+        \bool_if:NTF \l__zframe_note_host_format_bool
+          { \protected@edef\@currentlabel { \p@footnote\@thefnmark } }
+          { \cs_set_eq:NN \@currentlabel \@thefnmark }
+        % A local explicit target leaves the caller's current href intact.
+        \cs_if_exist:NT \hypertarget
+          {
+            \cs_set_eq:NN \@currentHref \l__zframe_note_target_tl
+            \exp_args:NV \hypertarget \@currentHref {}
+          }
+        \bool_set_true:N \l__zframe_note_active_bool
+        \bool_if:nTF
+          { \l__zframe_note_host_format_bool || \str_if_eq_p:Vn \l__zframe_note_placement_str {page} }
+          {
+            \@makefntext
+              {
+                \rule{0pt}{\footnotesep}
+                \__zframe_fragment_note_start:
+                \ignorespaces #1\@finalstrut\strutbox
+              }
+          }
+          {
+            \noindent\textsuperscript { \l__zframe_note_label_tl }\enspace
+            \__zframe_fragment_note_start:
+            #1
+          }
+        \par
+        \color@endgroup
+        \__zframe_color_collect_end:
+      }
+    \str_if_eq:VnTF \l__zframe_note_placement_str {page}
+      { \__zframe_page_store: }
+      {
+        \bool_if:NTF \l__zframe_fragment_notes_bool
+          { \__zframe_fragment_store: }
+          {
+            \vbox_gset:Nn \g__zframe_notes_box
+              {
+                \vbox_unpack:N \g__zframe_notes_box
+                \vbox_unpack_drop:N \l__zframe_note_box
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_note:nn #1#2
+  {
+    \str_case:Vn \l__zframe_footnotes_str
+      {
+        { keep }
+          {
+            \bool_if:NTF \l__zframe_note_active_bool
+              { \zlog_error:nnn { box } { frame-content } { nested~footnote } }
+              {
+                \group_begin:
+                  \__zframe_note_number:n {#1}
+                  \str_if_eq:VnTF \l__zframe_note_placement_str {page}
+                    { \int_set:Nn \l__zframe_note_ordinal_int
+                        { \seq_count:N \g__zframe_page_boxes_seq + 1 } }
+                    { \int_set:Nn \l__zframe_note_ordinal_int
+                        { \seq_count:N \g__zframe_fragment_boxes_seq + 1 } }
+                  \int_gincr:N \g__zframe_note_anchor_int
+                  \tl_set:Ne \l__zframe_note_target_tl
+                    {ztex.frame.note.\int_use:N\g__zframe_note_anchor_int}
+                  \__zframe_note_mark:
+                  \__zframe_note_text:n {#2}
+                \group_end:
+              }
+          }
+        { discard } {} % Consume the argument without executing any of it.
+        { error }
+          { \zlog_error:nnn { box } { frame-content } { footnote } }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_content_setup:
+  {
+    \RenewDocumentCommand \footnote { o +m } { \__zframe_note:nn {##1}{##2} }
+    \RenewDocumentCommand \footnotemark { o }
+      { \zlog_error:nnn { box } { frame-content } { footnotemark } }
+    \RenewDocumentCommand \footnotetext { o +m }
+      { \zlog_error:nnn { box } { frame-content } { footnotetext } }
+    \RenewDocumentCommand \marginpar { o +m }
+      { \zlog_error:nnn { box } { frame-content } { marginpar } }
+    \cs_set_protected:Npn \@float ##1
+      { \zlog_error:nnn { box } { frame-content } { float~##1 } }
+    \cs_set_protected:Npn \@dblfloat ##1
+      { \zlog_error:nnn { box } { frame-content } { float~##1* } }
+  }
+\cs_new_protected:Npn \__zframe_notes_print:
+  {
+    \box_if_empty:NF \g__zframe_notes_box
+      {
+        \par\smallskip
+        \hrule width .3\l__zframe_content_width_dim height .3pt
+        \nobreak\smallskip
+        \vbox_unpack:N \g__zframe_notes_box
+      }
+  }

@@ -1,0 +1,109 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+
+% 数学与配色支持
+\usepackage{amsmath,amssymb}
+
+% 用户自行加载索引与参考文献宏包
+\usepackage{indextools}
+\usepackage[backend=biber,style=numeric,sorting=nyt]{biblatex}
+\addbibresource{mwe-refs.bib}
+
+% 自定义索引分组标题样式（带浅色底纹与标题色）
+\newcommand\zidxheading[1]{%
+  \par\addvspace{10pt}%
+  \noindent\colorbox{blue!8!white}{%
+    \makebox[\dimexpr\linewidth-2\fboxsep\relax][l]{%
+      \bfseries\color{blue!60!black}\strut #1%
+    }%
+  }\par\nopagebreak\addvspace{4pt}%
+}
+
+% 主定义页码加粗并保留超链接跳转
+\newcommand\zidxdef[1]{\textbf{\hyperpage{#1}}}
+
+% 索引全局样式（适配 zarticle 的 section 级无编号标题）
+\indexsetup{
+  level=\section*,
+  toclevel=section,
+  firstpagestyle=plain.ztex-native,
+  othercode=\small\raggedright
+}
+
+% 双索引配置：主题索引（带栏间分隔线）+ 符号索引
+\makeindex[
+  name=main,
+  noautomatic,
+  columns=2,
+  columnsep=20pt,
+  columnseprule,
+  title={主题索引},
+  intoc
+]
+\makeindex[
+  name=sym,
+  noautomatic,
+  columns=2,
+  columnsep=20pt,
+  title={符号索引},
+  intoc
+]
+
+% 参考文献排版微调
+\AtBeginBibliography{\small\raggedright\setlength{\bibitemsep}{4pt}}
+
+\title{zarticle 外部文献与复杂索引样式测试}
+\author{测试作者}
+\date{\today}
+
+\begin{document}
+\maketitle*
+\tableofcontents
+
+\section{基础概念与核心术语}\label{sec:basic}
+
+关于 \TeX{} 排版的经典教材可参考 \cite{knuth1984texbook}%
+\index[main]{TeX@\TeX{}|zidxdef}%
+\index[main]{TeX@\TeX{}!排版引擎}，
+而 \LaTeX{} 宏集的系统介绍见 \cite{lamport1994latex}%
+\index[main]{LaTeX@\LaTeX{}!入门教材|zidxdef}%
+\index[main]{LaTeX@\LaTeX{}!宏包生态!索引工具|(}。
+
+在微积分与几何笔记中，常用梯度算子 $\nabla f$%
+\index[sym]{nabla@$\nabla$（梯度算子）|zidxdef}
+与积分记号 $\int_{\Omega} \omega$%
+\index[sym]{int@$\int$（积分算子）}。
+这里顺带验证 \ztex{} 自身的智能引用：\zref{sec:basic} 与 \zref{sec:advanced}。
+
+\newpage
+\section{进阶排版与多页索引区间}\label{sec:advanced}
+
+本页延续上一页开始的索引区间，并补充三层词条与交叉参见%
+\index[main]{LaTeX@\LaTeX{}!宏包生态!索引工具|)}%
+\index[main]{LaTeX@\LaTeX{}!宏包生态!参考文献管理}%
+\index[main]{BibLaTeX@\texttt{biblatex}|seealso{参考文献}}%
+\index[main]{cankaowenxian@参考文献|zidxdef}%
+\index[main]{MakeIndex@\texttt{makeindex}!样式文件 \texttt{.ist}|zidxdef}。
+
+进阶宏包用法可进一步查阅 \cite{mittelbach2023latex}，
+同时测试同一符号在多页出现时的合并与排序：%
+$\nabla \cdot \mathbf{F}$%
+\index[sym]{nabla@$\nabla$（梯度算子）}，
+$\partial_t u$%
+\index[sym]{partial@$\partial$（偏导算子）|zidxdef}。
+
+\newpage
+\section{收尾与再次引用}\label{sec:closing}
+
+在第三页再次出现核心词条%
+\index[main]{TeX@\TeX{}}%
+\index[main]{suoyin@索引!多索引分栏}%
+\index[main]{suoyin@索引!交叉参见|see{\texttt{biblatex}}}
+并集中引用文献 \cite{knuth1984texbook,lamport1994latex,mittelbach2023latex}。
+
+\printbibliography[heading=bibintoc,title={参考文献}]
+\printindex[main]
+\printindex[sym]
+
+\end{document}

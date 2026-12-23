@@ -1,0 +1,32 @@
+\ProvidesExplFile{ztool.box-trim.tex}
+  {2026/11/19}{1.1.0}{Validated~box~boundaries~and~clipping}
+
+\msg_new:nnn {ztool}{box-rectangle}
+  {Invalid~box~rectangle:~#1.}
+\cs_new_protected:Npn \__ztool_box_check_trim:Nnnnn #1#2#3#4#5
+  {
+    \bool_if:nT
+      {\dim_compare_p:n {\box_wd:N #1-(#2)-(#4)<0pt}
+       ||\dim_compare_p:n {\box_ht_plus_dp:N #1-(#3)-(#5)<0pt}}
+      {\msg_fatal:nnn {ztool}{box-rectangle}{trim~exceeds~box~extent}}
+  }
+\cs_new_protected:Npn \__ztool_box_check_viewport:nnnn #1#2#3#4
+  {
+    \bool_if:nT
+      {\dim_compare_p:n {#3<#1} ||\dim_compare_p:n {#4<#2}}
+      {\msg_fatal:nnn {ztool}{box-rectangle}{viewport~corners~are~reversed}}
+  }
+\cs_new_protected:Npn \ztool_box_set_trim:Nnnnn #1#2#3#4#5
+  {\__ztool_box_check_trim:Nnnnn #1{#2}{#3}{#4}{#5}
+   \box_set_trim:Nnnnn #1{#2}{#3}{#4}{#5}}
+\cs_new_protected:Npn \ztool_box_gset_trim:Nnnnn #1#2#3#4#5
+  {\__ztool_box_check_trim:Nnnnn #1{#2}{#3}{#4}{#5}
+   \box_gset_trim:Nnnnn #1{#2}{#3}{#4}{#5}}
+\cs_new_protected:Npn \ztool_box_set_viewport:Nnnnn #1#2#3#4#5
+  {\__ztool_box_check_viewport:nnnn {#2}{#3}{#4}{#5}
+   \box_set_viewport:Nnnnn #1{#2}{#3}{#4}{#5}}
+\cs_new_protected:Npn \ztool_box_gset_viewport:Nnnnn #1#2#3#4#5
+  {\__ztool_box_check_viewport:nnnn {#2}{#3}{#4}{#5}
+   \box_gset_viewport:Nnnnn #1{#2}{#3}{#4}{#5}}
+\cs_new_eq:NN \ztool_box_set_clipped:N \box_set_clipped:N
+\cs_new_eq:NN \ztool_box_gset_clipped:N \box_gset_clipped:N

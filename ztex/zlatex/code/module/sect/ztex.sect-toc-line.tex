@@ -1,0 +1,368 @@
+% This is file 'ztex.sect-toc-line.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { sect } { toc-line }
+  { 2026/11/19 } { toc~line~for~sect }
+\dim_new:N  \l__ztoc_line_indent_dim
+\dim_new:N  \l__ztoc_local_shift_dim
+\dim_new:N  \g__ztoc_local_active_shift_dim
+\dim_new:N  \l__ztoc_saved_active_shift_dim
+\bool_new:N \l__ztoc_local_shift_auto_bool
+\bool_new:N \l__ztoc_local_shift_active_bool
+\bool_new:N \g__ztoc_local_shift_captured_bool
+\bool_new:N \l__ztoc_saved_shift_captured_bool
+\cs_new:Npn \__ztoc_dotted_tocline_raw:nnn #1#2#3
+  {
+    \ifnum #1 > \c@tocdepth \else
+      \dim_set:Nn \l__ztoc_line_indent_dim
+        { \l__ztoc_space_left_skip - \l__ztoc_space_hang_dim }
+      \bool_if:NT \l__ztoc_local_shift_active_bool
+        {
+          \bool_if:NT \l__ztoc_local_shift_auto_bool
+            {
+              \bool_if:NF \g__ztoc_local_shift_captured_bool
+                {
+                  \dim_gset:Nn \g__ztoc_local_active_shift_dim
+                    { -\l__ztoc_line_indent_dim }
+                  \bool_gset_true:N \g__ztoc_local_shift_captured_bool
+                }
+            }
+          \dim_set:Nn \l__ztoc_line_indent_dim
+            {
+              \dim_max:nn { \c_zero_dim }
+                { \l__ztoc_line_indent_dim + \g__ztoc_local_active_shift_dim }
+            }
+        }
+      \edef\ztoc@tmpa@skip { \skip_eval:n { \l__ztoc_line_indent_dim } }
+      \hook_use:n { ztoc/tocline/begin }
+      \bool_if:NTF \l__ztoc_explicit_bool
+        {
+          \bool_if:NT \l__ztoc_public_macro_enhance_bool
+            {
+              \__ztoc_public_macro_advance_setup:nnn
+                { #1 }{ #2 }{ #3 }
+            }
+          \l__ztoc_code_tl
+          \bool_set_false:N \l__ztoc_public_macro_enhance_bool
+        }{
+          {
+            \bool_if:NF \l__ztoc_local_root_bool { \vskip \l__ztoc_space_before_skip \relax }
+            \leftskip  \ztoc@tmpa@skip \relax
+            \skip_if_finite:nF { \l__ztoc_leader_fill_skip }
+              {
+                \rightskip \l__ztoc_space_right_skip \parfillskip -\rightskip
+              }
+            \parindent \ztoc@tmpa@skip \relax\@afterindenttrue
+            \interlinepenalty\@M
+            \leavevmode
+            \zsect@dim@a \l__ztoc_space_hang_dim \relax
+            \advance\leftskip \zsect@dim@a 
+            \null\nobreak \hskip -\leftskip
+            {
+              \__ztoc_name_title_typeset:nn { #2 }
+                { \@contentsline@destination }
+            } \nobreak
+            \__ztoc_dottedline_leader_set: \nobreak % leaders
+            \tl_if_blank:oTF { \@contentsline@destination }
+              { \__ztoc_dottedline_page_set:nn { #3 }{ page.#3 } }
+              { \__ztoc_dottedline_page_set:nn { #3 }{ \@contentsline@destination } }
+            \l__ztoc_line_end_tl
+          }
+      }
+      \hook_use:n { ztoc/tocline/end }
+      \skip_set:Nn \l__ztoc_space_before_skip {\z@ \@plus.2\p@}
+    \fi
+  }
+% toc line internal items
+\cs_new:Npn \__ztoc_name_title_typeset:nn #1#2
+  {
+    \bool_lazy_all:nT
+      {
+        { \l__ztoc_name_show_bool }
+        { 
+          ! \tl_if_empty_p:e 
+              { \__ztoc_extract_name:w #1\scan_stop: }
+        }
+      }{
+        \__ztoc_item_hyper_begin_aux:nn {name}{ #2 }
+        \exp_args:Nf \__ztoc_dottedline_name_set:n 
+          { \__ztoc_extract_name:w #1\scan_stop: }
+        \__ztoc_item_hyper_end_aux:n {name}
+      }
+    \__ztoc_item_hyper_begin_aux:nn {title}{ #2 }
+    \exp_args:Nf \__ztoc_dottedline_title_set:n 
+      { \__ztoc_extract_title:w #1\scan_stop: }
+    \__ztoc_item_hyper_end_aux:n {title}
+  }
+\cs_new:Npn \__ztoc_item_hyper_begin_aux:nn #1#2
+  {
+    \bool_if:nT
+      {
+        \bool_if_p:c { l__ztoc_hyper_#1_bool }
+        && ! \zpdf_hyper_if_suppressed_p:n { toc }
+      }
+      { \zpdf_link_start:e { #2 } }
+  }
+\cs_new:Npn \__ztoc_item_hyper_end_aux:n #1
+  {
+    \bool_if:nT
+      {
+        \bool_if_p:c { l__ztoc_hyper_#1_bool }
+        && ! \zpdf_hyper_if_suppressed_p:n { toc }
+      }
+      { \zpdf_link_end: }
+  }
+\cs_new:Npn \__ztoc_dottedline_name_set:n #1 
+  {
+    \hbox_set:Nn \l__ztoc_name_box 
+      {
+        \l__ztoc_format_tl
+        \l__ztoc_format_p_tl
+        \l__ztoc_name_format_tl
+        \l__ztoc_name_format_p_tl
+        {
+          \l__ztoc_name_before_tl
+          \tl_if_empty:NTF \l__ztoc_name_tl 
+            { #1 }{ \l__ztoc_name_tl }
+          \l__ztoc_name_after_tl
+        }
+      }
+    \dim_compare:nTF { \l__ztoc_width_name_dim = 0pt }
+      {
+        \box_use_drop:N \l__ztoc_name_box
+      }{
+        \hb@xt@ \l__ztoc_width_name_dim
+          { \box_use_drop:N \l__ztoc_name_box \hss }
+      }
+  }
+\cs_new:Npn \__ztoc_dottedline_title_set:n #1 
+  {
+      {
+        \l__ztoc_format_tl
+        \l__ztoc_format_p_tl
+        \l__ztoc_title_format_tl
+        \l__ztoc_title_format_p_tl
+        {
+          \l__ztoc_title_before_tl
+          #1
+          \l__ztoc_title_after_tl
+        }
+      }
+  }
+\cs_new:Npn \__ztoc_dottedline_leader_set: 
+  {
+    \zsect_leaders:nnnnn { \l__ztoc_leader_sep_tl }
+      { \l__ztoc_leader_content_tl }
+      { \dim_eval:n {\l__ztoc_leader_sep_dim*2} }
+      { \l__ztoc_leader_raise_dim }
+      { \l__ztoc_leader_fill_skip }
+  }
+\cs_new:Npn \__ztoc_dottedline_page_set:nn #1#2
+  {
+    \__ztoc_item_hyper_begin_aux:nn {page}{ #2 }
+    \dim_compare:nTF { \l__ztoc_width_page_dim = 0pt }
+      {
+        {
+          \l__ztoc_format_tl
+          \l__ztoc_format_p_tl
+          \l__ztoc_page_format_tl
+          \l__ztoc_page_format_p_tl
+          {
+            \l__ztoc_page_before_tl
+            #1
+            \l__ztoc_page_after_tl
+          }
+        }
+      }
+      {
+        \hb@xt@\l__ztoc_width_page_dim
+          {
+            \hss
+            \l__ztoc_format_tl
+            \l__ztoc_format_p_tl
+            \l__ztoc_page_format_tl
+            \l__ztoc_page_format_p_tl 
+            {
+              \l__ztoc_page_before_tl
+              #1
+              \l__ztoc_page_after_tl
+            }
+          }
+      }
+    \__ztoc_item_hyper_end_aux:n {page}
+  }
+
+% \cs_new:Npn \ltx_ztoc_extract_name:w \numberline #1\scan_stop:
+%   { \tl_item:nn {#1}{1} }
+% \cs_new:Npn \ltx_ztoc_extract_title:w \numberline #1\scan_stop:
+%   { \tl_range:nnn {#1}{2}{-1} }
+\cs_new:Npn \__ztoc_extract_name:w #1\scan_stop:
+  { \tl_item:nn {#1}{1} }
+\cs_new:Npn \__ztoc_extract_title:w #1\scan_stop:
+  { \tl_item:nn {#1}{-1} }
+% inner components of toc above
+
+
+% declare '\l@<class>' in an abstract level
+\ztex_declare_instance:nnnn {toc}{ztoc/level 1}{default}
+  {
+    format         = \large\bfseries,
+    name.width     = 1.9em,
+    space.before   = 1em\@plus\p@,
+    space.hang     = 1.9em,
+    space.left     = 1.9em,
+    leader.content = ,
+  }
+\ztex_declare_instance:nnnn {toc}{ztoc/level 2}{default}
+  {
+    format         = \bfseries,
+    name.width     = 1.5em,
+    space.before   = 1em\@plus\p@,
+    space.hang     = 1.5em,
+    space.left     = 1.5em,
+    leader.content = ,
+  }
+\ztex_declare_instance:nnnn {toc}{ztoc/level 3}{default}
+  {
+    name.width     = 2.3em,
+    space.hang     = 2.3em,
+    space.left     = 3.8em,
+  }
+\ztex_declare_instance:nnnn {toc}{ztoc/level 4}{default}
+  {
+    name.width     = 3.2em,
+    space.hang     = 3.2em,
+    space.left     = 7em,
+  }
+\ztex_declare_instance:nnnn {toc}{ztoc/level 5}{default}
+  {
+    name.width     = 4.1em,
+    space.hang     = 4.1em,
+    space.left     = 11.1em,
+  }
+\ztex_declare_instance:nnnn {toc}{ztoc/level 6}{default}
+  {
+    name.width     = 5em,
+    space.hang     = 5em,
+    space.left     = 16.2em,
+  }
+\ztex_declare_instance:nnnn {toc}{ztoc/level 7}{default}
+  {
+    name.width     = 6em,
+    space.hang     = 6em,
+    space.left     = 22.25em,
+  }
+
+
+% setup '\l@<class>' command in toc.
+% NOTE: for that packages like 'listings' maybe redefine
+%       '\l@<class>', we define them at preamble last.
+\cs_generate_variant:Nn \ztex_declare_instance:nnnn { nene }
+\cs_new_protected:Npn \__ztoc_ensure_level_instance:n #1
+  {
+    \IfInstanceExistsTF { ztextoc } { ztoc/level #1 }
+      { }
+      {
+        \int_compare:nNnTF { #1 } < { 1 }
+          {
+            \ztex_declare_instance_copy:nnn { toc }
+              { ztoc/level #1 } { ztoc/level 1 }
+          }
+          {
+            \ztex_declare_instance:nene { toc }
+              { ztoc/level #1 } { default }
+              {
+                name.width = \int_eval:n { #1 - 1 } em,
+                space.hang = \int_eval:n { #1 - 1 } em,
+                space.left = \fp_eval:n { 22.25 + ( #1 - 7 ) * 6 } em,
+              }
+          }
+      }
+  }
+\cs_generate_variant:Nn \__ztoc_ensure_level_instance:n { e }
+
+\cs_new_protected:Npn \__ztoc_lcmd_replace:n #1
+  {
+    \clist_if_in:NnTF \g__ztoc_lcmd_registered_clist {#1}
+      { \hook_gremove_code:nn {env/document/before}{ztex/sect/lcmd/#1} }
+      { \clist_gput_right:Nn \g__ztoc_lcmd_registered_clist {#1} }
+  }
+\tl_new:N \g__ztoc_style_tl
+\tl_gset:Nn \g__ztoc_style_tl { ltx }
+\cs_new_protected:Npn \__ztoc_use_styled_level:nnn #1#2#3
+  {
+    \str_if_eq:VnTF \g__ztoc_style_tl { ltx }
+      { \ztex_use_instance:nn { toc } { ztoc/level #1 } { #1 } { #2 } { #3 } }
+      {
+        \IfInstanceExistsTF { ztextoc } { ztoc/\g__ztoc_style_tl/level #1 }
+          { \exp_args:Nne \ztex_use_instance:nn { toc } { ztoc/\g__ztoc_style_tl/level #1 } { #1 } { #2 } { #3 } }
+          { \ztex_use_instance:nn { toc } { ztoc/level #1 } { #1 } { #2 } { #3 } }
+      }
+  }
+\cs_new_protected:Npn \ztoc_lcmd_setup:nn #1#2
+  {% #1:class; #2:level(int)
+    \__ztoc_ensure_level_instance:e { #2 }
+    \__ztoc_lcmd_replace:n {#1}
+    \ztex_commit_hook_gput:nnn { structure }
+      { ztex/sect/lcmd/#1 }
+      {
+        \cs_set:cpn {l@#1} ##1##2
+          { \__ztoc_use_styled_level:nnn { #2 } { ##1 } { ##2 } }
+      }
+  }
+\cs_new_protected:Npn \ztoc_special_lcmd_setup:nn #1#2
+  {% #1:class; #2:level(int)
+    \__ztoc_ensure_level_instance:e { #2 }
+    \ztex_declare_instance_copy:nnn { toc }
+      { ztoc/#1 }{ ztoc/level #2 }
+    \__ztoc_special_lcmd_sync:nn {#1}{#2}
+  }
+\cs_new_protected:Npn \__ztoc_special_lcmd_sync:nn #1#2
+  {
+    \__ztoc_lcmd_replace:n {#1}
+    \ztex_commit_hook_gput:nnn { structure }
+      { ztex/sect/lcmd/#1 }
+      {
+        \cs_set:cpn {l@#1} ##1##2
+          {
+            \ztex_use_instance:nn 
+              { toc }{ ztoc/#1 }
+              { #2 }{ ##1 }{ ##2 }
+          }
+      }
+  }
+\cs_generate_variant:Nn \ztoc_lcmd_setup:nn 
+  { oo, ee }
+\cs_generate_variant:Nn \ztoc_special_lcmd_setup:nn 
+  { oo, ee }
+\prop_new:N \g__ztoc_line_theme_prop
+\cs_new_protected:Npn \ztoc_define_line:Nnn #1#2#3
+  {
+    \tl_set:Ne \l_tmpa_tl { \cs_to_str:N #1 }
+    \prop_gput:NVn \g__ztoc_line_theme_prop \l_tmpa_tl { #2 }
+    \prop_get:NVNT \g_zsect_level_prop \l_tmpa_tl \l_tmpb_tl
+      { \ztoc_lcmd_setup:oo { \l_tmpa_tl } { \l_tmpb_tl } }
+    \tl_if_blank:nF { #3 } { \zsetuptocformat #1 { #3 } }
+  }
+\cs_new_protected:Npn \ztoc_define_special_line:nnn #1#2#3
+  {
+    \prop_gput:Nnn \g__ztoc_line_theme_prop { #1 } { #2 }
+    \prop_get:NnNT \g_ztoc_special_level_prop { #1 } \l_tmpb_tl
+      { \ztoc_special_lcmd_setup:no { #1 } { \l_tmpb_tl } }
+    \tl_if_blank:nF { #3 } { \zsetuptocformat { #1 } { #3 } }
+  }
+\cs_generate_variant:Nn \ztoc_special_lcmd_setup:nn { no }
+
+

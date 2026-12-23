@@ -1,0 +1,255 @@
+% This is file 'ztex.slide-content.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { slide } { content }
+  { 2026/11/27 } { slide~content~sublibrary }
+% Shared streaming slide content. No user body is captured as a macro argument.
+\prop_new:N \l__zslide_content_prop
+\prop_const_from_keyval:Nn \c__zslide_content_base_prop
+ {blocks=plain,items=native,toc=plain,shadow=false,margin-width=2.8cm,gap=.3cm,padding=4pt}
+\prop_set_eq:NN \l__zslide_content_prop \c__zslide_content_base_prop
+\NewExpandableDocumentCommand \zslidecontent {m}{\prop_item:Nn \l__zslide_content_prop {#1}}
+\ztex_keys_define:nn { slide/content }
+ {reset .code:n = {\prop_set_eq:NN \l__zslide_content_prop \c__zslide_content_base_prop},
+  reset .value_forbidden:n = true,
+  blocks .choices:nn = {plain,margin,rounded}
+   {\prop_put:NnV \l__zslide_content_prop {blocks}\l_keys_choice_tl},
+  items .choices:nn = {native,moloch,rectangles,circles,balls,margin}
+   {\prop_put:NnV \l__zslide_content_prop {items}\l_keys_choice_tl},
+  toc .choices:nn = {plain,margin,balls}
+   {\prop_put:NnV \l__zslide_content_prop {toc}\l_keys_choice_tl},
+  shadow .choices:nn = {true,false}
+   {\prop_put:NnV \l__zslide_content_prop {shadow}\l_keys_choice_tl}}
+\clist_map_inline:nn {margin-width,gap,padding}
+ {\ztex_keys_define:nn { slide/content }
+   {#1 .code:n = {\dim_compare:nNnTF {##1}<{0pt}
+     {\zlog_error:nnn { slide } { slide-layout-invalid }{negative~content~#1}}
+     {\prop_put:Nne \l__zslide_content_prop {#1}{\dim_eval:n {##1}}}}}}
+% Center geometric markers on the first line's x-height, not on its baseline.
+% Measure once in the caller's font; the marker may select its own font inside.
+\box_new:N \l__zslide_item_box
+\cs_new_protected:Npn \__zslide_item_center:n #1
+  {
+    \hbox_set:Nn \l__zslide_item_box {#1}
+    \box_move_up:nn
+      { .5ex - (\box_ht:N \l__zslide_item_box - \box_dp:N \l__zslide_item_box)/2 }
+      { \box_use_drop:N \l__zslide_item_box }
+  }
+% Reusable native glyphs, captured before any theme is applied.
+\cs_new_eq:NN \__zslide_original_item_i: \labelitemi
+\cs_new_eq:NN \__zslide_original_item_ii: \labelitemii
+\cs_new_eq:NN \__zslide_original_item_iii: \labelitemiii
+\cs_new_protected:Npn \__zslide_native_item_i:
+  { \__zslide_item_center:n {\__zslide_original_item_i:} }
+\cs_new_protected:Npn \__zslide_native_item_ii:
+  { \__zslide_item_center:n {\__zslide_original_item_ii:} }
+\cs_new_protected:Npn \__zslide_native_item_iii:
+  { \__zslide_item_center:n {\__zslide_original_item_iii:} }
+\cs_new_protected:Npn \__zslide_setup_native:
+ {\__zslide_layout_apply:
+  \cs_set_eq:NN \labelitemi \__zslide_native_item_i:
+  \cs_set_eq:NN \labelitemii \__zslide_native_item_ii:
+  \cs_set_eq:NN \labelitemiii \__zslide_native_item_iii:}
+\cs_new_protected:Npn \__zslide_setup_rectangles:
+ {\__zslide_setup_native:
+  \cs_set:Npn \labelitemi {\__zslide_item_center:n {\rule{.4em}{.4em}}}
+  \cs_set:Npn \labelitemii {\__zslide_item_center:n {\rule{.3em}{.3em}}}}
+\cs_new_protected:Npn \__zslide_setup_circles:
+ {\__zslide_setup_native:
+  \cs_set:Npn \labelitemi {\__zslide_item_center:n {\(\bullet\)}}}
+\prop_new:N \g__zslide_item_presets_prop
+\cs_new_eq:NN \__zslide_content_enumi: \labelenumi
+\cs_new_eq:NN \__zslide_content_enumii: \labelenumii
+\cs_new_eq:NN \__zslide_content_enumiii: \labelenumiii
+\box_new:N \l__zslide_ball_label_box
+\cs_new_protected:Npn \__zslide_ball:n #1
+  {
+    \group_begin:
+      \hbox_set:Nn \l__zslide_ball_label_box {\tiny\sffamily\color{white}#1}
+      \__zslide_item_center:n
+        {
+          \begin{tikzpicture}[baseline=0pt,x=1em,y=1em]
+            \path[use~as~bounding~box] (0,0) rectangle (1,1);
+            \begin{scope}[overlay]
+              \path[fill=\zslidecolor{accent/fg},draw=none] (.5,.5) circle[radius=.45];
+              \path[fill=white!60!\zslidecolor{accent/fg},draw=none] (.35,.68) circle[radius=.14];
+              \node[inner~sep=0pt,outer~sep=0pt] at (.5,.47)
+                {\box_use_drop:N \l__zslide_ball_label_box};
+            \end{scope}
+          \end{tikzpicture}
+        }
+    \group_end:
+  }
+\cs_new_protected:Npn \__zslide_content_items_apply:
+ {\cs_set_eq:NN \labelitemi \__zslide_native_item_i:
+  \cs_set_eq:NN \labelitemii \__zslide_native_item_ii:
+  \cs_set_eq:NN \labelitemiii \__zslide_native_item_iii:
+  \cs_set_eq:NN \labelenumi \__zslide_content_enumi:
+  \cs_set_eq:NN \labelenumii \__zslide_content_enumii:
+  \cs_set_eq:NN \labelenumiii \__zslide_content_enumiii:
+  \str_case_e:nn {\zslidecontent{items}}
+   {{moloch}{\prop_if_in:NnF \g__zslide_item_presets_prop {moloch}
+      {\zslidethemeload{Moloch}}
+      \prop_item:Nn \g__zslide_item_presets_prop {moloch}}
+    {rectangles}{\cs_set:Npn \labelitemi {\__zslide_item_center:n {\rule{.4em}{.4em}}}
+      \cs_set:Npn \labelitemii {\__zslide_item_center:n {\rule{.3em}{.3em}}}}
+    {margin}{\cs_set:Npn \labelitemi
+      {\__zslide_margin_item:n {\__zslide_item_center:n {\rule{.4em}{.4em}}}}
+      \cs_set:Npn \labelitemii {\__zslide_item_center:n {\rule{.3em}{.3em}}}
+      \cs_set:Npn \labelenumi {\__zslide_margin_item:n {\__zslide_content_enumi:}}}
+    {circles}{\cs_set:Npn \labelitemi {\__zslide_item_center:n {\(\bullet\)}}}
+    {balls}{\cs_set:Npn \labelitemi {\__zslide_ball:n {}}
+      \cs_set:Npn \labelitemii {\__zslide_ball:n {}}
+      \cs_set:Npn \labelenumi {\__zslide_ball:n {\arabic{enumi}}}
+      \cs_set:Npn \labelenumii {\__zslide_ball:n {\alph{enumii}}}}}}
+\NewDocumentCommand \zslidecontentset {m}
+ {\keys_set:nn {ztex/slide/content}{#1}
+  \str_if_eq:eeT {\zslidecontent{blocks}}{rounded}
+   {\RequirePackage{tcolorbox}\tcbuselibrary{skins,breakable}}
+  \__zslide_content_items_apply:}
+\@onlypreamble\zslidecontentset
+\ztex_keys_define:nn { slide }{content .code:n = {\zslidecontentset{#1}}}
+\ztex_keys_define:nn { slide/structure }{content .code:n = {\zslidecontentset{#1}}}
+\prg_new_conditional:Npnn \__zslide_margin_available: {T,F,TF}
+ {\bool_lazy_all:nTF
+   {{\str_if_eq_p:ee {\zslidelayout{sidebar-side}}{left}}
+    {\str_if_eq_p:ee {\prop_item:Nn \l__zslide_components_prop {sidebar}}{none}}
+    {\dim_compare_p:nNn {\zslidelayout{sidebar-width}}>{\zslidecontent{margin-width}+\zslidecontent{gap}-.01pt}}
+    {\dim_compare_p:nNn {\linewidth}>{(\zslidelayout{body-width})*85/100}}}
+   {\prg_return_true:}{\prg_return_false:}}
+\cs_new_protected:Npn \__zslide_margin_item:n #1
+ {\group_begin:
+  \__zslide_margin_available:T
+   {\int_compare:nNnT {\@listdepth}={1}
+     {\color{\zslidecolor{block-title/fg}}}}
+  #1\group_end:}
+% A list changes only its own first-level indentation. Nested lists stay native.
+\clist_map_inline:nn {itemize,enumerate}
+ {\AddToHook{env/#1/before}[zslide/content]
+   {\group_begin:\bool_if:NT \g__zslide_patch_active_bool
+     {\str_if_eq:eeT {\zslidecontent{items}}{margin}
+       {\__zslide_margin_available:T
+         {\int_compare:nNnT {\@listdepth}={0}{\leftmargini=0pt}}}}}
+  \AddToHook{env/#1/after}[zslide/content]{\group_end:}}
+\int_new:N \g__zslide_block_id_int
+\int_new:N \l__zslide_block_id_int
+\tl_new:N \l__zslide_block_role_tl
+\tl_new:N \l__zslide_block_title_role_tl
+\tl_new:N \l__zslide_block_body_role_tl
+\tl_new:N \l__zslide_block_style_tl
+\box_new:N \l__zslide_block_title_box
+\clist_map_inline:nn {before,after}
+ {\hook_new_with_args:nn {zslide/block/#1}{2}
+  \hook_new_with_args:nn {zslide/block/title/#1}{2}
+  \hook_new_with_args:nn {zslide/block/body/#1}{2}}
+\zlog_define:nnn { slide } { slide-block-role }{Unknown~slide~block~role~'#1'.}
+\cs_new_protected:Npn \__zslide_block_roles:n #1
+ {\tl_set:Nn \l__zslide_block_role_tl {#1}
+  \str_case:nnF {#1}
+   {{normal}{\tl_set:Nn \l__zslide_block_title_role_tl {block-title}
+      \tl_set:Nn \l__zslide_block_body_role_tl {block-body}}
+    {alerted}{\tl_set:Nn \l__zslide_block_title_role_tl {alerted-title}
+      \tl_set:Nn \l__zslide_block_body_role_tl {alerted-body}}
+    {example}{\tl_set:Nn \l__zslide_block_title_role_tl {example-title}
+      \tl_set:Nn \l__zslide_block_body_role_tl {example-body}}}
+   {\zlog_error:nnn { slide } { slide-block-role }{#1}\__zslide_block_roles:n {normal}}}
+\cs_new_protected:Npn \__zslide_block_title:n #1
+ {\vbox_set:Nn \l__zslide_block_title_box
+   {\hsize=\linewidth
+    \str_if_eq:VnTF \l__zslide_block_style_tl {margin}
+      {\hsize=\zslidecontent{margin-width}\raggedleft}
+      {\advance\hsize-2\fboxsep\raggedright}
+    \normalfont\sffamily\bfseries
+    \color{\zslidecolor{\l__zslide_block_title_role_tl/fg}}
+    \UseHookWithArguments{zslide/block/title/before}{2}{\int_use:N \l__zslide_block_id_int}{\l__zslide_block_role_tl}
+    \noindent #1\par
+    \UseHookWithArguments{zslide/block/title/after}{2}{\int_use:N \l__zslide_block_id_int}{\l__zslide_block_role_tl}}
+  \str_if_eq:VnTF \l__zslide_block_style_tl {margin}
+    {\noindent\llap{\box_use_drop:N \l__zslide_block_title_box\hspace{\zslidecontent{gap}}}}
+    {\noindent\colorbox{\zslidecolor{\l__zslide_block_title_role_tl/bg}}
+      {\box_use_drop:N \l__zslide_block_title_box}\par\nobreak\smallskip}}
+\cs_new_protected:Npn \__zslide_block_begin:nn #1#2
+ {\par\group_begin:
+  \int_gincr:N \g__zslide_block_id_int
+  \int_set_eq:NN \l__zslide_block_id_int \g__zslide_block_id_int
+  \__zslide_block_roles:n {#1}
+  \tl_set:Ne \l__zslide_block_style_tl {\zslidecontent{blocks}}
+  \str_if_eq:VnT \l__zslide_block_style_tl {margin}
+    {\__zslide_margin_available:F {\tl_set:Nn \l__zslide_block_style_tl {plain}}}
+  \UseHookWithArguments{zslide/block/before}{2}{\int_use:N \l__zslide_block_id_int}{\l__zslide_block_role_tl}
+  \fboxsep=\zslidecontent{padding}
+  \str_if_eq:VnTF \l__zslide_block_style_tl {rounded}
+    {\str_if_eq:eeTF {\zslidecontent{shadow}}{true}
+       {\tcbset{zslide/shadow/.style={drop~shadow}}}
+       {\tcbset{zslide/shadow/.style={}}}
+     \begin{tcolorbox}[enhanced,breakable,boxrule=0pt,arc=2mm,
+       colback=\zslidecolor{\l__zslide_block_body_role_tl/bg},
+       left=\zslidecontent{padding},right=\zslidecontent{padding},
+       top=\zslidecontent{padding},bottom=\zslidecontent{padding},
+       before~skip=6pt,after~skip=6pt,zslide/shadow]}
+    {
+      \str_if_eq:VnTF \l__zslide_block_style_tl {margin}
+        { \zbox_frame_begin:nn { style=plain, before=0pt, after=0pt } {} }
+        {
+          \zbox_frame_begin:nn
+            {
+              style=background,
+              background=\zslidecolor{\l__zslide_block_body_role_tl/bg},
+              padding=\zslidecontent{padding}, before=0pt, after=0pt,
+            }
+            {}
+        }
+    }
+  \zslide_set_doc_text_color:n {\zslidecolor{\l__zslide_block_body_role_tl/fg}}
+  \__zslide_block_title:n {#2}
+  \UseHookWithArguments{zslide/block/body/before}{2}{\int_use:N \l__zslide_block_id_int}{\l__zslide_block_role_tl}
+  \ignorespaces}
+\cs_new_protected:Npn \__zslide_block_end:
+ {\par
+  \UseHookWithArguments{zslide/block/body/after}{2}{\int_use:N \l__zslide_block_id_int}{\l__zslide_block_role_tl}
+  \str_if_eq:VnTF \l__zslide_block_style_tl {rounded}{\end{tcolorbox}}{\zbox_frame_end:}
+  \UseHookWithArguments{zslide/block/after}{2}{\int_use:N \l__zslide_block_id_int}{\l__zslide_block_role_tl}
+  \group_end:}
+\NewDocumentEnvironment{zslideblock}{O{normal}m}
+ {\__zslide_block_begin:nn {#1}{#2}}{\__zslide_block_end:}
+% Use the existing theorem style API: no counter or environment is replaced.
+\prop_new:N \l__zslide_theorem_roles_prop
+\NewDocumentCommand \zslideblockrole {mm}
+ {\clist_if_in:nnTF {normal,alerted,example}{#2}
+   {\prop_put:Nnn \l__zslide_theorem_roles_prop {#1}{#2}}
+   {\zlog_error:nnn { slide } { slide-block-role }{#2}}}
+\@onlypreamble\zslideblockrole
+\zdefinethmstyle{slide={
+ begin={\exp_args:Ne \__zslide_block_begin:nn
+   {\prop_if_in:NeTF \l__zslide_theorem_roles_prop {\thm@tmp@name}
+     {\prop_item:Ne \l__zslide_theorem_roles_prop {\thm@tmp@name}}{normal}}{\zthmtitle*}},
+ end=\__zslide_block_end:,option=\__ztex_thm_title_inline:n {F}}}
+\cs_new_protected:Npn \__zslide_toc_margin:
+ {\par\noindent\llap{\parbox[t]{\zslidecontent{margin-width}}
+    {\raggedleft\sffamily\bfseries\leavevmode\color{\zslidecolor{block-title/fg}}
+     \ztoclink{\ztocname\enspace\ztoctitle}\par}\hspace{\zslidecontent{gap}}}
+  \nobreak\hfill\ztocpage\par\smallskip}
+\AddToHook{ztoc/tocline/begin}[zslide/content]
+ {\bool_if:NT \g__zslide_patch_active_bool
+  {\bool_if:NF \l__ztoc_explicit_bool
+   {\str_case_e:nn {\zslidecontent{toc}}
+     {{margin}{\str_if_eq:eeT {\ztocclass}{\g__zslide_role_frame_str}
+       {\__zslide_margin_available:T
+         {\bool_set_true:N \l__ztoc_explicit_bool
+          \tl_set:Nn \l__ztoc_code_tl {\__zslide_toc_margin:}}}}
+      {balls}{\tl_set:Ne \l__ztoc_name_tl
+        {\exp_not:N \__zslide_ball:n
+          {\tl_if_empty:NTF \l__ztoc_name_tl
+            {\exp_not:N \ztocname}{\exp_not:V \l__ztoc_name_tl}}}}}}}}

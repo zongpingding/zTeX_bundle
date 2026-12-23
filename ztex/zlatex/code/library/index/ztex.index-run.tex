@@ -1,0 +1,131 @@
+% This is file 'ztex.index-run.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { index } { run } { 2026/12/09 }
+  { External~index~sorter~dispatch~and~shell-escape~checks }
+
+\tl_new:N \l__zidx_prog_tl
+\tl_new:N \l__zidx_opts_tl
+\tl_new:N \l__zidx_cmd_tl
+\seq_new:N \g__zidx_deferred_seq
+\seq_new:N \g__zidx_manual_cmds_seq
+\str_new:N \l__zidx_hash_before_str
+\str_new:N \l__zidx_hash_after_str
+
+\cs_new_protected:Npn \__zidx_close_stream:n #1
+  {
+    \prop_if_in:NnT \g__zidx_open_prop { #1 }
+      {
+        \iow_close:c { g__zidx_iow_#1 }
+        \prop_gremove:Nn \g__zidx_open_prop { #1 }
+        \prop_gput:Nnn \g__zidx_closed_prop { #1 } { 1 }
+      }
+  }
+\cs_generate_variant:Nn \__zidx_close_stream:n { V }
+
+\prg_new_conditional:Npnn \__zidx_can_exec:n #1 { p, T, F, TF }
+  {
+    \sys_if_shell_unrestricted:TF
+      { \prg_return_true: }
+      {
+        \sys_if_shell_restricted:TF
+          {
+            \str_case:nnF { #1 }
+              {
+                { makeindex } { \prg_return_true: }
+                { upmendex }  { \prg_return_true: }
+              }
+              { \prg_return_false: }
+          }
+          { \prg_return_false: }
+      }
+  }
+\prg_generate_conditional_variant:Nnn \__zidx_can_exec:n { V }
+  { p, T, F, TF }
+
+\cs_new_protected:Npn \__zidx_build_cmd:
+  {
+    \tl_set:Ne \l__zidx_prog_tl { \__zidx_cfg:n { program } }
+    \__zidx_cfg_get:nN { options } \l__zidx_opts_tl
+    \tl_set:Ne \l__zidx_file_tl { \__zidx_cfg:n { file } }
+    \tl_set:Ne \l__zidx_cmd_tl
+      {
+        \l__zidx_prog_tl \c_space_tl
+        \tl_if_blank:VF \l__zidx_opts_tl
+          { \tl_to_str:N \l__zidx_opts_tl \c_space_tl }
+        \l__zidx_file_tl .idx
+      }
+  }
+
+\cs_new_protected:Npn \__zidx_exec_or_remind:
+  {
+    \__zidx_build_cmd:
+    \bool_lazy_and:nnTF
+      { \str_if_eq_p:ee { \__zidx_cfg:n { mode } } { auto } }
+      { \__zidx_can_exec_p:V \l__zidx_prog_tl }
+      { \sys_shell_now:x { \l__zidx_cmd_tl } }
+      { \seq_gput_right:NV \g__zidx_manual_cmds_seq \l__zidx_cmd_tl }
+  }
+
+\cs_new_protected:Npn \__zidx_finish_and_run:n #1
+  {
+    \str_if_eq:eeTF { \__zidx_cfg:n { after-index } } { true }
+      { \seq_gput_right:Nn \g__zidx_deferred_seq { #1 } }
+      {
+        \__zidx_close_stream:n { #1 }
+        \__zidx_exec_or_remind:
+      }
+  }
+\cs_generate_variant:Nn \__zidx_finish_and_run:n { V }
+
+\cs_new_protected:Npn \__zidx_file_hash:nN #1#2
+  {
+    \file_if_exist:nTF { #1 }
+      { \str_set:Ne #2 { \file_mdfive_hash:n { #1 } } }
+      { \str_clear:N #2 }
+  }
+\cs_generate_variant:Nn \__zidx_file_hash:nN { eN }
+
+\cs_new_protected:Npn \__zidx_finish_deferred:n #1
+  {
+    \__zidx_load_cfg:n { #1 }
+    \__zidx_close_stream:n { #1 }
+    \__zidx_build_cmd:
+    \bool_lazy_and:nnTF
+      { \str_if_eq_p:ee { \__zidx_cfg:n { mode } } { auto } }
+      { \__zidx_can_exec_p:V \l__zidx_prog_tl }
+      {
+        \__zidx_file_hash:eN { \l__zidx_file_tl .ind }
+          \l__zidx_hash_before_str
+        \sys_shell_now:x { \l__zidx_cmd_tl }
+        \__zidx_file_hash:eN { \l__zidx_file_tl .ind }
+          \l__zidx_hash_after_str
+        \str_if_eq:NNF \l__zidx_hash_before_str \l__zidx_hash_after_str
+          { \zlog_warn:nnn { index } { after-index-rerun } { #1 } }
+      }
+      { \seq_gput_right:NV \g__zidx_manual_cmds_seq \l__zidx_cmd_tl }
+  }
+
+\cs_new_protected:Npn \__zidx_end_doc_cleanup:
+  {
+    \seq_map_function:NN \g__zidx_deferred_seq \__zidx_finish_deferred:n
+    \prop_map_inline:Nn \g__zidx_open_prop
+      { \__zidx_close_stream:n { ##1 } }
+    \seq_map_inline:Nn \g__zidx_manual_cmds_seq
+      { \zlog_warn:nnn { index } { run-manual } { ##1 } }
+  }
+
+\hook_gput_code:nnn { enddocument / afterlastpage } { ztex/index }
+  { \__zidx_end_doc_cleanup: }

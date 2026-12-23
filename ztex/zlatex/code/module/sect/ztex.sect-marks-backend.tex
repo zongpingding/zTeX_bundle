@@ -1,0 +1,63 @@
+% This is file 'ztex.sect-marks-backend.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { sect } { marks-backend }
+  { 2026/11/19 } { Narrow~ltmarks~write~adapter }
+% Only this adapter reads the kernel's frozen insertion record. Readers,
+% mark identities and region bookkeeping remain owned by ltmarks.
+\cs_new_eq:NN \__zsect_native_mark_insert:nn \mark_insert:nn
+\prop_new:N \g__zsect_mark_companions_prop
+\tl_new:N \l__zsect_mark_companion_tl
+\tl_new:N \l__zsect_mark_payload_tl
+\zlog_define:nnn { sect } { mark-kernel-interface }
+  {The~installed~ltmarks~does~not~provide~the~required~frozen-record~interface.}
+\cs_if_exist:NF \__mark_drop_id:v
+  {\zlog_fatal:nn { sect } { mark-kernel-interface }}
+
+\cs_new_protected:Npn \__zsect_mark_dispatch:nn #1#2
+  {
+    \group_begin:
+      \__zsect_native_mark_insert:nn {#1}{#2}
+      \prop_get:NnNT \g__zsect_mark_companions_prop {#1}
+        \l__zsect_mark_companion_tl
+        {
+          % Native protected expansion has already happened. Freeze its
+          % result once; inserting the companion must not expand it again.
+          \tl_set:Ne \l__zsect_mark_payload_tl
+            {\__mark_drop_id:v {g__mark_tmp_tl}}
+          \tl_if_empty:NF \l__zsect_mark_payload_tl
+            {
+              \exp_args:NV \__zsect_native_mark_insert:nn
+                \l__zsect_mark_companion_tl
+                {\exp_not:V \l__zsect_mark_payload_tl}
+            }
+        }
+    \group_end:
+  }
+\cs_set_eq:NN \mark_insert:nn \__zsect_mark_dispatch:nn
+\cs_set_eq:NN \InsertMark \__zsect_mark_dispatch:nn
+
+% The argument contains existing insertion records, never fresh user body.
+% Replaying those records must not manufacture companion insertions.
+\cs_new_protected:Npn \zsect_marks_reinsert:n #1
+  {
+    \group_begin:
+      \cs_set_eq:NN \mark_insert:nn \__zsect_native_mark_insert:nn
+      \cs_set_eq:NN \InsertMark \__zsect_native_mark_insert:nn
+      #1
+    \group_end:
+  }
+
+\cs_gset_eq:NN \zbox_marks_reinsert:n \zsect_marks_reinsert:n

@@ -1,32 +1,42 @@
-\ProvidesExplFile{ztex.library.alias.tex}
-  {2026/02/14}{\ztex@versi@n}
-  {alias~library~for~ztex}
-
-
-%%%%%     alias library for ztex     %%%%%
-\bool_gset_true:N \g__ztex_math_alias_bool
-\RequirePackage{amssymb, mathrsfs}
-\RequirePackage{mathtools}
-
-
-\ztex_msg_set:nn { expl-too-old@alias }
+% This is file 'ztex.library.alias.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_library:nnn { alias } { 2026/02/14 }
+  { Math~operator,~delimiter,~and~matrix~aliases }
+\ztex_require_deps:n
   {
-    *~Matrix-related~aliases~from~the~'alias'~library~are~not~
-    available~in~your~TeX~distribution. \\
-    *~Please~install~an~TeX~distribution~up~to~'January~15,~2025'~or~
-    update~using~your~TeX~package~manager~or~from~CTAN~to~use~it. \\
-    *~See~zTeX~documentation.~Loading~matrix-related~aliases~from~
-    'alias'~library~will~abort!
+    package = { amssymb, mathrsfs, mathtools },
+    ztool   = { sclist, cmd },
+    module  = { log, cmd },
   }
 
 
-% ==> copy the original cs from hash table
-\__zcmd_cs_copy:cc {z@ltx@s}{S}
-\__zcmd_cs_copy:cc {z@ltx@div}{div}
-\__zcmd_cs_copy:cc {z@ltx@hom}{hom}
+\zlog_define:nnn { alias } { expl-too-old }
+  {
+    Matrix-related~aliases~from~the~'alias'~library~are~not~
+    available~in~your~TeX~distribution~(requires~2025-01-15~or~newer).
+  }
 
 
-% ==> Alias switch on/off
+% copy the original cs from hash table
+\ztool_cs_copy:cc {z@ltx@s}{S}
+\ztool_cs_copy:cc {z@ltx@div}{div}
+\ztool_cs_copy:cc {z@ltx@hom}{hom}
+
+
+% Alias switch on/off
 \bool_new:N \g__ztex_math_alias_switch_bool  % for future use
 \bool_gset_false:N \g__ztex_math_alias_switch_bool
 \seq_new:N \g__ztex_mathalias_user_seq
@@ -36,76 +46,69 @@
 \seq_gclear:N \g__ztex_mathalias_internal_seq
 \seq_gclear:N \g__ztex_mathalias_protected_seq
 
-\cs_set_protected:Npn \__zalias_init: 
+\int_new:N \l__zalias_slash_mathcode_int
+\cs_set_protected:Npn \__zalias_init:
   {
-    \char_set_mathcode:nn {"2F}{"413D} % for '/' in 'fixdif'
-    \bool_gset_true:N \g__ztex_math_alias_switch_bool
-    \seq_gset_from_clist:NN \g__ztex_mathalias_user_seq 
-      \g__ztex_mathalias_user_clist
-    \seq_gset_from_clist:NN \g__ztex_mathalias_internal_seq 
-      \g__ztex_mathalias_internal_clist
+    \int_set:Nn \l__zalias_slash_mathcode_int {\char_value_mathcode:n {"2F}}
+    \char_set_mathcode:nn {"2F}{"413D}
+    \seq_set_from_clist:NN \g__ztex_mathalias_user_seq \g__ztex_mathalias_user_clist
+    \seq_set_from_clist:NN \g__ztex_mathalias_internal_seq \g__ztex_mathalias_internal_clist
+    \seq_clear:N \g__ztex_mathalias_protected_seq
+    \bool_set_true:N \g__ztex_math_alias_switch_bool
   }
 \cs_set_protected:Npn \__zalias_cmd_create:n #1
   {
-    \seq_map_indexed_inline:Nn \g__ztex_mathalias_user_seq 
+    \seq_map_indexed_inline:Nn \g__ztex_mathalias_user_seq
       {
-        \cs_if_exist:cT {##2} 
+        \cs_if_exist:cT {##2}
           {
-            \seq_gput_right:Nn \g__ztex_mathalias_protected_seq {##2}
-            \__zcmd_cs_copy:cc {z@ltx@##2}{##2} % store the original
-            \__zcmd_cs_copy:cc {#1##2}{##2}     % for tmp usage
+            \seq_put_right:Nn \g__ztex_mathalias_protected_seq {##2}
+            \ztool_cs_copy:cc {z@ltx@##2}{##2}
+            \ztool_cs_copy:cc {#1##2}{##2}
           }
         \cs_set_protected:cpe {##2}
-          {
-            \exp_not:N \cs:w
-              \seq_item:Nn \g__ztex_mathalias_internal_seq 
-                { ##1 }
-            \exp_not:N \cs_end:
-          }
+          {\exp_not:N \use:c {\seq_item:Nn \g__ztex_mathalias_internal_seq {##1}}}
       }
+  }
+\cs_set_protected:Npn \__zalias_prefix_copy:n #1
+  {
+    \seq_map_inline:Nn \g__ztex_mathalias_protected_seq
+      {\ztool_cs_copy:cc {#1##1}{z@ltx@##1}}
   }
 \cs_set_protected:Nn \__zalias_delete:
   {
-    \seq_map_inline:Nn \g__ztex_mathalias_user_seq 
+    \seq_map_inline:Nn \g__ztex_mathalias_user_seq
       {
-        \seq_if_in:NnF \g__ztex_mathalias_protected_seq {##1}
-          {
-            \cs_undefine:c {##1}
-          }
+        \seq_if_in:NnTF \g__ztex_mathalias_protected_seq {##1}
+          {\ztool_cs_copy:cc {##1}{z@ltx@##1}}
+          {\cs_set_eq:cN {##1}\tex_undefined:D}
       }
+    \char_set_mathcode:nn {"2F}{\l__zalias_slash_mathcode_int}
+    \bool_set_false:N \g__ztex_math_alias_switch_bool
   }
 
-\NewDocumentCommand{\zaliasError}{}
+\zlog_define:nnn { alias } { out-of-scope }
   {
-    \ztex_msg_set:nn {math-alias-cmd}{
-      Math~alias~related~commands~only~available~ 
-      between~'\zaliasOn'~and~'\zaliasOff'~
-      or~in~the~environment~'zalias'
-    }
-    \ztex_msg_error:n {math-alias-cmd}
+    Math~alias~related~commands~are~only~available~
+    between~'\string\zaliasOn'~and~'\string\zaliasOff'~
+    or~inside~environment~'zalias'.
   }
+\NewDocumentCommand{\zaliasError}{}
+  { \zlog_error:nn { alias } { out-of-scope } }
 \NewDocumentCommand{\zaliasOn}{O{OLD}}
   {
-    \__zalias_init:
-    \__zalias_cmd_create:n {#1}
+    \bool_if:NTF \g__ztex_math_alias_switch_bool
+      {\__zalias_prefix_copy:n {#1}}
+      {\__zalias_init: \__zalias_cmd_create:n {#1}}
   }
 \NewDocumentCommand{\zaliasOff}{}
-  {
-    \__zalias_delete:
-    \bool_gset_false:N \g__ztex_math_alias_switch_bool
-  }
+  {\bool_if:NT \g__ztex_math_alias_switch_bool {\__zalias_delete:}}
 \NewDocumentEnvironment{zalias}{O{OLD}}
-  { 
-    \group_begin:
-    \bool_gset_true:N \g__ztex_math_alias_switch_bool
-    \__zalias_cmd_create:n { #1 }
-  }{
-    \bool_gset_false:N \g__ztex_math_alias_switch_bool
-    \group_end:
-  }
+  {\group_begin: \zaliasOn[#1]}
+  {\group_end:}
 
 
-% ==> mathalias commands setup interface
+% mathalias commands setup interface
 \clist_new:N \g__ztex_mathalias_user_clist
 \clist_new:N \g__ztex_mathalias_internal_clist
 \clist_gclear:N \g__ztex_mathalias_user_clist
@@ -118,10 +121,10 @@
 \cs_generate_variant:Nn \ztex_mathalias_set:nn { ee, oo }
 
 
-% ==> make text and math commands robust
+% make text and math commands robust
 \cs_new:Npn \zalias_make_cmd_robust:n #1 
   {
-    \__zcmd_cs_copy:cc {z@ltx@#1}{#1}
+    \ztool_cs_copy:cc {z@ltx@#1}{#1}
     \ztex_mathalias_set:nn {#1}{z@ltx@#1}
     % \exp_after:wN \tex_protected:D \exp_after:wN 
     %   \def\cs:w #1\cs_end:{\cs:w z@ltx@#1\cs_end:} % --> works
@@ -141,7 +144,7 @@
 \zalias_make_cmd_robust:n {textit}
 
 
-% ==> Math Font 
+% Math Font
 \DeclareRobustCommand{\z@R}[1]{\ensuremath{\mathrm{#1}}}
 \DeclareRobustCommand{\z@K}[1]{\ensuremath{\mathfrak{#1}}}
 \DeclareRobustCommand{\z@C}[1]{\ensuremath{\mathcal{#1}}}
@@ -154,7 +157,7 @@
   { z@R, z@K, z@C, z@B, z@S, z@F, z@FF }
 
 
-% ==> Math Arrow 
+% Math Arrow
 % simple arrow
 \prop_new:N \g_ztex_math_simple_arrow_prop
 \prop_set_from_keyval:Nn \g_ztex_math_simple_arrow_prop 
@@ -222,7 +225,7 @@
   { z@xla, z@Xla, z@xxla, z@xra, z@Xra, z@xxra, z@hla, z@hra }
 
 
-% ==> Math Operator and symbols
+% Math Operator and symbols
 % REF: 1. https://en.wikipedia.org/wiki/List\_of\_mathematical\_abbreviations
 %      2. https://tex.stackexchange.com/a/289946/294585
 \DeclareRobustCommand{\z@A}{\ensuremath{\forall}}
@@ -282,97 +285,81 @@
 \@onlypreamble\zaliasopset
 
 
-% ==> pyhsics package commands
+% pyhsics package commands
 % '\ab'(auto brace) command
+\tl_new:N \l__zalias_ab_left_tl
+\tl_new:N \l__zalias_ab_right_tl
 \cs_new_protected:Npn \z@ab
   {
-    \peek_after:Nw \__zab_case_match:
+    \tl_set:Nn \l__zalias_ab_left_tl  {\left}
+    \tl_set:Nn \l__zalias_ab_right_tl {\right}
+    \peek_after:Nw \__zab_parse_size:
   }
-\cs_new_protected:Npn \__zab_case_match:
+\cs_new_protected:Npn \__zab_parse_size:
   {
     \token_case_meaning:NnF \l_peek_token
       {
-        { \big  }{ \__zab_case_match_remove_next:nn {\big} {\big}  }
-        { \Big  }{ \__zab_case_match_remove_next:nn {\Big} {\Big}  }
-        { \bigg }{ \__zab_case_match_remove_next:nn {\bigg}{\bigg} }
-        { \Bigg }{ \__zab_case_match_remove_next:nn {\Bigg}{\Bigg} }
-        {   *   }{ \__zab_case_match_remove_next:nn {}{}}
-        {   (   }{ \__zab_case_match_auto: }
-        {   [   }{ \__zab_case_match_auto: }
-        {   <   }{ \__zab_case_match_auto: }
-        {   |   }{ \__zab_case_match_auto: }
-        {   \|  }{ \__zab_case_match_auto: }
-        { \c_group_begin_token}{ \__zab_case_match_auto: }
-      }{
-        \ztex_msg_warn:n { zab@invalid@deli@size }
-        \ztex_msg_warn:n { zab@invalid@deli@type }
-        \msg_fatal:nn    { ztex } { zab@syntax@invalid  }
-        % TODO: improve the error message !!!
-        % \ztex_token_if_in:nNTF {\c_group_begin_token([<|\|} \l_peek_token
-        %   {
-        %     \__zab_case_match_auto:
-        %   }{
-        %     \ztex_msg_error:n { zab@invalid@deli@type } 
-        %   }
+        {\big }{ \__zab_use_size:nN {\big}  }
+        {\Big }{ \__zab_use_size:nN {\Big}  }
+        {\bigg}{ \__zab_use_size:nN {\bigg} }
+        {\Bigg}{ \__zab_use_size:nN {\Bigg} }
+        {*}    { \__zab_use_size:nN {}      }
       }
+      { \__zab_parse_delimiter: }
   }
-\cs_new:Npn \__zab_case_match_remove_next:nn #1#2
-  {
-    \tl_set:Nn \l__zalias_deli_modifer_left_tl  { #1 }
-    \tl_set:Nn \l__zalias_deli_modifer_right_tl { #2 }
-    \exp_after:wN \peek_after:Nw \exp_after:wN
-      \__zab_case_match_kernel: \use_none:n
+\cs_new_protected:Npn \__zab_use_size:nN #1#2
+  {% Consume the size token before inspecting the opening delimiter.
+    \tl_set:Nn \l__zalias_ab_left_tl  {#1}
+    \tl_set:Nn \l__zalias_ab_right_tl {#1}
+    \peek_after:Nw \__zab_parse_delimiter:
   }
-\cs_new:Npn \__zab_case_match_auto: 
-  {
-    \tl_set:Nn \l__zalias_deli_modifer_left_tl  { \left }
-    \tl_set:Nn \l__zalias_deli_modifer_right_tl { \right }
-    \peek_after:Nw \__zab_case_match_kernel:
-  }
-% TODO: This piece of code might be redundant 
-\cs_new:Npn \__zab_case_match_kernel:
+\cs_new_protected:Npn \__zab_parse_delimiter:
   {
     \token_case_meaning:NnF \l_peek_token
       {
-        {\c_group_begin_token}{ \z@ab@curly }
-        {( }{\z@ab@round }
-        {[ }{\z@ab@square}
-        {< }{\z@ab@angle }
-        {| }{\z@ab@vert  }
-        {\|}{\z@ab@Vert  }
-      }{ \ztex_msg_error:n { zab@invalid@deli@type } }
+        {\c_group_begin_token}{ \__zab_read:N \z@ab@curly  }
+        {(}                  { \__zab_read:N \z@ab@round  }
+        {[}                  { \__zab_read:N \z@ab@square }
+        {<}                  { \__zab_read:N \z@ab@angle  }
+        {|}                  { \__zab_read:N \z@ab@vert   }
+        {\|}                 { \__zab_read:N \z@ab@Vert   }
+      }
+      { \__zab_syntax_error: }
   }
-\ztex_msg_set:nn { zab@syntax@invalid  }{ \string\zab\space syntax~error }
-\ztex_msg_set:nn { zab@invalid@deli@type }
+\cs_new_protected:Npn \__zab_read:N #1
+  {% Freeze both sizes before the body can invoke another \zab.
+    \exp_args:NVV #1 \l__zalias_ab_left_tl \l__zalias_ab_right_tl
+  }
+\zlog_define:nnnn { alias } { zab@syntax@invalid }
+  {Invalid~syntax~for~\token_to_str:N \zab \c_colon_str~unexpected~#1.}
   {
-    The~delimiter~types~\string\zab\space support~
-    are:'{}',~'()',~'[]',~'<>',~'||',~'\|\|';~
-    but~you~enter~'\token_to_meaning:N \l_peek_token'.
+    Use~an~opening~delimiter~(),~[],~<>,~\c_left_brace_str\c_right_brace_str,~|...|~or~
+    \token_to_str:N \|...\token_to_str:N \|,~optionally~preceded~by~
+    *,~\token_to_str:N \big,~\token_to_str:N \Big,~
+    \token_to_str:N \bigg~or~\token_to_str:N \Bigg.
+    \iow_newline: No~input~was~expanded~to~recover~the~syntax.
   }
-\ztex_msg_set:nn { zab@invalid@deli@size }
+\cs_new_protected:Npn \__zab_syntax_error:
   {
-    The~delimiter~sizes~\string\zab\space support~
-    are:'\string\big',~'\string\Big',~'\string\bigg',~
-    '\string\Bigg';~
-    but~you~enter~'\token_to_meaning:N \l_peek_token'.
+    \peek_meaning:NTF \c_space_token
+      { \zlog_fatal:nnn { alias } { zab@syntax@invalid }{a~space} }
+      { \__zab_syntax_error:n }
   }
-\tl_new:N \l__zalias_deli_modifer_left_tl
-\tl_new:N \l__zalias_deli_modifer_right_tl
-\protected\def\zab@left
-  {
-    \l__zalias_deli_modifer_left_tl
-  }
-\protected\def\zab@right
-  {
-    \l__zalias_deli_modifer_right_tl
-  }
-\NewDocumentCommand\z@ab@curly {m}  {\zab@left \{#1 \zab@right\}}
-\NewDocumentCommand\z@ab@round {r()}{\zab@left (#1  \zab@right)}
-\NewDocumentCommand\z@ab@square{r[]}{\zab@left [#1  \zab@right]}
-\NewDocumentCommand\z@ab@vert  {r||}{\zab@left |#1  \zab@right|}
-\NewDocumentCommand\z@ab@Vert{r\|\|}{\zab@left \|#1 \zab@right\|} % double line
-\NewDocumentCommand\z@ab@angle {r<>}{\zab@left \langle #1 \zab@right\rangle}
-\ztex_mathalias_set:nn { zab }{ z@ab }
+\cs_new_protected:Npn \__zab_syntax_error:n #1
+  { \zlog_fatal:nne { alias } { zab@syntax@invalid }{token~'\tl_to_str:n {#1}'} }
+\NewDocumentCommand \z@ab@curly {m m m}
+  {#1\{#3#2\}}
+\NewDocumentCommand \z@ab@round {m m r()}
+  {#1(#3#2)}
+\NewDocumentCommand \z@ab@square {m m r[]}
+  {#1[#3#2]}
+\NewDocumentCommand \z@ab@vert {m m r||}
+  {#1|#3#2|}
+\NewDocumentCommand \z@ab@Vert {m m r\|\|}
+  {#1\|#3#2\|}
+\NewDocumentCommand \z@ab@angle {m m r<>}
+  {#1\langle#3#2\rangle}
+\ztex_mathalias_set:nn {zab}{z@ab}
 
 
 % '\dv' and '\pdv' command
@@ -391,67 +378,73 @@
   { }
 
 \tl_new:N \l__zalias_dv_order_tl
+\tl_new:N \l__zalias_dv_func_tl
+\tl_new:N \l__zalias_dv_cur_ord_tl
 \tl_new:N \l__zalias_dv_frac_over_tl
 \tl_new:N \l__zalias_dv_frac_lower_tl
-\cs_set:Npn \__zalias_derivative:nnnn #1#2#3#4
-  {% #1:start check; #2:over; #3:below; #4:'\dd'/'\partial'
-    \__zalias_extract_num:nNN {#3} 
-      \l__zalias_num_extract_seq
-      \l__zalias_num_rest_seq
-    \tl_set:Ne \l__zalias_dv_order_tl 
-      { 
-        \seq_use:Nn \l__zalias_num_rest_seq {} 
-      }
-    \tl_regex_replace_all:Nnn \l__zalias_dv_order_tl {\+{2,}}{+}
-    \tl_set:Ne \l__zalias_dv_order_tl 
+\seq_new:N \l__zalias_dv_vars_seq
+\seq_new:N \l__zalias_dv_ords_seq
+\cs_new_protected:Npn \__zalias_dv_set_order:n #1
+  {
+    \__zalias_extract_num:nNN {#1}
+      \l__zalias_num_extract_seq \l__zalias_num_rest_seq
+    \tl_set:Ne \l__zalias_dv_order_tl
+      { \seq_use:Nn \l__zalias_num_rest_seq { } }
+    \tl_if_empty:NF \l__zalias_dv_order_tl
+      { \regex_replace_all:nnN { \+{2,} } { + } \l__zalias_dv_order_tl }
+    \tl_set:Ne \l__zalias_dv_order_tl
       {
-        \ztex_index_token_if_eq:ennTF {\l__zalias_dv_order_tl}{1}{+}
+        \ztex_index_token_if_eq:ennTF { \l__zalias_dv_order_tl } { 1 } { + }
           { \tl_tail:N \l__zalias_dv_order_tl }
-          { \l__zalias_dv_order_tl  }
-        \tl_if_empty:VF \l__zalias_dv_order_tl 
+          { \l__zalias_dv_order_tl }
+        \tl_if_empty:VF \l__zalias_dv_order_tl
           {
             \seq_if_empty:NF \l__zalias_num_extract_seq
               {
-                \ztex_index_token_if_eq:ennF {\l__zalias_dv_order_tl}{-1}{+}
-                  { + }
+                \ztex_index_token_if_eq:ennF
+                  { \l__zalias_dv_order_tl } { -1 } { + } { + }
               }
-          } 
-      }
-    \tl_set:Ne \l__zalias_dv_frac_over_tl
-      {
-        #4^{
-          \l__zalias_dv_order_tl
-          \seq_if_empty:NF \l__zalias_num_extract_seq
-            {
-              \fp_eval:n 
-                {
-                  \seq_use:Nn \l__zalias_num_extract_seq {+}
-                }
-            }
-        }
-        \zclist_item:nn {#2}{1}
-      }
-    \tl_set:Nn \l__zalias_dv_frac_lower_tl
-      {
-        \int_step_inline:nnn {2}
-          { \zclist_count:e {#2} }
-          {
-            #4\zclist_item:nn {#2}{##1}
-            ^{
-              \tl_if_eq:neF {1}
-                { \zclist_item:nn {#3}{##1-1} }
-                { \zclist_item:nn {#3}{##1-1} }
-            }
           }
       }
-    \IfBooleanTF{#1}
+  }
+\cs_new_protected:Npn \__zalias_dv_build_lower:nnn #1#2#3
+  {
+    \seq_set_split:Nnn \l__zalias_dv_vars_seq { , } {#1}
+    \seq_set_split:Nnn \l__zalias_dv_ords_seq { , } {#2}
+    \seq_pop_left:NNF \l__zalias_dv_vars_seq \l__zalias_dv_func_tl
+      { \tl_clear:N \l__zalias_dv_func_tl }
+    \tl_clear:N \l__zalias_dv_frac_lower_tl
+    \seq_map_inline:Nn \l__zalias_dv_vars_seq
       {
-        \l__zalias_dv_frac_over_tl/
-          \l__zalias_dv_frac_lower_tl
-      }{
-        \frac{\l__zalias_dv_frac_over_tl}
-          {\l__zalias_dv_frac_lower_tl}
+        \seq_pop_left:NNF \l__zalias_dv_ords_seq \l__zalias_dv_cur_ord_tl
+          { \tl_clear:N \l__zalias_dv_cur_ord_tl }
+        \tl_put_right:Nn \l__zalias_dv_frac_lower_tl { #3 ##1 }
+        \bool_lazy_and:nnT
+          { ! \tl_if_empty_p:N \l__zalias_dv_cur_ord_tl }
+          { ! \str_if_eq_p:Vn \l__zalias_dv_cur_ord_tl { 1 } }
+          {
+            \tl_put_right:Ne \l__zalias_dv_frac_lower_tl
+              { ^ { \exp_not:V \l__zalias_dv_cur_ord_tl } }
+          }
       }
+  }
+\cs_new_protected:Npn \__zalias_derivative:nnnn #1#2#3#4
+  {
+    \__zalias_dv_set_order:n {#3}
+    \__zalias_dv_build_lower:nnn {#2} {#3} {#4}
+    \tl_set:Ne \l__zalias_dv_frac_over_tl
+      {
+        \exp_not:n { #4 ^ }
+          {
+            \l__zalias_dv_order_tl
+            \seq_if_empty:NF \l__zalias_num_extract_seq
+              { \fp_eval:n { \seq_use:Nn \l__zalias_num_extract_seq { + } } }
+          }
+        \exp_not:V \l__zalias_dv_func_tl
+      }
+    \IfBooleanTF {#1}
+      { \l__zalias_dv_frac_over_tl / \l__zalias_dv_frac_lower_tl }
+      { \frac { \l__zalias_dv_frac_over_tl } { \l__zalias_dv_frac_lower_tl } }
   }
 \NewDocumentCommand{\z@dv}{smO{}}
   {
@@ -497,13 +490,73 @@
 % 2. no star   -> traditional syntax
 % 3. sometimes -> both syntaxes are compatible in star version
 %                 if there is no open ',' or ';' inside
+\bool_new:N \g__zalias_mat_auto_stretch_bool
+\bool_gset_true:N \g__zalias_mat_auto_stretch_bool
+\fp_new:N   \g__zalias_mat_stretch_fp
+\fp_gset:Nn \g__zalias_mat_stretch_fp { 1.0 }
+\fp_new:N   \g__zalias_mat_frac_stretch_fp
+\fp_gset:Nn \g__zalias_mat_frac_stretch_fp { 1.35 }
+\bool_new:N \l__zalias_mat_tall_bool
+\fp_new:N   \l__zalias_mat_eff_stretch_fp
+
+\ztex_keys_define:nn { alias / matrix }
+  {
+    auto-stretch .bool_gset:N = \g__zalias_mat_auto_stretch_bool,
+    auto-stretch .default:n   = true,
+    stretch      .fp_gset:N   = \g__zalias_mat_stretch_fp,
+    frac-stretch .fp_gset:N   = \g__zalias_mat_frac_stretch_fp,
+  }
+
+\NewDocumentCommand { \zsetupalias } { O{matrix} m }
+  { \ztex_keys_set:nn { alias / #1 } { #2 } }
+
+\cs_new_protected:Npn \__zalias_mat_detect_tall:n #1
+  {
+    \bool_set_false:N \l__zalias_mat_tall_bool
+    \clist_map_inline:nn { \frac, \dfrac, \cfrac, \sum, \prod, \int, \lim, \begin }
+      {
+        \tl_if_in:nnT { #1 } { ##1 }
+          { \bool_set_true:N \l__zalias_mat_tall_bool \clist_map_break: }
+      }
+  }
+
+\cs_new_protected:Npn \__zalias_mat_apply_stretch:nn #1#2
+  {
+    \tl_if_blank:nTF { #1 }
+      {
+        \fp_set:Nn \l__zalias_mat_eff_stretch_fp { \arraystretch }
+        \bool_if:NTF \g__zalias_mat_auto_stretch_bool
+          {
+            \__zalias_mat_detect_tall:n { #2 }
+            \bool_if:NTF \l__zalias_mat_tall_bool
+              {
+                \fp_set:Nn \l__zalias_mat_eff_stretch_fp
+                  { max ( \l__zalias_mat_eff_stretch_fp, \g__zalias_mat_frac_stretch_fp ) }
+              }
+              {
+                \fp_compare:nNnF { \g__zalias_mat_stretch_fp } = { 1 }
+                  { \fp_set_eq:NN \l__zalias_mat_eff_stretch_fp \g__zalias_mat_stretch_fp }
+              }
+          }
+          {
+            \fp_compare:nNnF { \g__zalias_mat_stretch_fp } = { 1 }
+              { \fp_set_eq:NN \l__zalias_mat_eff_stretch_fp \g__zalias_mat_stretch_fp }
+          }
+      }
+      { \fp_set:Nn \l__zalias_mat_eff_stretch_fp { #1 } }
+    \edef \arraystretch { \fp_use:N \l__zalias_mat_eff_stretch_fp }
+  }
+
 \cs_new_protected:Npn \__zalias_mat_typeset:n #1
   {
-    \exp_args:Nc \NewDocumentCommand{z@#1mat}{sm}
+    \exp_args:Nc \NewDocumentCommand{z@#1mat}{sO{}m}
       {
-        \IfBooleanTF{##1}
-          { \begin{#1matrix} \z@mat@plain{##2} \end{#1matrix} }
-          { \begin{#1matrix} ##2 \end{#1matrix} }
+        \group_begin:
+          \__zalias_mat_apply_stretch:nn { ##2 } { ##3 }
+          \IfBooleanTF{##1}
+            { \begin{#1matrix} \z@mat@plain{##3} \end{#1matrix} }
+            { \begin{#1matrix} ##3 \end{#1matrix} }
+        \group_end:
       }
   }
 \clist_map_inline:nn { o, p, b, B, v, V }
@@ -565,9 +618,11 @@
             { \prg_replicate:nn {#2-1}{,} } 
         }
       }{
-        \ztex_msg_set:nn {zalias@zmat}
-          { '\string\zmat'~only~support~'i',~'a'~and~'z'~type,~but~you~enter~'#1'.}
-        \ztex_msg_error:n {zalias@zmat}
+        \zlog_note:nne { error } { alias }
+          {
+            '\token_to_str:N\zmat'~only~supports~'i',~'a',~and~'z'~types;~
+            got~'\tl_to_str:n {#1}'.
+          }
       }
   }
 \ztex_mathalias_set:nn { imat, admat, zmat }{ z@imat, z@admat, z@zmat }
@@ -624,11 +679,11 @@
   }
 \cs_new:Npn \zalias_hmat_data:nn #1#2 
   {
-    \exp_args:Ne \clist_map_tokens:nn { \sclist_item:en {\zcmd_sclist_patch:nn {\scan_stop:}{#2}}{2} }
+    \exp_args:Ne \clist_map_tokens:nn { \sclist_item:en {\sclist_patch:nn {\scan_stop:}{#2}}{2} }
       {
         \exp_args:Neee \__zalias_hmat_row:nnnn { #1 } 
-          { \sclist_item:en {\zcmd_sclist_patch:nn {\hbox{}}{#2}}{1} }
-          { \sclist_item:en {\zcmd_sclist_patch:nn {\scan_stop:}{#2}}{2} }
+          { \sclist_item:en {\sclist_patch:nn {\hbox{}}{#2}}{1} }
+          { \sclist_item:en {\sclist_patch:nn {\scan_stop:}{#2}}{2} }
       }
   }
 \cs_new:Npn \__zalias_hmat_row:nnnn #1#2#3#4

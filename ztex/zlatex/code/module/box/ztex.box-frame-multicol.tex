@@ -1,0 +1,326 @@
+% This is file 'ztex.box-frame-multicol.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-multicol }
+  { 2026/11/17 } { Native~multicol~frame~host }
+% Loading through the public box module and an older explicit input must
+% not install two adapters around the same native entry points.
+\cs_if_exist:NT \__zframe_multicol_enable: { \tex_endinput:D }
+
+% Enabled by default, with a local public opt-out. The native package owns
+% column/page assembly and ltmarks; this adapter owns range-aware cuts.
+\cs_if_exist:NF \__zframe_deferred_begin:nn
+  { \ztex_code_input:n { module/box/ztex.box-frame-deferred.tex } }
+\ztex_code_input:n { module/box/ztex.box-frame-multicol-ranges.tex }
+\zlog_define:nnn { box } { frame-multicol-context }
+  { Experimental~frame~multicol~host~does~not~support~#1. }
+\zlog_define:nnn { box } { frame-multicol-stalled }
+  { Frame~multicol~range~planner~cannot~make~progress. }
+\zlog_define:nnn { box } { frame-multicol-version }
+  { Experimental~frame~host~requires~multicol~2025/10/21~v2.0b. }
+\bool_new:N \l__zframe_mcf_requested_bool
+\bool_set_true:N \l__zframe_mcf_requested_bool
+\ztex_keys_define:nn { box/columns }
+  { enabled .bool_set:N = \l__zframe_mcf_requested_bool }
+\NewDocumentCommand \zframecolumnsset {m}
+  { \keys_set:nn {ztex/box/columns}{#1} }
+\bool_new:N \l__zframe_mcf_star_bool
+\bool_new:N \l__zframe_mcf_collected_bool
+\bool_new:N \g__zframe_mcf_end_bool
+\bool_new:N \g__zframe_mcf_end_requested_bool
+\bool_new:N \g__zframe_mcf_pending_bool
+\bool_new:N \l__zframe_mcf_boundary_bool
+\tl_new:N \g__zframe_mcf_pending_tl
+\box_new:N \l__zframe_mcf_capture_box
+\box_new:N \l__zframe_mcf_sentinel_box
+\dim_new:N \l__zframe_mcf_capacity_dim
+\dim_new:N \l__zframe_mcf_low_dim
+\dim_new:N \l__zframe_mcf_high_dim
+\dim_new:N \l__zframe_mcf_mid_dim
+\skip_new:N \g__zframe_mcf_before_skip
+\skip_new:N \g__zframe_mcf_after_skip
+
+\cs_new_protected:Npn \__zframe_multicol_enable:
+  {
+    \tl_set:Ne \l_tmpa_tl {\use:c{ver@multicol.sty}}
+    \exp_args:NV \tl_if_in:nnF \l_tmpa_tl {2025/10/21~v2.0b}
+      { \zlog_error:nn { box } { frame-multicol-version } }
+    \bool_set_true:N \l__zframe_mcf_requested_bool
+  }
+
+\cs_new_eq:NN \__zframe_mcf_native_prepare: \prepare@multicols
+\cs_set_protected:Npn \prepare@multicols
+  {
+    \bool_if:NT \l__zframe_mcf_requested_bool
+      {
+        \__zframe_multicol_enable:
+        % Native prepare captures the full-width prefix, including pending
+        % insertions. Move those already-typeset nodes to our continuation
+        % queue instead of reinserting them in the artificial collection page.
+        \cs_set_eq:NN \reinsert@footnotes \__zframe_mcf_pending_footnotes:
+      }
+    \__zframe_mcf_native_prepare:
+    \bool_if:NT \l__zframe_mcf_requested_bool
+      { \if@boxedmulticols\else \__zframe_mcf_prepare: \fi }
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_prepare:
+  {
+    \if@boxedmulticols
+      \zlog_error:nnn { box } { frame-multicol-context }{boxed~multicols}
+    \fi
+    \seq_if_empty:NF \g__zframe_mcf_records_seq
+      { \zlog_fatal:nn { box } { frame-multicol-stalled } }
+    \bool_set_true:N \l__zframe_multicol_active_bool
+    \bool_gset_false:N \g__zframe_mcf_end_bool
+    \bool_gset_false:N \g__zframe_mcf_end_requested_bool
+    \bool_gset_false:N \g__zframe_mcf_pending_bool
+    \dim_set:Nn \l__zframe_mcf_topskip_dim {\topskip}
+    \__zframe_mcf_page_prepare:
+    \topskip=0pt
+    % Collection pages are not physical column boundaries. Preserve the
+    % leading glue, kerns and penalties that TeX would otherwise discard;
+    % consecutive batches may later occupy the same real column.
+    \tex_savingvdiscards:D = 1 \scan_stop:
+    \output{\__zframe_mcf_output:}
+    \RenewDocumentCommand \footnote { o +m }
+      { \__zframe_mcf_ordinary_note:nn {##1}{##2} }
+  }
+
+\cs_new_eq:Nc \__zframe_mcf_native_star: {multicols*}
+\cs_set_protected:cpn {multicols*}
+  { \bool_set_true:N \l__zframe_mcf_star_bool \__zframe_mcf_native_star: }
+
+\cs_new_eq:NN \__zframe_mcf_native_begin:nn \zbox_frame_begin:nn
+\cs_new_eq:NN \__zframe_mcf_native_end: \zbox_frame_end:
+\cs_set_protected:Npn \zbox_frame_begin:nn #1#2
+  {
+    % Match the core entry before deciding which vertical host owns this
+    % frame. A paragraph inside a vbox is unrestricted horizontal mode:
+    % ifinner only exposes its enclosing internal vertical mode after par.
+    \par
+    \bool_if:nTF { \l__zframe_multicol_active_bool && !\mode_if_inner_p: }
+      {
+        \group_begin:
+          \__zframe_defaults:
+          \keys_set:nn {ztex/box/frame}{#1}
+          \bool_if:NTF \l__zframe_breakable_bool
+            { \group_end: \__zframe_mcf_begin:nn {#1}{#2} }
+            { \group_end: \__zframe_mcf_atomic_begin:nn {#1}{#2} }
+      }
+      { \__zframe_mcf_atomic_begin:nn {#1}{#2} }
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_atomic_begin:nn #1#2
+  {
+    \__zframe_mcf_native_begin:nn {#1}{#2}
+    \bool_set_false:N \l__zframe_mcf_collected_bool
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_begin:nn #1#2
+  {
+    \__zframe_deferred_begin:nn {#1}{#2}
+    \bool_set_true:N \l__zframe_mcf_collected_bool
+    \RenewDocumentCommand \columnbreak {O{4}}
+      { \zlog_error:nnn { box } { frame-multicol-context }{columnbreak~inside~a~frame} }
+    \cs_set_protected:Npn \newcolumn
+      { \zlog_error:nnn { box } { frame-multicol-context }{newcolumn~inside~a~frame} }
+  }
+
+\cs_set_protected:Npn \zbox_frame_end:
+  {
+    \bool_if:NTF \l__zframe_mcf_collected_bool
+      {
+        \__zframe_deferred_end:N \g__zframe_mcf_pending_tl
+        \bool_gset_true:N \g__zframe_mcf_pending_bool
+        \__zframe_mcf_boundary:
+        \nointerlineskip
+      }
+      { \__zframe_mcf_native_end: }
+  }
+
+% A zero-height final sentinel makes a boundary observable even on an empty
+% collection page. The output routine removes exactly this last sentinel.
+\cs_new_protected:Npn \__zframe_mcf_boundary:
+  { \par\nointerlineskip\hbox{}\penalty-10007\relax }
+
+\cs_new_eq:NN \__zframe_mcf_native_endmulticols: \endmulticols
+\cs_set_protected:Npn \endmulticols
+  {
+    \bool_if:NTF \l__zframe_multicol_active_bool
+      { \__zframe_mcf_end: }
+      { \__zframe_mcf_native_endmulticols: }
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_end:
+  {
+    \par
+    \bool_gset_true:N \g__zframe_mcf_end_requested_bool
+    \__zframe_mcf_boundary:
+    \__zframe_mcf_page_end:
+    \@checkend{multicols}
+    \endgroup
+    \reinsert@footnotes
+    \global\c@unbalance\z@
+    \ifdim\pagegoal=\maxdimen
+      \global\vsize\@colroom
+    \else
+      \enough@room\postmulticols
+    \fi
+    \addvspace\multicolsep
+    \prevdepth\z@
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_capture:
+  {
+    % Page building can run ahead of a requested source/end boundary. An
+    % earlier natural break owns only its actual ordinary material; it must
+    % not consume the pending frame or start final balancing prematurely.
+    \bool_set:Nn \l__zframe_mcf_boundary_bool
+      { \int_compare_p:nNn { \outputpenalty } = { -10007 } }
+    \bool_if:nT { \l__zframe_mcf_boundary_bool && \g__zframe_mcf_end_requested_bool }
+      { \bool_gset_true:N \g__zframe_mcf_end_bool }
+    \vbox_set:Nn \l__zframe_mcf_capture_box
+      {
+        % Recover the original nodes once, before any trial splits. Real
+        % column starts are pruned separately by __zframe_mcf_prune_top:.
+        \tex_pagediscards:D
+        \vbox_unpack_drop:N \@cclv
+        \int_compare:nNnT {\outputpenalty}={-10007}
+          { \box_set_to_last:N \l__zframe_mcf_sentinel_box }
+      }
+    \bool_if:nT { \l__zframe_mcf_boundary_bool && \g__zframe_mcf_pending_bool }
+      {
+        \group_begin:
+          \prop_get:NVN \g__zframe_deferred_view_prop
+            \g__zframe_mcf_pending_tl \l__zframe_deferred_view_tl
+          \globalcolorsfalse
+          \l__zframe_deferred_view_tl
+          \skip_gset:Nn \g__zframe_mcf_before_skip {\l__zframe_before_tl}
+          \skip_gset:Nn \g__zframe_mcf_after_skip {\l__zframe_after_tl}
+        \group_end:
+        \vbox_set:Nn \l__zframe_mcf_capture_box
+          { \vbox_unpack_drop:N \l__zframe_mcf_capture_box
+            \addvspace{\g__zframe_mcf_before_skip} }
+      }
+    \__zframe_mcf_append_box:N \l__zframe_mcf_capture_box
+    \bool_if:nT { \l__zframe_mcf_boundary_bool && \g__zframe_mcf_pending_bool }
+      {
+        \__zframe_mcf_append_frame:n {\g__zframe_mcf_pending_tl}
+        \vbox_set:Nn \l__zframe_mcf_capture_box {\vskip\g__zframe_mcf_after_skip}
+        \__zframe_mcf_append_box:N \l__zframe_mcf_capture_box
+        \bool_gset_false:N \g__zframe_mcf_pending_bool
+      }
+    \int_compare:nNnT {\outputpenalty}={-10005}
+      { \__zframe_mcf_record:n {break} }
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_output:
+  {
+    \int_compare:nNnT {\outputpenalty}<{ -10000 }
+      {
+        \bool_lazy_and:nnT
+          { !\int_compare_p:nNn{\outputpenalty}={-10007} }
+          { !\int_compare_p:nNn{\outputpenalty}={-10005} }
+          { \zlog_error:nnn { box } { frame-multicol-context }{this~output~penalty} }
+      }
+    \box_if_empty:NF \footins
+      { \zlog_error:nnn { box } { frame-multicol-context }{unowned~page~insertions} }
+    \__zframe_mcf_capture:
+    \__zframe_mcf_drain:
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_drain:
+  {
+    \dim_set:Nn \l__zframe_mcf_capacity_dim {\@colroom}
+    \__zframe_mcf_outer_capacity:
+    \__zframe_mcf_page_select:
+    \bool_if:NF \l__zframe_mcf_page_valid_bool
+      { \zlog_fatal:nn { box } { frame-multicol-page-space } }
+    \__zframe_mcf_page_progress:
+    \seq_if_empty:NTF \l__zframe_mcf_work_seq
+      {
+        \bool_if:nTF
+          { \g__zframe_mcf_end_bool
+            && \box_if_empty_p:N \l__zframe_mcf_page_tail_box }
+          { \__zframe_mcf_finish: }
+          {
+            \bool_if:NTF \g__zframe_mcf_end_bool
+              { \__zframe_mcf_page_commit: \__zframe_mcf_commit:
+                \__zframe_mcf_ship_full: \__zframe_mcf_drain: }
+              { \__zframe_mcf_wait: }
+          }
+      }
+      {
+        \__zframe_mcf_page_commit:
+        \__zframe_mcf_commit:
+        \__zframe_mcf_ship_full:
+        \__zframe_mcf_drain:
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_wait:
+  {
+    \int_compare:nNnTF {\outputpenalty}={-10000}
+      { \__zframe_mcf_page_commit: \__zframe_mcf_commit: \__zframe_mcf_ship_full: }
+      {
+        \global\vsize=\dim_max:nn{1pt}{\l__zframe_mcf_free_dim}
+        \__zframe_mcf_cancel:
+      }
+  }
+
+% Search uses range geometry only. Every rejected candidate is cancelled;
+% native marks and drawings are touched once, after choosing the height.
+\cs_new_protected:Npn \__zframe_mcf_finish:
+  {
+    \bool_set_false:N \l__zframe_mcf_balancing_bool
+    \bool_set_false:N \l__zframe_mcf_final_ragged_bool
+    \bool_if:NF \l__zframe_mcf_star_bool { \__zframe_mcf_balance: }
+    \__zframe_mcf_page_commit:
+    \__zframe_mcf_commit:
+    \bool_set_true:N \l__zframe_mcf_allow_oversize_bool
+    \global\vsize\@colroom
+    \global\advance\vsize\ht\partial@page
+    \unvbox\partial@page
+    \mc@handle@marks@and@reinserts {in~ztex~frame~multicol~host~(balanced~tail)}
+    \page@sofar
+    \mc@reinsert@marks
+    \penalty\z@
+  }
+
+% Keep native page assembly, float bookkeeping and ltmarks ownership. The
+% only replacement above is how the accepted column material is selected.
+\cs_new_protected:Npn \__zframe_mcf_ship_full:
+  {
+    \boxmaxdepth\maxdimen
+    \setbox\@cclv\vbox
+      {
+        \mc@handle@col@andpage@marks {in~ztex~frame~multicol~host~(full~page)}
+        \unvbox\partial@page
+        \page@sofar
+      }
+    \@makecol\@outputpage
+    \global\@colroom\@colht
+    \global\@mparbottom\z@
+    \global\@textfloatsheight\z@
+    \process@deferreds
+    \@whilesw\if@fcolmade\fi
+      { \@outputpage\global\@colroom\@colht\process@deferreds }
+    \set@mult@vsize\global
+  }
+
+\ztex_code_input:n { module/box/ztex.box-frame-multicol-page.tex }
+\ztex_code_input:n { module/box/ztex.box-frame-multicol-balance.tex }
+\ztex_code_input:n { module/box/ztex.box-frame-columns.tex }

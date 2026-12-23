@@ -1,0 +1,22 @@
+\providecommand\ReviewTheme{AnnArbor}
+\documentclass{zbeamer}
+\zsetuplang{en}
+\zsetuppdf{hyper=true}
+\zsetupslide{theme=AnnArbor,aspect=16|9}
+\title{\ReviewTheme: independent slide drawing}
+\author{zTeX}
+\date{Independent slide drawing}
+\begin{document}
+\maketitle
+\section{Slide drawing}
+A slide library may load TikZ; ordinary pages and frames do not.
+\begin{itemize}
+  \item First level.
+    \begin{itemize}
+      \item Second level.
+        \begin{itemize}\item Third-level marker.\end{itemize}
+    \end{itemize}
+\end{itemize}
+\zslideframetitle{A slide after the cover}
+The cover uses basic TikZ; the slide library does not load zdraw.
+\end{document}

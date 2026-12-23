@@ -1,0 +1,78 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=160mm,paper-height=190mm,margin=20mm}
+\title{分页框：执行次数与有限退化}
+\author{zTeX}
+\date{}
+\newcounter{frameexamplebody}
+\newcounter{frameexamplepieces}
+\AddToHookWithArguments{ztex/frame/piece/before}[example-count]{%
+  \stepcounter{frameexamplepieces}}
+\ExplSyntaxOn
+\NewDocumentCommand \BoundaryParagraphs {m}
+  {
+    \int_step_inline:nn {#1}
+      {
+        \stepcounter{frameexamplebody}
+        第~##1~段只执行一次；分页重试只移动已排好的材料，
+        不重新执行正文或脚注。装饰与分片回调仅在正式提交时发生。\par
+      }
+  }
+\NewDocumentCommand \BoundaryHiddenNote {}
+  {
+    \int_step_inline:nn {25}
+      {第~##1~段隐藏关联脚注。正文必须保留并有界结束，
+       不保证与盒内引注同页。\par}
+  }
+\ExplSyntaxOff
+\begin{document}
+\maketitle
+本分册的后两节包含有意触发的 warning 和可能的溢出版心。
+它们展示空间不足时的有限行为，不是推荐排版方式。
+密集脚注的空间不足警告另见原始英文用例 fragment-many-markers 分册。
+
+\section{单次执行与分片回调}
+\setcounter{frameexamplepieces}{0}
+\begin{zframed}[style=open,rule-color=teal!70!black]
+  \BoundaryParagraphs{18}
+\end{zframed}
+正文计数应为 18，实际为 \arabic{frameexamplebody}；
+本框实际提交了 \arabic{frameexamplepieces} 个分片。
+分片数随版式而变，正文计数不随分页次数变化。
+
+\section{默认宽度延迟求值与局部恢复}
+下面先设置默认宽度，再进入更窄的列表：默认表达式应在入框时取当前 linewidth。
+\begingroup
+\zsetupframe{width=.8\linewidth,align=center,background=teal!4}
+\begin{enumerate}
+  \item 列表内使用其局部宽度的八成。
+    \begin{zframed}这不是设置默认值时正文宽度的八成。\end{zframed}
+\end{enumerate}
+\endgroup
+\begin{zframed}分组结束后恢复默认全宽、无背景配置。\end{zframed}
+
+\clearpage
+\section{第三方不透明盒隐藏关联}
+这里故意将引注放进普通 minipage，预期 frame-note-association 诊断。
+不透明盒缺少原生内框的关联传递，正文耗尽后仍会排完剩余脚注。
+需要同片归属时应改用嵌套 zframed。
+\begin{zframed}[footnote-placement=fragment,style=open]
+  \begin{minipage}{.8\linewidth}
+    不透明盒内的引注\footnote{\BoundaryHiddenNote}。
+  \end{minipage}
+\end{zframed}
+本句位于所有续注之后，流程已经完成。
+
+\clearpage
+\section{超高不可拆对象}
+下页故意放置一个比版心还高的灰色原子对象，预期 material too tall 诊断，
+可能伸出版心。它必须只输出一次，不能持续生成空页。
+正常用法应缩小对象，或把能够拆开的内容保留在主垂直流中。
+\clearpage
+\begin{zframed}[style=open,rule-color=gray]
+  {\color{gray!35}\noindent\rule{8pt}{1.12\textheight}}\par
+  超高对象之后的框内正文仍需保留。
+\end{zframed}
+已经离开超高对象框，正常正文继续。
+\end{document}

@@ -1,39 +1,37 @@
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%% ztikz.sty                                                                  %
-%% Copyright 2024, 2025, 2026 Zongping Ding.                                  %
-%                                                                             %
-% This work may be distributed and/or modified under the conditions of the    %
-% LaTeX Project Public License, either version 1.3 of this license or any     %
-% later version.                                                              %
-% The latest version of this license is in                                    %
-%                    http://www.latex-project.org/lppl.txt                    %
-% and version 1.3 or later is part of all distributions of LaTeX              %
-% version 2005/12/01 or later.                                                %
-%                                                                             %
-% This work has the LPPL maintenance status `maintained'.                     %
-%                                                                             %
-% The Current Maintainer of this work is Zongping Ding.                       %
-%                                                                             %
-% This work consists of the files ztikz.sty,                                  %
-%        the libraries: ztikz.library.gnuplot.tex,                            %
-%                       ztikz.library.cache.tex,                              %
-%                       ztikz.library.python.tex,                             %
-%                       ztikz.library.wolfram.tex,                            %
-%                       ztikz.library.l3draw.tex,                             %
-% and the script files: ztikz.library.gnuscript.tex,                          %
-%                       ztikz.library.pyscript.tex.                           %
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% This is file 'ztikz.sty' of ztex bundle.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+%
+% This work consists of the files ztikz.sty, ztikz-cache.lua,
+%        the libraries: ztikz.library.basic.tex,
+%                       ztikz.library.gnuplot.tex,
+%                       ztikz.library.cache.tex,
+%                       ztikz.library.external.tex,
+%                       ztikz.library.python.tex,
+%                       ztikz.library.wolfscript.tex,
+%                       ztikz.library.wolfram.tex,
+%                       ztikz.library.mindmap.tex,
+% and the script file:  ztikz.library.pyscript.tex.
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesExplPackage{ztikz}{2026/05/08}
-  {1.1.0}{A~pre-release~diagram~and~CAS~package}
+\ProvidesExplPackage{ztikz}{2026/12/08}
+  {1.5.0}{A~pre-release~diagram~and~CAS~package}
 
-
-% ----------------------------------------------------------------------
-%                        basic tools
-% ----------------------------------------------------------------------
+% Basic dependencies and document lifecycle hooks.
 \RequirePackage{ztool}
 \RequirePackage{graphicx}
-\__ztool_load_library:n {shell-escape, file-io}
+\RequirePackage{xcolor}
+\ztool_library_load:n { shell-escape, file-io, box }
 \cs_new_protected:Npn \ztikz_hook_preamble_last:n #1
   { \AddToHook{env/document/before}{#1} }
 \cs_new_protected:Npn \ztikz_label_hook_preamble_last:nn #1#2
@@ -43,107 +41,144 @@
 \cs_new_protected:Npn \ztikz_hook_doc_end:n #1
   { \AddToHook{enddocument}{#1} }
 
+% Filesystem helper shipped with the package using TeX's texlua.
+% Shared by cache, Wolfram, and Python libraries.
+\str_const:Nn \c__ztikz_cache_success_str { ZTEX-CACHE-OK }
+\tl_new:N \l__ztikz_cache_tool_tl
+\tl_new:N \l__ztikz_cache_command_tl
+\msg_new:nnn { ztikz } { cache-tool }
+  { Cache~maintenance~failed:~#1. }
+\cs_new_protected:Npn \__ztikz_cache_tool:nN #1#2
+  {
+    \tl_clear:N #2
+    \sys_if_shell_unrestricted:TF
+      {
+        \sys_get_shell:nnN { kpsewhich~--format=tex~ztikz-cache.lua }
+          { \cctab_select:N \c_str_cctab } \l__ztikz_cache_tool_tl
+        \tl_trim_spaces:N \l__ztikz_cache_tool_tl
+        \tl_if_blank:VT \l__ztikz_cache_tool_tl
+          {
+            \file_if_exist:nT { ../code/ztikz-cache.lua }
+              { \tl_set:Nn \l__ztikz_cache_tool_tl { ../code/ztikz-cache.lua } }
+          }
+        \tl_if_blank:VTF \l__ztikz_cache_tool_tl
+          { \tl_set:Nn #2 { ztikz-cache.lua~not~found } }
+          {
+            \exp_args:NV \__ztool_shell_quote:nN
+              \l__ztikz_cache_tool_tl \l__ztikz_cache_command_tl
+            \tl_set:Ne \l__ztikz_cache_command_tl
+              { texlua~\l__ztikz_cache_command_tl \c_space_tl #1~2>&1 }
+            \exp_args:NV \sys_get_shell:nnN \l__ztikz_cache_command_tl
+              { \cctab_select:N \c_str_cctab } #2
+          }
+      }
+      { \tl_set:Nn #2 { unrestricted~shell~escape~required } }
+  }
 
-
-% ----------------------------------------------------------------------
-%                        load module interface
-% ----------------------------------------------------------------------
+% Library loading interface.
 \clist_new:N \g__ztikz_library_loaded_clist
 \clist_gclear:N \g__ztikz_library_loaded_clist
 \cs_new_nopar:Npn \__ztikz_load_library:n #1
   {
-    \clist_map_inline:nn {#1} {
-      \clist_if_in:NnTF \g__ztikz_library_loaded_clist {##1} {
-        \msg_set:nnn {ztikz} {library-loaded}
+    \clist_map_inline:nn { #1 }
+      {
+        \clist_if_in:NnTF \g__ztikz_library_loaded_clist { ##1 }
           {
-            ztikz~library~"##1"~already~loaded,ignored~loading.
-            \msg_line_context:
+            \msg_set:nnn { ztikz } { library-loaded }
+              {
+                ztikz~library~"##1"~already~loaded,~ignored~loading.
+                \msg_line_context:
+              }
+            \msg_warning:nnn { ztikz } { library-loaded } { ##1 }
           }
-        \msg_warning:nnn {ztikz} {library-loaded} {##1}
-      }{
-        \file_if_exist:nTF {library/ztikz.library.##1.tex}{
-          \clist_gput_right:Nn \g__ztikz_library_loaded_clist {##1}
-          \makeatletter\file_input:n {library/ztikz.library.##1.tex}
-        }{
-          \msg_set:nnn {ztikz} {library-not-found} {ztikz~library~`##1'~not~found.}
-          \msg_error:nnn {ztikz} {library-not-found} {##1}
-        }
+          {
+            \file_if_exist:nTF { library/ztikz.library.##1.tex }
+              {
+                \clist_gput_right:Nn \g__ztikz_library_loaded_clist { ##1 }
+                \ztool_code_input:n { library/ztikz.library.##1.tex }
+              }
+              {
+                \msg_set:nnn { ztikz } { library-not-found }
+                  { ztikz~library~`##1'~not~found. }
+                \msg_error:nnn { ztikz } { library-not-found } { ##1 }
+              }
+          }
       }
-    }
   }
-\NewDocumentCommand\ztikzloadlib{m}
-  {
-    \__ztikz_load_library:n {#1}
-    \ExplSyntaxOff
-  }
+\NewDocumentCommand \ztikzloadlib { m }
+  { \__ztikz_load_library:n { #1 } }
 
+% Output directory initialization.
+\cs_generate_variant:Nn \seq_set_from_clist:Nn { NV }
+\ztool_shell_mkdir:n { ztikz_output/ }
+\tl_const:Nn \g__ztikz_scripts_path_tl { ztikz_output/scripts }
+\tl_new:N \l__ztikz_current_hash_tl
+\NewDocumentCommand \ztikzMkdir { m } { \ztool_shell_mkdir:n { #1 } }
 
-
-% ----------------------------------------------------------------------
-%                        Init ztikz's Environment
-% ----------------------------------------------------------------------
-\RequirePackage{xsimverb}
-\cs_generate_variant:Nn \xsim_file_write_start:nn {ne}
-\ztool_shell_mkdir:n {ztikz_output/}
-\tl_const:Nn \g__ztikz_scripts_path_tl  {ztikz_output/scripts}
-\NewDocumentCommand\ztikzMkdir{m}{ \ztool_shell_mkdir:n {#1} }
-
-
-
-% ----------------------------------------------------------------------
-%                          ztikz's options
-% ----------------------------------------------------------------------
+% Package keys and backend request options.
 \cs_new_protected:Npn \ztikz_keys_define:n #1
-  { \keys_define:nn { ztikz }{ #1 } }
+  { \keys_define:nn { ztikz } { #1 } }
 \cs_new_protected:Npn \ztikz_keys_define:nn #1#2
-  { \keys_define:nn { ztikz / #1 }{ #2 } }
+  { \keys_define:nn { ztikz / #1 } { #2 } }
 \cs_new_protected:Npn \ztikz_keys_set:nn #1#2
-  { \keys_set:nn { ztikz / #1 }{ #2 } }
+  { \keys_set:nn { ztikz / #1 } { #2 } }
 \ztikz_keys_define:n
   {
     quiet             .bool_gset:N = \g_ztikz_quiet_bool,
     quiet             .initial:n   = { false },
     quiet             .default:n   = { true },
     library           .multichoice:,
-    library / basic   .code:n      = { \__ztikz_load_library:n {basic}   },
-    library / gnuplot .code:n      = { \__ztikz_load_library:n {gnuplot} },
-    library / cache   .code:n      = { \__ztikz_load_library:n {cache}   },
-    library / python  .code:n      = { \__ztikz_load_library:n {python}  },
-    library / wolfram .code:n      = { \__ztikz_load_library:n {wolfram} },
-    library / l3draw  .code:n      = { \__ztikz_load_library:n {l3draw}  },
-    library / unknown .code:n      = {
-      \msg_set:nnn {ztikz} {library-not-found}
-        {ztikz~library~`#1'~not~found,~valid~libraries~are~'basic',
-        ~'gnuplot',~'cache',~'python',~'wolfram'~and~'l3draw'.}
-      \msg_error:nn {ztikz} {library-not-found}
-    },
-    wolfram           .meta:nn     = { ztikz/wolfram }{ #1 },
+    library / basic   .code:n      = { \__ztikz_load_library:n { basic }   },
+    library / gnuplot .code:n      = { \__ztikz_load_library:n { gnuplot } },
+    library / cache   .code:n      = { \__ztikz_load_library:n { cache }   },
+    library / python  .code:n      = { \__ztikz_load_library:n { python }  },
+    library / wolfram .code:n      = { \__ztikz_load_library:n { wolfram } },
+    library / mindmap .code:n      = { \__ztikz_load_library:n { mindmap } },
+    library / error   .code:n      = { \__ztikz_load_library:n { error }   },
+    library / unknown .code:n      =
+      {
+        \msg_set:nnn { ztikz } { library-not-found }
+          {
+            ztikz~library~`#1'~not~found,~valid~libraries~are~
+            'basic',~'gnuplot',~'cache',~'python',~'wolfram',~'mindmap',~
+            and~'error'.
+          }
+        \msg_error:nn { ztikz } { library-not-found }
+      },
+    wolfram           .meta:nn     = { ztikz / wolfram } { #1 },
+    python            .meta:nn     = { ztikz / python }  { #1 },
+    error             .meta:nn     = { ztikz / error }   { #1 },
+    on-error          .meta:nn     = { ztikz / error }   { on-error = { #1 } },
   }
 
-% wolfram meta-key
+\tl_new:N \l__ztikz_err_mode_tl
+\ztikz_keys_define:nn { error }
+  {
+    on-error .choices:nn = { fallback, error }
+      { \tl_set_eq:NN \l__ztikz_err_mode_tl \l_keys_choice_tl },
+    on-error .initial:n  = { fallback },
+  }
+\NewDocumentCommand \ztikzErrorSetup { m }
+  { \ztikz_keys_set:nn { error } { #1 } }
+
+% Wolfram backend keys.
 \tl_new:N \g__ztikz_wolfram_engine_tl
 \bool_new:N \g__ztikz_wolfram_cloud_bool
 \ztikz_keys_define:nn { wolfram }
   {
     engine  .choice:,
     engine / wolfram .code:n  =
-      {
-        \tl_gset:Nn \g__ztikz_wolfram_engine_tl { wolframscript }
-      },
-    engine / mathics .code:n  =
-      {
-        \tl_gset:Nn \g__ztikz_wolfram_engine_tl { mathics }
-      },
+      { \tl_gset:Nn \g__ztikz_wolfram_engine_tl { wolframscript } },
     engine / wstp   .code:n   =
-      {
-        \tl_gset:Nn \g__ztikz_wolfram_engine_tl { wstp }
-      },
+      { \tl_gset:Nn \g__ztikz_wolfram_engine_tl { wstp } },
     engine / unknown .code:n  =
       {
-        \msg_set:nnn {ztikz} {wolfram-engine-not-found}
-          {ztik's~'wolfram'~engine~option~`#1'~invalid,
-          ~valid~engine~is~'wolframscript'~or~'mathics'.}
-        \msg_error:nn {ztikz} {wolfram-engine-not-found}
+        \msg_set:nnn { ztikz } { wolfram-engine-not-found }
+          {
+            ztikz's~'wolfram'~engine~option~`#1'~invalid,~
+            valid~options~are~'wolfram'~and~'wstp'.
+          }
+        \msg_error:nn { ztikz } { wolfram-engine-not-found }
       },
     engine  .initial:n        = { wolfram },
     cloud   .choices:nn       = { true, false }
@@ -154,91 +189,145 @@
     cloud   .initial:n        = { false },
     cloud   .default:n        = { true },
   }
+\tl_new:N \l__ztikz_wolfram_timeout_tl
+\tl_new:N \l__ztikz_wolfram_connect_timeout_tl
+\tl_new:N \l__ztikz_wolfram_policy_tl
+\tl_new:N \l__ztikz_wolfram_seed_tl
+\tl_new:N \l__ztikz_wolfram_environment_tl
+\clist_new:N \l__ztikz_wolfram_allowed_clist
+\clist_new:N \l__ztikz_wolfram_dependencies_clist
+\clist_new:N \l__ztikz_wolfram_init_clist
+\ztikz_keys_define:nn { wolfram / request }
+  {
+    timeout         .tl_set:N    = \l__ztikz_wolfram_timeout_tl,
+    timeout         .initial:n   = { 30 },
+    connect-timeout .tl_set:N    = \l__ztikz_wolfram_connect_timeout_tl,
+    connect-timeout .initial:n   = { 10 },
+    messages        .choices:nn  = { standard, strict }
+      { \tl_set_eq:NN \l__ztikz_wolfram_policy_tl \l_keys_choice_tl },
+    messages        .initial:n   = { standard },
+    allow-messages  .clist_set:N = \l__ztikz_wolfram_allowed_clist,
+    dependencies    .clist_set:N = \l__ztikz_wolfram_dependencies_clist,
+    init-files      .clist_set:N = \l__ztikz_wolfram_init_clist,
+    seed            .tl_set:N    = \l__ztikz_wolfram_seed_tl,
+    environment-id  .tl_set:N    = \l__ztikz_wolfram_environment_tl,
+    on-error        .choices:nn  = { fallback, error }
+      { \tl_set_eq:NN \l__ztikz_err_mode_tl \l_keys_choice_tl },
+  }
+\clist_map_inline:nn
+  {
+    timeout, connect-timeout, messages, allow-messages,
+    dependencies, init-files, seed, environment-id, on-error
+  }
+  {
+    \ztikz_keys_define:nn { wolfram }
+      { #1 .meta:nn = { ztikz / wolfram / request } { #1 = { ##1 } } }
+  }
+\NewDocumentCommand \wolframSetup { m }
+  { \ztikz_keys_set:nn { wolfram / request } { #1 } }
+
+% Python backend keys (local to current TeX group; usable via package option).
+\tl_new:N \l__ztikz_python_engine_tl
+\tl_new:N \l__ztikz_python_executable_tl
+\tl_new:N \l__ztikz_python_timeout_tl
+\tl_new:N \l__ztikz_python_connect_timeout_tl
+\tl_new:N \l__ztikz_python_socket_tl
+\tl_new:N \l__ztikz_python_seed_tl
+\tl_new:N \l__ztikz_python_environment_tl
+\tl_new:N \l__ztikz_python_preamble_tl
+\tl_new:N \l__ztikz_python_savefig_args_tl
+\clist_new:N \l__ztikz_python_dependencies_clist
+\clist_new:N \l__ztikz_python_init_clist
+\ztikz_keys_define:nn { python / request }
+  {
+    engine          .choices:nn  = { python, daemon }
+      { \tl_set_eq:NN \l__ztikz_python_engine_tl \l_keys_choice_tl },
+    engine          .initial:n   = { python },
+    executable      .tl_set:N    = \l__ztikz_python_executable_tl,
+    executable      .initial:n   = { python3 },
+    timeout         .tl_set:N    = \l__ztikz_python_timeout_tl,
+    timeout         .initial:n   = { 30 },
+    connect-timeout .tl_set:N    = \l__ztikz_python_connect_timeout_tl,
+    connect-timeout .initial:n   = { 5 },
+    socket          .tl_set:N    = \l__ztikz_python_socket_tl,
+    dependencies    .clist_set:N = \l__ztikz_python_dependencies_clist,
+    init-files      .clist_set:N = \l__ztikz_python_init_clist,
+    seed            .tl_set:N    = \l__ztikz_python_seed_tl,
+    environment-id  .tl_set:N    = \l__ztikz_python_environment_tl,
+    preamble        .tl_set:N    = \l__ztikz_python_preamble_tl,
+    savefig-args    .tl_set:N    = \l__ztikz_python_savefig_args_tl,
+    on-error        .choices:nn  = { fallback, error }
+      { \tl_set_eq:NN \l__ztikz_err_mode_tl \l_keys_choice_tl },
+  }
+\clist_map_inline:nn
+  {
+    engine, executable, timeout, connect-timeout, socket,
+    dependencies, init-files, seed, environment-id,
+    preamble, savefig-args, on-error
+  }
+  {
+    \ztikz_keys_define:nn { python }
+      { #1 .meta:nn = { ztikz / python / request } { #1 = { ##1 } } }
+  }
+\NewDocumentCommand \pythonSetup { m }
+  { \ztikz_keys_set:nn { python / request } { #1 } }
+
 \ProcessKeyOptions [ ztikz ]
 
-% only 'wolfram' support 'cloud'
+% Only wolframscript supports cloud evaluation.
 \bool_if:NT \g__ztikz_wolfram_cloud_bool
   {
-    \tl_if_eq:VnT \g__ztikz_wolfram_engine_tl { mathics }
+    \str_if_eq:VnF \g__ztikz_wolfram_engine_tl { wolframscript }
       {
-        \msg_set:nnn {ztikz}{mathics-cloud}
-          {mathics~'cloud'~is~not~supported.}
-        \msg_error:nn {ztikz}{mathics-cloud}
+        \msg_set:nnn { ztikz } { wolfram-cloud }
+          { The~cloud~option~requires~engine=wolfram. }
+        \msg_error:nn { ztikz } { wolfram-cloud }
       }
   }
 
-% whether to show these debug info
+% Terminal diagnostic output controlled by quiet option.
 \bool_if:NTF \g_ztikz_quiet_bool
   {
+    \cs_new_protected:Npn \ztikz_term_info:n #1 { }
+    \cs_new_protected:Npn \ztikz_term_info:e #1 { }
+  }
+  {
     \cs_new_protected:Npn \ztikz_term_info:n #1
-      {
-      }
+      { \iow_now:Nn \c_term_iow { #1 } }
     \cs_new_protected:Npn \ztikz_term_info:e #1
-      {
-      }
-  }{
-    \cs_new_protected:Npn \ztikz_term_info:n #1
-      {
-        \iow_now:Nn \c_term_iow {#1}
-      }
-    \cs_new_protected:Npn \ztikz_term_info:e #1
-      {
-        \iow_now:Ne \c_term_iow {#1}
-      }
+      { \iow_now:Ne \c_term_iow { #1 } }
   }
 
-
-
-% ----------------------------------------------------------------------
-%                       cache, sed file and ztikz logo
-% ----------------------------------------------------------------------
+% Cache fallback, gnuplot script helper, and zTikZ logo.
 \cs_generate_variant:Nn \ior_open:Nn { Ne }
 \cs_generate_variant:Nn \iow_open:Nn { Ne }
 \cs_generate_variant:Nn \tl_map_function:nN { eN }
 \ztikz_hook_preamble_last:n
   {
-    \clist_if_in:NnF \g__ztikz_library_loaded_clist {cache}
+    \clist_if_in:NnF \g__ztikz_library_loaded_clist { cache }
       {
-        \tl_new:N \l__ztikz_current_hash_tl
-        \prg_new_conditional:Npnn \ztikz_if_run_again:nnn #1#2#3 {p, T, F, TF}
-          {
-            \bool_gset_true:N \g__hash_change_bool
-            \prg_return_true:
-          }
+        \prg_new_conditional:Npnn \ztikz_if_run_again:nnn #1#2#3 { p, T, F, TF }
+          { \prg_return_true: }
         \prg_generate_conditional_variant:Nnn \ztikz_if_run_again:nnn
           { nen } { p, T, F, TF }
       }
   }
-% sed script
+
 \cs_new:Npn \__ztikz_addto_script:nn #1#2
-  {% #1: file; #2: line; #3:new
-    \ztool_append_to_file:nn
-      {#1}{#2}
-  }
+  { \ztool_append_to_file:nn { #1 } { #2 } }
 \cs_generate_variant:Nn \__ztikz_addto_script:nn { ne, en, ee }
-\ztikz_keys_define:nn { sed-script }
+
+\NewDocumentCommand \TikZ { } { Ti\textcolor{orange}{\textit{k}}Z }
+\NewDocumentCommand \zTikZ { }
   {
-    file  .tl_set:N  = \l__ztikz_sed_script_file_tl,
-    line  .int_set:N = \l__ztikz_sed_script_line_int,
-    ori   .tl_set:N  = \l__ztikz_sed_script_ori_tl,
-    new   .tl_set:N  = \l__ztikz_sed_script_new_tl,
-  }
-\cs_new:Npn \__ztikz_sed_script:nnn #1#2#3
-  {% #1: file; #2: line; #3:new
-    \ztool_replace_file_line:nnn
-      {\g__ztikz_scripts_path_tl/#1}
-      {#2}{#3}
-  }
-\cs_generate_variant:Nn \__ztikz_sed_script:nnn {eee}
-\cs_generate_variant:Nn \__ztikz_sed_script:nnn {nne}
-% ztik logo
-\NewDocumentCommand\TikZ{}{Ti\textcolor{orange}{\textit{k}}Z}
-\NewDocumentCommand\zTikZ{}
-  {
-    \ztool_scale_to_wd_and_ht:nnn {.9ex}{1.3ex}{
-      \ztool_rotate:nn {89}{\(\aleph\)}
-    }\kern-0.3423ex\hbox{\TikZ}
+    \ztool_shrink_to_wd_and_ht_plus_dp:nnn { .9ex } { 1.3ex }
+      { \ztool_rotate:nn { 89 } { \(\aleph\) } }
+    \kern-0.3423ex\hbox{\TikZ}
   }
 \let\ztikz\zTikZ
-\protected\def\HoLogo@zTikZ#1{\zTikZ}
-\protected\def\HoLogo@ztikz#1{\zTikZ}
+\cs_new_protected:cpn { HoLogo@zTikZ } #1 { \zTikZ }
+\cs_new_protected:cpn { HoLogo@ztikz } #1 { \zTikZ }
+\cs_new:cpn { HoLogoBkm@zTikZ } #1 { zTikZ }
+\cs_new:cpn { HoLogoBkm@ztikz } #1 { zTikZ }
+\cs_if_exist:NT \zpdfstring
+  { \zpdfstring { \ztikz = zTikZ, \zTikZ = zTikZ } }

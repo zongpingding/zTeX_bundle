@@ -1,15 +1,33 @@
-\ProvidesExplFile{ztex.module.thm.tex}
-  {2026/02/12}{\ztex@versi@n}
-  {thm~module~for~ztex}
+% This is file 'ztex.module.thm.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_module:nnn { thm } { 2026/02/12 }
+  { Theorem~and~proof~environments~with~native~frames }
+\ztex_require_deps:n
+  {
+    ztool  = { cmd },
+    module  = { log, cmd, color, counter, font, lang, box, ref, sect },
+  }
+
+\tl_new:N   \g__ztex_thm_style_tl
+\tl_gset:Nn \g__ztex_thm_style_tl { plain }
+\bool_new:N \g__zthm_lang_explicit_bool
+\bool_new:N \g__zthm_parent_explicit_bool
 
 
-%%%%%     thm module for ztex     %%%%%
-% basic packages
-\RequirePackage{amsfonts, amsmath}          
-\RequirePackage{esint}
-
-
-% ==> module init
+% Module registry and language-specific theorem names.
 \cs_new_protected:Npn \zthmremoveCJKecglue 
   { \zfont_cancel_CJKecglue: }
 \cs_new_protected:Npn \zthmrestoreCJKecglue 
@@ -17,23 +35,16 @@
 
 \clist_gclear:N \g__ztex_thm_theorem_clist
 \clist_gclear:N \g__ztex_thm_proof_clist
-\cs_new_protected:Npn \ztex_thm_create:nn #1#2 
+\cs_new_protected:Npn \ztex_thm_create:nn #1#2
   {
-    \clist_gput_right:cn {g__ztex_thm_#1_clist}{#2}
+    \clist_gput_right:cn { g__ztex_thm_#1_clist } { #2 }
+    \clist_map_inline:nn { #2 }
+      { \__zthm_ensure_env_hooks:nn { #1 } { ##1 } }
   }
 \cs_generate_variant:Nn \ztex_thm_create:nn { ne }
-\ztex_thm_create:nn {theorem}
-  { 
-    axiom, definition, theorem, lemma, 
-    corollary, proposition, remark,
-  }
-\ztex_thm_create:nn {proof}
-  { 
-    proof, exercise, example, solution, problem,  
-  }
-\ztex_msg_set:nn {thm-name}
+\zlog_define:nnn { thm } { thm-name }
   {
-    An~unexpected~math~env~name~in~multichoice~key:
+    An~unexpected~math~env~name~in~multichoice~key:~
     '\l_keys_key_str',~there~is~no~internal~config~for~it.
   }
 
@@ -43,122 +54,53 @@
     \prop_gset_from_keyval:cn 
       {g__ztex_thm_name_#1_prop}{#2}
   }
-\ztex_thm_name_set:nn {en}{
-  axiom       = Axiom, 
-  definition  = Definition, 
-  theorem     = Theorem, 
-  lemma       = Lemma, 
-  corollary   = Corollary, 
-  proposition = Proposition, 
-  remark      = Remark, 
-  proof       = Proof, 
-  exercise    = Exercise, 
-  example     = Example, 
-  solution    = Solution, 
-  problem     = Problem,
-}
-\ztex_thm_name_set:nn {cn}{
-  axiom       = 公理, 
-  definition  = 定义, 
-  theorem     = 定理, 
-  lemma       = 引理, 
-  corollary   = 推论, 
-  proposition = 命题, 
-  remark      = 注记, 
-  proof       = 证明, 
-  exercise    = 练习, 
-  example     = 示例, 
-  solution    = 解, 
-  problem     = 问题,
-}
-\ztex_thm_name_set:nn {fr}{
-  axiom       = Axiome, 
-  definition  = Définition, 
-  theorem     = Théorème, 
-  lemma       = Lemme, 
-  corollary   = Corollaire, 
-  proposition = Proposition, 
-  remark      = Remarque, 
-  proof       = Preuve, 
-  exercise    = Exercice, 
-  example     = Exemple, 
-  solution    = Solution, 
-  problem     = Problème,
-}
-\tl_if_exist:NF \g__ztex_lang_math_tl 
+\prop_new:c { g__ztex_thm_name_en_prop }
+\tl_if_exist:NF \g__ztex_lang_math_tl
   {
-    \tl_set_eq:cc
-      { g__ztex_lang_math_tl }
-      { g__ztex_lang_str     }
+    \tl_new:N \g__ztex_lang_math_tl
+    \tl_gset:Ne \g__ztex_lang_math_tl { \g__ztex_lang_str }
   }
-\NewDocumentCommand{\zthmnameset}{mm}
+\prop_new:c { g__ztex_thm_name_prop }
+
+\cs_new_protected:Npn \__zthm_sync_name_prop:
   {
-    \prop_gput_from_keyval:cn 
-      { g__ztex_thm_name_#1_prop }
-      { #2 }
+    \prop_if_exist:cTF { g__ztex_thm_name_\g__ztex_lang_math_tl _prop }
+      {
+        \prop_gset_eq:cc
+          { g__ztex_thm_name_prop }
+          { g__ztex_thm_name_\g__ztex_lang_math_tl _prop }
+      }
+      {
+        \prop_gset_eq:cc
+          { g__ztex_thm_name_prop }
+          { g__ztex_thm_name_en_prop }
+      }
+  }
+\__zthm_sync_name_prop:
+
+\hook_gput_code:nnn { ztex / lang / after } { ztex/thm/lang }
+  {
+    \bool_if:NF \g__zthm_lang_explicit_bool
+      {
+        \tl_gset:Ne \g__ztex_lang_math_tl { \g__ztex_lang_str }
+        \__zthm_sync_name_prop:
+      }
   }
 
+\NewDocumentCommand { \zsetupthmname } { m m }
+  {
+    \prop_if_exist:cF { g__ztex_thm_name_#1_prop }
+      { \prop_new:c { g__ztex_thm_name_#1_prop } }
+    \prop_gput_from_keyval:cn { g__ztex_thm_name_#1_prop } { #2 }
+    \str_if_eq:eeT { \g__ztex_lang_math_tl } { #1 }
+      { \__zthm_sync_name_prop: }
+  }
 
-% ==> thm module tools
-\NewDocumentCommand{\zthmlang}{m}
-  {
-    \tl_gset:Nn \g__ztex_lang_math_tl {#1}
-    \prop_set_eq:cc
-      { g__ztex_thm_name_prop }
-      { g__ztex_thm_name_\g__ztex_lang_math_tl _prop }
-  }
-% \@onlypreamble\zthmlang
-\prop_new:c {g__ztex_thm_name_prop}
-\prop_gclear:c {g__ztex_thm_name_prop}
-\ztex_hook_preamble_last:n
-  {
-    \prop_set_eq:cc
-      { g__ztex_thm_name_prop }
-      { g__ztex_thm_name_\g__ztex_lang_math_tl _prop }
-  }
 \tl_new:N \g__ztex_thm_theorem_title_tl
 \protected\def\zthmtitle{\@ifstar\@zthmtitle\@@zthmtitle}
 \def\@zthmtitle{\__ztex_thm_theorem_title:}
 \def\@@zthmtitle{\tl_use:N \g__ztex_thm_theorem_title_tl}
 \bool_new:N \g__ztex_thm_title_inline_bool
-\NewDocumentCommand{\zthmtitleswitch}{s}
-  {
-    \IfBooleanTF{#1}
-      { \bool_gset_true:N \g__ztex_thm_title_inline_bool  }
-      { \bool_gset_false:N \g__ztex_thm_title_inline_bool }
-  }
-\cs_new:Npn \__ztex_thm_color_set_check:nn #1#2 
-  {
-    \clist_clear:N \l_tmpa_clist
-    \clist_put_right:NV \l_tmpa_clist \g__ztex_thm_theorem_clist
-    \clist_put_right:NV \l_tmpa_clist \g__ztex_thm_proof_clist
-    \clist_if_in:NnF \l_tmpa_clist {#1}
-      { \ztex_msg_error:n {thm-color-set} }
-  }
-\ztex_msg_set:nn {thm-color-set}
-  {
-    Your~color~spec~key~'#1'~is~not~in~the~
-    thm~env~list,~please~check~it~again.
-  }
-\NewDocumentCommand{\zthmcolorset}{m}
-  {
-    \ztex_label_hook_preamble_last:nn 
-      { ztex-thmcolor-setup-user }
-      {
-        \keyval_parse:nnn
-          { \use_none:n }
-          { \__ztex_thm_color_set_check:nn }
-          { #1 }
-        \ztex_keys_set:nn {color}{#1}
-      }
-  }
-\DeclareHookRule{env/document/before}
-  {ztex-thmcolor-setup-user}
-  {>}
-  {ztex-thmenv-setup-user}
-\@onlypreamble\zthmcolorset
-
-
 % create new thm env(init related variables)
 \ztex_keys_define:nn { thmnew }
   {
@@ -175,21 +117,28 @@
 \cs_new:Npn \__ztex_thm_color_set:nn #1#2
   {
     \tl_if_empty:eTF { #2 }
-      { \ztex_keys_set:nn {color}{#1=black} }
-      { \ztex_keys_set:nn {color}{#1=#2}    }
+      { \zcolor_set:nn { thm/#1 } { black } }
+      { \zcolor_set:nn { thm/#1 } { #2 }    }
   }
-\cs_new:Npn \__ztex_color_keyval_add:n #1 
+\cs_new:Npn \__ztex_color_keyval_add:n #1
+  { \zcolor_register_slot:nnn { thm } { #1 } { black } }
+\cs_new_protected:Npn \__zthm_ensure_env_hooks:nn #1#2
   {
-    \ztex_keys_define:nn { color }
+    \int_if_exist:cF { g__ztex_thm_#1_#2_hook_index_int }
       {
-        #1 .tl_set:c  = { l__ztex_#1_color_tl },
-        #1 .initial:n = { black },
-        #1 .code:n    = { \ztex_color_set:n {##1} },
+        \NewHook { ztex/thm-#1-#2/before }
+        \NewHook { ztex/thm-#1-#2/begin }
+        \NewReversedHook { ztex/thm-#1-#2/end }
+        \NewReversedHook { ztex/thm-#1-#2/after }
+        \int_new:c { g__ztex_thm_#1_#2_hook_index_int }
+        \int_gzero:c { g__ztex_thm_#1_#2_hook_index_int }
       }
   }
+
 \cs_new:Npn \__zthm_envnew_var_init:Nnn #1#2#3
   {
     \ztex_thm_create:nn {#2}{#3}
+    \__zthm_ensure_env_hooks:nn {#2}{#3}
     \__ztex_color_keyval_add:n {#3}
     \prop_gput:Nnn #1 { #3 }{ #3 }
     \prop_gput:Nnn \g_ztex_thm_toc_symbols_prop
@@ -198,6 +147,7 @@
 \cs_new:Npn \__zthm_envnew_var_init:Nnnn #1#2#3#4
   {
     \ztex_thm_create:nn {#2}{#3}
+    \__zthm_ensure_env_hooks:nn {#2}{#3}
     \__ztex_color_keyval_add:n {#3}
     \ztex_keys_set:nn { thmnew }{ #4 }
     \exp_args:Nno \__ztex_thm_color_set:nn
@@ -227,187 +177,204 @@
       { \__zthm_envnew_var_init:Nnnn #1{#2} }
       { #3 }
   }
-\NewDocumentCommand{\zthmenvnew}{O{theorem}m}
+\cs_new_protected:Npn \__zthm_envnew_immediate_setup:nn #1#2
   {
-    \ztex_label_hook_preamble_last:nn 
-      { ztex-thmenv-setup-user }
-      {
-        \zthm_envnew_var_init:Nnn
-          \g__ztex_thm_name_prop
-          { #1 }{ #2 }
-      }
+    \keyval_parse:nnn
+      { \__zthm_env_setup:nn  { #1 } }
+      { \__zthm_env_setup:nnn { #1 } }
+      { #2 }
   }
-\@onlypreamble\zthmenvnew
+\NewDocumentCommand { \zdefinethmenv } { O{theorem} m }
+  {
+    \exp_args:Nc \zthm_envnew_var_init:Nnn
+      { g__ztex_thm_name_\g__ztex_lang_math_tl _prop }
+      { #1 } { #2 }
+    \__zthm_sync_name_prop:
+    \__zthm_envnew_immediate_setup:nn { #1 } { #2 }
+  }
 
-
-% ==> new thm style interface
-\NewDocumentCommand{\zthmstylenew}{+m}
+\NewDocumentCommand { \zdefinethmstyle } { +m }
   {
     \keyval_parse:nnn
       { \use_none:n }
-      { \__ztex_thm_new_style:nn } 
+      { \__ztex_thm_new_style:nn }
       { #1 }
   }
-\cs_new_protected:Npn \__ztex_thm_new_style:nn #1#2 
+\cs_new_protected:Npn \__ztex_thm_new_style:nn #1#2
   {
-    \ztex_keys_define:nn { thm/style } 
+    \ztex_keys_define:nn { thm/style }
       {
-        #1            .meta:nn   = { ztex/thm/style/#1 }{##1},
+        #1            .meta:nn   = { ztex/thm/style/#1 } { ##1 },
         #1 / begin    .tl_gset:c = { g__ztex_thm_style_#1_begin_tl },
         #1 / end      .tl_gset:c = { g__ztex_thm_style_#1_end_tl },
-        #1 / option   .tl_gset:c = { g__ztex_thm_style_#1_option_tl }, 
-        #1 / preamble .code:n    = { 
-          % NOTE:
-          % 1. thm preamble can be only set by one style
-          % 2. '\g__ztex_thm_style_tl' need to be set 
-          %    before '\ztexloadlib{theme}'
-          \tl_if_eq:cnT {g__ztex_thm_style_tl}
-            { #1 }{ ##1 }
-        },
+        #1 / option   .tl_gset:c = { g__ztex_thm_style_#1_option_tl },
+        #1 / preamble .code:n    =
+          {
+            \tl_gset:cn { g__ztex_thm_style_#1_preamble_tl } { ##1 }
+            \ztool_if_preamble:T
+              {
+                \tl_if_eq:VnT \g__ztex_thm_style_tl { #1 } { ##1 }
+              }
+          },
       }
-    \ztex_keys_set:nn { thm/style }{ #1={#2} }
+    \ztex_keys_set:nn { thm/style } { #1 = { #2 } }
   }
-\NewDocumentCommand{\zthmstyle}{m}
-  {
-    \tl_gset:Nn \g__ztex_thm_style_tl {#1}
-  }
-% title switch and tcb warning, create thm styles
+% title switch and thm styles
 \cs_new:Npn \__ztex_thm_title_inline:n #1 
   {
     \tl_if_eq:nnTF {#1}{T}
       {\bool_gset_true:N \g__ztex_thm_title_inline_bool}
       {\bool_gset_false:N \g__ztex_thm_title_inline_bool}
   }
-% tcolorbox and tikz warning if missing 
-%             when create new thm style
-\ztex_msg_set:nn {mathEnv-dependency}
+\cs_new_protected:Npn \__ztex_thm_frame_begin:n #1
   {
-    MathEnv~style:'\g__ztex_thm_style_tl'~requires~
-    package~'tcolorbox'~and~'tikz',~and~either~of~
-    which~hasn't~been~loaded~in~your~preamble.~
-    Reset~to~default~'plain'~style~now.
+    % Native frames account for their exact height; do not compensate for
+    % spacing formerly supplied by the framed package's list wrapper.
+    \zbox_frame_begin:nn { before=0pt, after=0pt, #1 } {}
   }
-\cs_new:Nn \__ztex_thm_tcolorbox_warning: 
-  {
-    \@ifpackageloaded{tcolorbox}{\relax}
-      {
-        \ztex_msg_warn:n {mathEnv-dependency}
-        \tl_gset:Nn \g__ztex_thm_style_tl {plain}
-      }
-  }
-\cs_set:Npn \__ztex_thm_frame_make:n #1
-  {
-    \vspace{-.75em}\def\FrameCommand{#1}
-    \MakeFramed{\advance\hsize-\width \FrameRestore}
-  }
-\zthmstylenew 
+\cs_new_protected:Npn \__ztex_thm_frame_end:
+  { \zbox_frame_end: }
+\zdefinethmstyle
   {
     plain = {
-      begin  =, 
-      end    =, 
-      option = \__ztex_thm_title_inline:n {T}
-    },
-    leftbar = {
-      begin = {
-        \__ztex_thm_frame_make:n 
-          {
-            {\color{\thm@tmp@color}\vrule~ width~ 3pt}
-            \hspace{5pt}
-          }
-      },
-      end = {\endMakeFramed\vspace{-.75em}},
-      option = { \__ztex_thm_title_inline:n {T} }
-    },
-    background = {
-      begin = {
-        \__ztex_thm_frame_make:n {\colorbox{\thm@tmp@color}}
-      },
-      end = {\endMakeFramed\vspace{-.75em}},
-      option = { \__ztex_thm_title_inline:n {T} }
-    },
-    fancy = {
-      begin = {
-        \__ztex_thm_frame_make:n 
-          {
-            {\color{\thm@tmp@color}\vrule~ width~ 3pt}
-            \colorbox{\thm@tmp@color!10}
-          }
-      },
-      end = {\endMakeFramed\vspace{-.75em}},
-      option = { \__ztex_thm_title_inline:n {T} }
+      begin=, end=,
+      option=\__ztex_thm_title_inline:n {T}
     },
   }
 
 
-% ==> thm format and style setup
-\ztex_msg_set:nn {mathEnv-style}
+% Theorem style selection and wrapper hooks.
+\zlog_define:nnn { thm } { style-unknown }
   {
-    You~use~an~incorrect~MathEnv~style:~'\g__ztex_thm_style_tl',~
-    All~of~the~pre-defined~styles~are:'plain',~'leftbar',~
-    'background',~'fancy';And~styles~defined~inside~'thm'~
-    library(load~it~by~command~'\token_to_str:N\ztexloadlib{thm}')~are:~
-    'shadow',~'paris',~'lapsis',~'tcb',~'obsidian',~and~'elegant'.
+    Unknown~MathEnv~style~'#1'.~
+    Built-in~style:~'plain';~
+    extension~library~(\token_to_str:N\ztexloadlib{thm})~styles:~
+    'leftbar',~'background',~'fancy',~'shadow',~'paris',~'lapsis',~'tcb',~'obsidian',~and~'elegant'.
   }
-% thm counter
 \bool_new:N \g__ztex_thm_cntshare_bool
-\ztex_keys_define:nn {thm/cnt} 
+\tl_new:N   \g__ztex_thm_cntparent_tl
+\tl_gset:Nn \g__ztex_thm_cntparent_tl { section }
+\cs_new_protected:Npn \zthm_set_default_parent:n #1
   {
-    share     .bool_gset:N = \g__ztex_thm_cntshare_bool,
-    share     .initial:n   = { false },
-    share     .default:n   = { true  },
-    parent    .tl_gset:N   = \g__ztex_thm_cntparent_tl,
-    parent    .initial:n   = { section },
+    \bool_if:NF \g__zthm_parent_explicit_bool
+      { \tl_gset:Nn \g__ztex_thm_cntparent_tl { #1 } }
   }
-\NewDocumentCommand{\zthmcnt}{m}
+\tl_new:N   \g__ztex_thm_toc_prefix_tl
+\tl_new:N   \l__ztex_thm_target_tl
+\tl_new:N   \g__ztex_thm_toc_level_tl
+\tl_gset:Nn \g__ztex_thm_toc_level_tl { subsection }
+
+\zlog_define:nnn { thm } { icons-require-library }
+  { Theorem~icon~configuration~requires~\string\ztexloadlib{thm}. }
+
+\cs_new_protected:Npn \__zthm_icon_dispatch_set:n #1
+  { \zlog_warn:nn { thm } { icons-require-library } }
+\cs_new_protected:Npn \__zthm_icon_dispatch_clear:
+  { \zlog_warn:nn { thm } { icons-require-library } }
+
+\ztex_keys_define:nn { thm }
   {
-    \group_begin:
-      \ztex_keys_set:nn {thm/cnt}{#1}
-    \group_end:
+    style .code:n =
+      {
+        \tl_gset:Nn \g__ztex_thm_style_tl { #1 }
+        \ztool_if_preamble:T
+          {
+            \tl_if_exist:cT { g__ztex_thm_style_#1_preamble_tl }
+              { \tl_use:c { g__ztex_thm_style_#1_preamble_tl } }
+          }
+      },
+    lang .code:n =
+      {
+        \bool_gset_true:N \g__zthm_lang_explicit_bool
+        \tl_gset:Nn \g__ztex_lang_math_tl { #1 }
+        \__zthm_sync_name_prop:
+      },
+    share .bool_gset:N = \g__ztex_thm_cntshare_bool,
+    share .initial:n = { false },
+    share .default:n = { true },
+    parent .code:n =
+      {
+        \tl_gset:Nn \g__ztex_thm_cntparent_tl { #1 }
+        \bool_gset_true:N \g__zthm_parent_explicit_bool
+      },
+    toc-level .tl_gset:N = \g__ztex_thm_toc_level_tl,
+    toc-prefix .code:n =
+      { \tl_gset:Nn \g__ztex_thm_toc_prefix_tl { \exp_not:n { #1 } } },
+    toc-symbols .code:n =
+      { \prop_gput_from_keyval:Nn \g_ztex_thm_toc_symbols_prop { #1 } },
+    clear-toc-symbols .code:n = { \prop_gclear:N \g_ztex_thm_toc_symbols_prop },
+    clear-toc-symbols .value_forbidden:n = true,
+    title-inline .bool_gset:N = \g__ztex_thm_title_inline_bool,
+    title-inline .default:n = { true },
+    icons .code:n = { \__zthm_icon_dispatch_set:n { #1 } },
+    clear-icons .code:n = { \__zthm_icon_dispatch_clear: },
+    clear-icons .value_forbidden:n = true,
   }
-\@onlypreamble\zthmcnt
-% thm env warper
-\cs_new:Npn \__ztex_thm_wrap_start:nnn #1#2#3 
+
+\bool_new:N \g__zthm_auto_qed_bool
+\bool_gset_true:N \g__zthm_auto_qed_bool
+\str_new:N  \g__zthm_qed_pos_str
+\str_gset:Nn \g__zthm_qed_pos_str { right }
+\dim_new:N  \g__zthm_qed_xshift_dim
+\dim_gzero:N \g__zthm_qed_xshift_dim
+\dim_new:N  \g__zthm_qed_yshift_dim
+\dim_gzero:N \g__zthm_qed_yshift_dim
+\ztex_keys_define:nn { thm }
+  {
+    auto-qed   .bool_gset:N = \g__zthm_auto_qed_bool,
+    auto-qed   .default:n   = true,
+    qed-symbol .code:n      = { \renewcommand{\qedsymbol}{#1} },
+    qed-pos    .choices:nn  = { right, left }
+      { \str_gset:Ne \g__zthm_qed_pos_str { \tl_use:N \l_keys_choice_tl } },
+    qed-xshift .dim_gset:N  = \g__zthm_qed_xshift_dim,
+    qed-yshift .dim_gset:N  = \g__zthm_qed_yshift_dim,
+  }
+\NewDocumentCommand \zsetupthm { m }
+  { \ztex_keys_set:nn { thm } { #1 } }
+
+\cs_new:Npn \__ztex_thm_wrap_start:nnn #1#2#3
   {
     \def\thm@tmp@name{#1}
-    \def\thm@tmp@color{\tl_use:c {l__ztex_#1_color_tl}}
+    \edef\thm@tmp@color{\zcolor_use:n { thm/#1 }}
     \__ztex_thm_theorem_title_gen:nnn {#1}{#2}{#3}
+    \tl_clear:N \l__ztex_thm_target_tl
+    \zref_links_active:T
+      { \tl_set:Ne \l__ztex_thm_target_tl { \@currentHref } }
     \tl_if_exist:cTF
       { g__ztex_thm_style_\g__ztex_thm_style_tl _option_tl }
       { \tl_use:c {g__ztex_thm_style_\g__ztex_thm_style_tl _option_tl} }
-      { \ztex_msg_error:n {mathEnv-style} }
+      { \zlog_error:nnV { thm } { style-unknown } \g__ztex_thm_style_tl }
     \tl_if_exist:cTF
       { g__ztex_thm_style_\g__ztex_thm_style_tl _begin_tl }
       { \tl_use:c {g__ztex_thm_style_\g__ztex_thm_style_tl _begin_tl} }
-      { \ztex_msg_error:n {mathEnv-style} }
+      { \zlog_error:nnV { thm } { style-unknown } \g__ztex_thm_style_tl }
   }
-\tl_new:N \l__ztex_thm_toc_prefix_tl
-\newcommand\zthmtocprefix[1]
+\cs_new:Npn \__ztex_thm_wrap_end:n #1
   {
-    \tl_set:Nn \l__ztex_thm_toc_prefix_tl
-      { \exp_not:n {#1} }
-  }
-\@onlypreamble\zthmtocprefix
-\cs_new:Npn \__ztex_thm_wrap_end:n #1 
-  {
-    \tl_if_exist:cTF 
+    \tl_if_exist:cTF
       { g__ztex_thm_style_\g__ztex_thm_style_tl _end_tl }
       { \tl_use:c {g__ztex_thm_style_\g__ztex_thm_style_tl _end_tl} }
-      { \ztex_msg_error:n {mathEnv-style} }
-    \zsect_add_theorem_line:eeoe
+      { \zlog_error:nnV { thm } { style-unknown } \g__ztex_thm_style_tl }
+    \bool_if:NF \l__zthm_restating_bool
+      {
+    \zsect_add_theorem_line:eene
       { \g__ztex_thm_toc_level_tl }
       {
         {
-          \exp_not:N \l__ztex_thm_toc_prefix_tl
-          \exp_not:n 
-            { 
-              \prop_item:Nn \g_ztex_thm_toc_symbols_prop
-                { #1 }
+          % Keep the prefix's existing write / shipout protection. Resolve
+          % only the symbol here, then serialize its tokens at the write
+          % boundary so \; keeps its spelling for ignore.name.
+          \exp_not:N \g__ztex_thm_toc_prefix_tl
+          \exp_not:N \tl_to_str:n
+            {
+              \prop_item:Nn \g_ztex_thm_toc_symbols_prop { #1 }
             }
         }
         { \g__ztex_thm_theorem_title_tl }
       }
       { \thepage }
-      { zthm@#1.\zthmnumber }
+      { \l__ztex_thm_target_tl }
+      }
   }
 
 % thm theorem title interface
@@ -425,21 +392,29 @@
             \exp_not:n {\exp_not:n {#2}}
           ##2 }
       }
-    \bool_if:NTF \g__ztex_thm_cntshare_bool
+    \bool_if:NTF \l__zthm_restating_bool
       {
-        \cs_set:Npn \zthmnumber 
+        \cs_set:Npe \zthmnumber { \tl_use:N \l__zthm_frozen_num_tl }
+      }
+      {
+        \bool_if:NTF \g__ztex_thm_cntshare_bool
           {
-            \cs:w the\g__ztex_thm_cntparent_tl
-              \cs_end:.\arabic{ztex@thm@sharecnt}
+            \cs_set:Npn \zthmnumber
+              {
+                \cs:w the\g__ztex_thm_cntparent_tl
+                  \cs_end:.\arabic{ztex@thm@sharecnt}
+              }
+            \refstepcounter{ztex@thm@sharecnt}
           }
-          \refstepcounter{ztex@thm@sharecnt}
-      }{
-        \cs_set:Npn \zthmnumber 
           {
-            \cs:w the\g__ztex_thm_cntparent_tl
-              \cs_end:.\arabic{#1}
+            \cs_set:Npn \zthmnumber
+              {
+                \cs:w the\g__ztex_thm_cntparent_tl
+                  \cs_end:.\arabic{#1}
+              }
+            \refstepcounter{#1}
           }
-        \refstepcounter{#1}
+        \tl_gset:Ne \g__zthm_last_num_tl { \zthmnumber }
       }
     \tl_gset:Nn \g__ztex_thm_theorem_title_tl 
       {
@@ -466,8 +441,8 @@
       {
         {\prop_item:cn {g__ztex_thm_name_prop}{#1}}
       }
-    \def\thmproof@tmp@color
-      { \tl_use:c {l__ztex_#1_color_tl} }
+    \edef\thmproof@tmp@color
+      { \zcolor_use:n { thm/#1 } }
     \tl_gset:Nn \g__ztex_thm_proof_title_tl
       {
         \zthmname #2
@@ -488,16 +463,16 @@
   { \noindent }
 \tl_gset:Nn \g__ztex_thm_theorem_title_before_tl 
   { \noindent }
-\NewDocumentCommand{\zthmtitlebefore}{O{theorem}m}
+\NewDocumentCommand { \zsetupthmbefore } { O{theorem} +m }
   {
-    \tl_gset:cn {g__ztex_thm_#1_title_before_tl} 
+    \tl_gset:cn { g__ztex_thm_#1_title_before_tl }
       { #2 }
   }
 \newcommand{\zthm@title@before}[1]
   {
     \tl_use:c {g__ztex_thm_#1_title_before_tl}
   }
-\NewDocumentCommand{\zthmtitleformat}{sO{theorem}m}
+\NewDocumentCommand { \zsetupthmtitle } { s O{theorem} m }
   {
     \IfBooleanTF{#1}
       {
@@ -524,7 +499,7 @@
           }
       }
   }
-\@onlypreamble\zthmtitleformat
+\@onlypreamble\zsetupthmtitle
 \newcommand\zthmnotemptyTF[2]
   {
     \tl_if_empty:eTF {\zthmnote{}{}}
@@ -533,7 +508,7 @@
   }
 
 
-% ==> Thm tocline interface
+% Theorem TOC line registration and typesetting interface.
 % NOTE: thm tocline relies on 'sect' module
 \NewDocumentCommand\zthmtocstop{}
   {
@@ -545,7 +520,7 @@
       { }
   }
 \cs_generate_variant:Nn \zsect_add_theorem_line:nnnn 
-  { eeoe, nnee, nnoe }
+  { eeoe, nnee, nnoe, eene, nnne }
 \ztex_keys_define:nn { thm/add }
   {
     name      .tl_set:N  = \l__ztex_add_thm_toc_name_tl,
@@ -565,7 +540,7 @@
     \MakeLinkTarget*{\zthmtoc@tmp@target}
     \group_begin:
     \ztex_keys_set:nn {thm/add}{#2}
-    \zsect_add_theorem_line:nnoe {#1}
+    \zsect_add_theorem_line:nnne {#1}
       {
         { \l__ztex_add_thm_toc_name_tl }
         { \l__ztex_add_thm_toc_title_tl }
@@ -575,69 +550,107 @@
     \group_end:
   }
 
-\tl_new:N \g__ztex_thm_toc_level_tl
-\tl_set:Nn \g__ztex_thm_toc_level_tl {subsection}
-\NewDocumentCommand{\zthmtoclevel}{m}
-  {
-    \tl_gset:Nn \g__ztex_thm_toc_level_tl {#1}
-  }
-\@onlypreamble\zthmtoclevel
 \NewDocumentCommand{\zthmtoc}{O{}}
   {
     \group_begin:
-    \exp_after:wN \exp_args:Nc \exp_after:wN \ztocformat
+    \exp_after:wN \exp_args:Nc \exp_after:wN \zsetuptocformat
       \exp_after:wN { \g__ztex_thm_toc_level_tl }{ #1 }
     \ztoc_table_typeset:Nn \g_ztoc_lom_seq {  }
     \group_end:
   }
-% thm toc symbols
-\prop_new:N \g_ztex_thm_toc_symbols_prop 
-\prop_set_from_keyval:Nn \g_ztex_thm_toc_symbols_prop
+% Theorem TOC symbol registry configured via \zsetupthm{toc-symbols=...}.
+\prop_new:N \g_ztex_thm_toc_symbols_prop
+
+% Theorem and proof environment registration and definitions.
+\prop_new:N \g__zref_thm_plurals_prop
+\cs_new_protected:Npn \zthm_set_plurals:n #1
+  { \prop_gput_from_keyval:Nn \g__zref_thm_plurals_prop { #1 } }
+\cs_new:Npn \__zref_thm_name:nn #1#2
+  {\prop_if_in:cnTF {g__ztex_thm_name_#1_prop}{#2}
+    {\prop_item:cn {g__ztex_thm_name_#1_prop}{#2}}
+    {#2}}
+\cs_new_protected:Npn \__zref_thm_register:n #1
   {
-    axiom       = { \textbf{A}\; },
-    definition  = { \textbf{D}\; },
-    theorem     = { \textbf{T}\; },
-    lemma       = { \textbf{L}\; },
-    corollary   = { \textbf{C}\; },
-    proposition = { \textbf{P}\; },
-    remark      = { \textbf{R}\; },
-  }
-\NewDocumentCommand{\zthmtocsym}{m}
-  {
-    \ztex_label_hook_preamble_last:nn 
-      { ztex-thmtocsym-setup-user }
+    \prop_if_in:NnF \g__zref_types_prop { #1 }
+      { \zref_type_new:nn { #1 } { } }
+    \exp_args:Nne \zsetupreftype { #1 }
       {
-        \prop_gput_from_keyval:Nn 
-          \g_ztex_thm_toc_symbols_prop 
-          { #1 }
+        name-cn={ \__zref_thm_name:nn { cn } { #1 } },
+        plural-cn={ \__zref_thm_name:nn { cn } { #1 } },
+        name-en={ \__zref_thm_name:nn { en } { #1 } },
+        plural-en={
+          \prop_if_in:NnTF \g__zref_thm_plurals_prop { #1 }
+            { \prop_item:Nn \g__zref_thm_plurals_prop { #1 } }
+            { \__zref_thm_name:nn { en } { #1 } }
+        }
+      }
+    \cs_if_exist:cTF { c@#1 }
+      { \zref_counter_register:nn { #1 } { } }
+      {
+        \zref_counter_register:ee { #1 }
+          { parent = { \g__ztex_thm_cntparent_tl } }
       }
   }
-\NewDocumentCommand{\zthmtocsymrm}{}
-  { 
-    \prop_gclear:N \g_ztex_thm_toc_symbols_prop
+\tl_new:N \l__zthm_eff_parent_tl
+\cs_new_protected:Npn \__zthm_resolve_parent:
+  {
+    \tl_set_eq:NN \l__zthm_eff_parent_tl \g__ztex_thm_cntparent_tl
+    \tl_if_empty:NF \l__zthm_eff_parent_tl
+      {
+        \cs_if_exist:cF { c@ \l__zthm_eff_parent_tl }
+          {
+            \tl_clear:N \l__zthm_eff_parent_tl
+            \bool_if:NF \g__zthm_parent_explicit_bool
+              {
+                \tl_set:Ne \l_tmpa_tl { \clist_item:Nn \g_zsect_level_clist { 2 } }
+                \bool_lazy_and:nnTF
+                  { ! \tl_if_empty_p:N \l_tmpa_tl }
+                  { \cs_if_exist_p:c { c@ \l_tmpa_tl } }
+                  { \tl_set_eq:NN \l__zthm_eff_parent_tl \l_tmpa_tl }
+                  {
+                    \tl_set:Ne \l_tmpa_tl { \clist_item:Nn \g_zsect_level_clist { 1 } }
+                    \bool_lazy_and:nnT
+                      { ! \tl_if_empty_p:N \l_tmpa_tl }
+                      { \cs_if_exist_p:c { c@ \l_tmpa_tl } }
+                      { \tl_set_eq:NN \l__zthm_eff_parent_tl \l_tmpa_tl }
+                  }
+              }
+          }
+      }
   }
-\@onlypreamble\zthmtocsym
-\@onlypreamble\zthmtocsymrm
-
-
-% ==> thm env definition
+\cs_new_protected:Npn \__zthm_setup_counter:n #1
+  {
+    \zcnt_safe_new:nn { #1 } { }
+    \zcnt_if_explicit:nF { #1 }
+      {
+        \__zthm_resolve_parent:
+        \zcnt_set_within:eee { #1 }
+          { \l__zthm_eff_parent_tl } { true }
+        \tl_if_empty:VTF \l__zthm_eff_parent_tl
+          { \zcnt_to_arabic:n { #1 } }
+          {
+            \exp_after:wN \def \cs:w the#1 \cs_end:
+              {
+                \cs:w the \l__zthm_eff_parent_tl \cs_end:
+                  .\arabic{#1}
+              }
+          }
+      }
+  }
 % theorem-like env
 \cs_new_protected:Npn \zthm_theorem_env_setup:n #1
-  {% #1:env name; #2:env title seperator
-    \zcnt_safe_new:oo { #1 }
-      { \g__ztex_thm_cntparent_tl }
-    \exp_after:wN \def\cs:w the#1\cs_end:
-      {
-        \cs:w the\g__ztex_thm_cntparent_tl\cs_end:
-          .\arabic{#1}
-      }
-    \__ztex_cref_math_env:n { #1 }
+  {
+    \__zthm_setup_counter:n { #1 }
+    \__zref_thm_register:n { #1 }
     \DeclareDocumentEnvironment{#1}{O{}}
       {
         \UseHook{ztex/thm-theorem/before}
         \UseHook{ztex/thm-theorem-#1/before}
         \__ztex_thm_wrap_start:nnn {#1}{##1}{\ }
-        \MakeLinkTarget*{zthm@#1.\zthmnumber}
+        \tl_set_eq:NN \@currentHref \l__ztex_thm_target_tl
+        \protected@edef \@currentlabel {\zthmnumber}
+        \cs_set:Npn \@currentlabelname {##1}
+        \zref_context_set:nn {#1}{}
         \bool_if:NT \g__ztex_thm_title_inline_bool 
           {
             \group_begin:
@@ -656,57 +669,55 @@
         \UseHook{ztex/thm-theorem-#1/after}
       }
   }
-\ztex_label_hook_preamble_last:nn 
-  { ztex-thmptheorem-setup-inner }
+\cs_new_protected:Npn \__zthm_commit_setup:
   {
-    \zcnt_safe_new:oo
-      { ztex@thm@sharecnt }
-      { \g__ztex_thm_cntparent_tl }
-    \def\theztex@thm@sharecnt
-      {
-        \cs:w the\g__ztex_thm_cntparent_tl\cs_end:
-          .\arabic{ztex@thm@sharecnt}
-      }
-    \clist_map_inline:Nn \g__ztex_thm_theorem_clist 
-      {
-        \zthm_theorem_env_setup:n {#1}
-      }
+    \__zthm_setup_counter:n { ztex@thm@sharecnt }
+    \zref_counter_register:nn { ztex@thm@sharecnt } { type = theorem }
+    \clist_map_inline:Nn \g__ztex_thm_theorem_clist
+      { \zthm_theorem_env_setup:n { ##1 } }
+    \clist_map_inline:Nn \g__ztex_thm_proof_clist
+      { \zthm_proof_env_setup:n { ##1 } }
   }
+\ztex_commit_hook_gput:nnn { structure }
+  { ztex/thm/setup }
+  { \__zthm_commit_setup: }
 
 % proof-like env
-\newcommand{\qedsymbol}{\ensuremath{\square}}
+\newcommand{\qedsymbol}
+  {%
+    \leavevmode
+    \hbox to.77778em{\hfil\vrule
+      \vbox to.675em{\hrule width.6em\vfil\hrule}\vrule\hfil}%
+  }
 \cs_new_protected:Npn \zthm_proof_env_setup:n #1
-  {% #1:env name; #2:env title seperator
-    \DeclareDocumentEnvironment{#1}{O{}}
+  {% #1:env name
+    \__zref_thm_register:n {#1}
+    \DeclareDocumentEnvironment{#1}{O{} D(){}}
       {
         \UseHook{ztex/thm-proof/before}
         \UseHook{ztex/thm-proof-#1/before}
         \__ztex_thm_proof_title_gen:nn {#1}{\,} 
+        \MakeLinkTarget[ztex-proof]{}
+        \cs_set:Npn \@currentcounter {}
+        \cs_set:Npn \@currentlabel {}
+        \protected@edef \@currentlabelname
+          {\prop_item:cn {g__ztex_thm_name_prop}{#1}}
+        \zref_context_set:nn {#1}{numbered=false}
         \group_begin:
           \zthm@title@before{proof}
           \__ztex_thm_proof_title:
         \group_end:
         \UseHook{ztex/thm-proof/begin}
         \UseHook{ztex/thm-proof-#1/begin}
-        \tl_set:Nn \l__thm_proof_name_tl {#1} 
+        \tl_set:Nn \l__thm_proof_name_tl {#1}
+        \__zthm_qed_proof_begin:nn {#1} {##2}
         \tl_trim_spaces:n
       }{
         \UseHook{ztex/thm-proof/end}
         \UseHook{ztex/thm-proof-#1/end}
-        \str_if_eq:VnTF \l__thm_proof_name_tl 
-          { proof }
-          { \hfill\qedsymbol\par }
-          { \par }
+        \__zthm_qed_proof_end:
         \UseHook{ztex/thm-proof/after}
         \UseHook{ztex/thm-proof-#1/after}
-      }
-  }
-\ztex_label_hook_preamble_last:nn
-  { ztex-thmprooof-setup-inner }
-  {
-    \clist_map_inline:Nn \g__ztex_thm_proof_clist 
-      {
-        \zthm_proof_env_setup:n { #1 }
       }
   }
 
@@ -724,9 +735,9 @@
       { zthm_#1_env_setup:n  }
       { #2 }
   }
-\NewDocumentCommand{\zthmenvset}{mm}
+\NewDocumentCommand{\zsetupthmenv}{mm}
   {
-    \zcmd_if_preamble:TF
+    \ztool_if_preamble:TF
       {
         \exp_args:Nc \zthm_envnew_var_init:Nnn
           { g__ztex_thm_name_\g__ztex_lang_math_tl _prop }
@@ -743,7 +754,7 @@
   }
 
 
-% ==> thm theorem-like env hook interface
+% Hook registration interface for theorem and proof environments.
 % general thm hook
 \NewHook{ztex/thm-theorem/before}
 \NewHook{ztex/thm-theorem/begin}
@@ -813,7 +824,7 @@
   }
 
 % users' interface of thm hook
-\NewDocumentCommand{\zthmhook}{sO{theorem}m}
+\NewDocumentCommand{\zsetupthmhook}{sO{theorem}m}
   {
     \exp_args:Neee \__ztex_thm_hook_parser_setup:nnn
       { \IfBooleanTF{#1}{\c_true_bool}{\c_false_bool} }
@@ -824,7 +835,7 @@
       \__ztex_thm_hook_parser:nn
       { #3 }
   }
-\NewDocumentCommand{\zthmproofhook}{sO{proof}m}
+\NewDocumentCommand{\zsetupthmproofhook}{sO{proof}m}
   {
     \exp_args:Neee \__ztex_thm_hook_parser_setup:nnn
       { \IfBooleanTF{#1}{\c_true_bool}{\c_false_bool} }
@@ -832,33 +843,241 @@
       { \IfValueT{#2}{#2} }
     \keyval_parse:NNn
       \use_none:n
-      \__ztex_thm_hook_parser:nn 
+      \__ztex_thm_hook_parser:nn
       { #3 }
   }
 \hook_gput_code:nnn {ztex/thm-theorem/before}
   {thm-theorem-before-par}{\par}
 \hook_gput_code:nnn {ztex/thm-proof/before}
   {thm-proof-before-par}{\par}
-\NewDocumentCommand{\zthmbefore}{O{theorem}+m}
+
+
+% Theorem content storage and restatement (F03).
+\bool_new:N \l__zthm_restating_bool
+\tl_new:N   \l__zthm_frozen_num_tl
+\tl_new:N   \g__zthm_last_num_tl
+\prop_new:N \g__zthm_store_env_prop
+\prop_new:N \g__zthm_store_note_prop
+\prop_new:N \g__zthm_store_body_prop
+\prop_new:N \g__zthm_store_num_prop
+\prop_new:N \g__zthm_store_done_prop
+\tl_new:N   \l__zthm_restate_env_tl
+\tl_new:N   \l__zthm_restate_note_tl
+\tl_new:N   \l__zthm_restate_body_tl
+\tl_new:N   \l__zthm_restate_done_tl
+
+\cs_generate_variant:Nn \prop_gput:Nnn { NnV, Nne }
+\cs_generate_variant:Nn \prop_get:NnNT { NeNT }
+\cs_generate_variant:Nn \iow_now:Nn { ce }
+
+\NewDocumentCommand \zthmifrestatingTF { +m +m }
+  { \bool_if:NTF \l__zthm_restating_bool { #1 } { #2 } }
+\NewDocumentCommand \zthmifrestatingT { +m }
+  { \bool_if:NT \l__zthm_restating_bool { #1 } }
+\NewDocumentCommand \zthmifrestatingF { +m }
+  { \bool_if:NF \l__zthm_restating_bool { #1 } }
+
+\cs_new_protected:Npn \__zthm_store_run_env:nnn #1#2#3
   {
-    \hook_gremove_code:nn {ztex/thm-#1/before}
-      {thm-#1-before-par}
-    \hook_gput_code:nnn {ztex/thm-#1/before}
-      {thm-#1-before}{#2}
+    \tl_if_empty:nTF { #2 }
+      { \begin{#1} #3 \end{#1} }
+      { \begin{#1}[#2] #3 \end{#1} }
   }
-\@onlypreamble\zthmbefore
+\cs_generate_variant:Nn \__zthm_store_run_env:nnn { VVV }
 
+\NewDocumentEnvironment { zthmstore } { O{} m m +b }
+  {
+    \prop_gput:Nnn \g__zthm_store_env_prop  { #3 } { #2 }
+    \prop_gput:Nnn \g__zthm_store_note_prop { #3 } { #1 }
+    \prop_gput:Nnn \g__zthm_store_body_prop { #3 } { #4 }
+    \__zthm_store_run_env:nnn { #2 } { #1 } { #4 }
+    \prop_gput:NnV \g__zthm_store_num_prop  { #3 } \g__zthm_last_num_tl
+    \prop_gput:Nnn \g__zthm_store_done_prop { #3 } { true }
+  }
+  { }
 
-% ==> ztex thm hooks seq order
-\DeclareHookRule{env/document/before}
-  {ztex-thmenv-setup-user}
-  {<}
-  {ztex-thmptheorem-setup-inner}
-\DeclareHookRule{env/document/before}
-  {ztex-thmenv-setup-user}
-  {<}
-  {ztex-thmprooof-setup-inner}
-\DeclareHookRule{env/document/before}
-  {ztex-thmenv-setup-user}
-  {<}
-  {ztex-thmtocsym-setup-user}
+\NewDocumentEnvironment { zthmstore* } { O{} m m +b }
+  {
+    \prop_gput:Nnn \g__zthm_store_env_prop  { #3 } { #2 }
+    \prop_gput:Nnn \g__zthm_store_note_prop { #3 } { #1 }
+    \prop_gput:Nnn \g__zthm_store_body_prop { #3 } { #4 }
+    \prop_gput:Nnn \g__zthm_store_done_prop { #3 } { false }
+  }
+  { }
+
+\NewDocumentCommand \zthmrestate { m }
+  {
+    \prop_get:NnNTF \g__zthm_store_env_prop { #1 } \l__zthm_restate_env_tl
+      {
+        \prop_get:NnN \g__zthm_store_note_prop { #1 } \l__zthm_restate_note_tl
+        \prop_get:NnN \g__zthm_store_body_prop { #1 } \l__zthm_restate_body_tl
+        \prop_get:NnN \g__zthm_store_done_prop { #1 } \l__zthm_restate_done_tl
+        \str_if_eq:VnTF \l__zthm_restate_done_tl { true }
+          {
+            \group_begin:
+              \bool_set_true:N \l__zthm_restating_bool
+              \prop_get:NnN \g__zthm_store_num_prop { #1 } \l__zthm_frozen_num_tl
+              \cs_set_protected:Npn \label ##1 { }
+              \__zthm_store_run_env:VVV
+                \l__zthm_restate_env_tl
+                \l__zthm_restate_note_tl
+                \l__zthm_restate_body_tl
+            \group_end:
+          }
+          {
+            \__zthm_store_run_env:VVV
+              \l__zthm_restate_env_tl
+              \l__zthm_restate_note_tl
+              \l__zthm_restate_body_tl
+            \prop_gput:NnV \g__zthm_store_num_prop  { #1 } \g__zthm_last_num_tl
+            \prop_gput:Nnn \g__zthm_store_done_prop { #1 } { true }
+          }
+      }
+      {
+        \zlog_error:nnn { thm } { store-unknown } { #1 }
+      }
+  }
+\zlog_define:nnn { thm } { store-unknown }
+  { Stored~theorem~`#1'~not~found. }
+
+% Single-pass, package-independent QED placement with global and per-environment overrides.
+\bool_new:N \l__zthm_qed_auto_bool
+\bool_new:N \l__zthm_qed_suppressed_bool
+\str_new:N  \l__zthm_qed_pos_str
+\dim_new:N  \l__zthm_qed_xshift_dim
+\dim_new:N  \l__zthm_qed_yshift_dim
+\tl_new:N   \l__zthm_qed_symbol_tl
+\bool_new:N \l__zthm_qed_symbol_custom_bool
+\dim_new:N  \l__zthm_qed_prevdepth_dim
+\skip_new:N \l__zthm_qed_lastskip_skip
+
+\ztex_keys_define:nn { thm / qed }
+  {
+    auto       .bool_set:N = \l__zthm_qed_auto_bool,
+    auto       .default:n  = true,
+    auto-qed   .bool_set:N = \l__zthm_qed_auto_bool,
+    auto-qed   .default:n  = true,
+    no-qed     .code:n     = { \bool_set_true:N \l__zthm_qed_suppressed_bool },
+    no-qed     .value_forbidden:n = true,
+    pos        .choices:nn = { right, left }
+      { \str_set:Ne \l__zthm_qed_pos_str { \tl_use:N \l_keys_choice_tl } },
+    qed-pos    .choices:nn = { right, left }
+      { \str_set:Ne \l__zthm_qed_pos_str { \tl_use:N \l_keys_choice_tl } },
+    xshift     .dim_set:N  = \l__zthm_qed_xshift_dim,
+    qed-xshift .dim_set:N  = \l__zthm_qed_xshift_dim,
+    yshift     .dim_set:N  = \l__zthm_qed_yshift_dim,
+    qed-yshift .dim_set:N  = \l__zthm_qed_yshift_dim,
+    symbol     .code:n     =
+      {
+        \tl_set:Nn \l__zthm_qed_symbol_tl { #1 }
+        \bool_set_true:N \l__zthm_qed_symbol_custom_bool
+      },
+    qed-symbol .code:n     =
+      {
+        \tl_set:Nn \l__zthm_qed_symbol_tl { #1 }
+        \bool_set_true:N \l__zthm_qed_symbol_custom_bool
+      },
+  }
+
+\NewDocumentCommand \znoqed { }
+  { \bool_set_true:N \l__zthm_qed_suppressed_bool }
+
+\cs_new_protected:Npn \__zthm_qed_proof_begin:nn #1#2
+  {
+    \str_if_eq:nnTF { #1 } { proof }
+      { \bool_set_eq:NN \l__zthm_qed_auto_bool \g__zthm_auto_qed_bool }
+      { \bool_set_false:N \l__zthm_qed_auto_bool }
+    \bool_set_false:N \l__zthm_qed_suppressed_bool
+    \str_set_eq:NN \l__zthm_qed_pos_str \g__zthm_qed_pos_str
+    \dim_set_eq:NN \l__zthm_qed_xshift_dim \g__zthm_qed_xshift_dim
+    \dim_set_eq:NN \l__zthm_qed_yshift_dim \g__zthm_qed_yshift_dim
+    \tl_clear:N \l__zthm_qed_symbol_tl
+    \bool_set_false:N \l__zthm_qed_symbol_custom_bool
+    \tl_if_blank:nF { #2 }
+      { \ztex_keys_set:nn { thm / qed } { #2 } }
+    \bool_if:nT { \l__zthm_qed_auto_bool && !\l__zthm_qed_suppressed_bool }
+      { \int_set:Nn \postdisplaypenalty { 10000 } }
+  }
+
+\cs_new_protected:Npn \__zthm_qed_box:
+  {
+    \box_move_up:nn { \l__zthm_qed_yshift_dim }
+      {
+        \hbox:n
+          {
+            \bool_if:NTF \l__zthm_qed_symbol_custom_bool
+              { \tl_use:N \l__zthm_qed_symbol_tl }
+              { \qedsymbol }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zthm_qed_place_vmode:
+  {
+    \dim_set:Nn \l__zthm_qed_prevdepth_dim { \prevdepth }
+    \dim_compare:nNnT { \l__zthm_qed_prevdepth_dim } < { -999pt }
+      { \dim_zero:N \l__zthm_qed_prevdepth_dim }
+    \skip_set:Nn \l__zthm_qed_lastskip_skip { \lastskip }
+    \skip_if_eq:nnF { \l__zthm_qed_lastskip_skip } { \c_zero_skip }
+      { \nobreak \vskip -\l__zthm_qed_lastskip_skip }
+    \nointerlineskip
+    \nobreak
+    \moveright \@totalleftmargin
+    \vbox to 0pt
+      {
+        \vss
+        \hbox to \linewidth
+          {
+            \str_if_eq:VnTF \l__zthm_qed_pos_str { left }
+              {
+                \kern \l__zthm_qed_xshift_dim
+                \__zthm_qed_box:
+                \hfil
+              }
+              {
+                \hfil
+                \__zthm_qed_box:
+                \kern -\l__zthm_qed_xshift_dim
+              }
+          }
+        \kern \l__zthm_qed_prevdepth_dim
+      }
+    \skip_if_eq:nnF { \l__zthm_qed_lastskip_skip } { \c_zero_skip }
+      { \penalty 0 \vskip \l__zthm_qed_lastskip_skip }
+    \par
+  }
+
+\cs_new_protected:Npn \__zthm_qed_proof_end:
+  {
+    \bool_if:nTF { \l__zthm_qed_auto_bool && !\l__zthm_qed_suppressed_bool }
+      {
+        \mode_if_horizontal:TF
+          {
+            \unskip
+            \int_compare:nNnTF { \lastnodetype } < { 0 }
+              {
+                \par
+                \__zthm_qed_place_vmode:
+              }
+              {
+                \str_if_eq:VnTF \l__zthm_qed_pos_str { left }
+                  {
+                    \par
+                    \__zthm_qed_place_vmode:
+                  }
+                  {
+                    \nobreak \hskip 1em plus 1fill
+                    \hbox:n
+                      {
+                        \__zthm_qed_box:
+                        \dim_compare:nNnF { \l__zthm_qed_xshift_dim } = { \c_zero_dim }
+                          { \kern -\l__zthm_qed_xshift_dim }
+                      }
+                    \par
+                  }
+              }
+          }
+          { \__zthm_qed_place_vmode: }
+      }
+      { \par }
+  }

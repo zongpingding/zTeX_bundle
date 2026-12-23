@@ -1,0 +1,312 @@
+% This is file 'ztex.page-layers.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { page } { layers }
+  { 2026/11/16 } { Logical~page~canvas~adapter }
+% This adapter hands the core an explicit record. The layer module never
+% reads page globals, advances marks, or loads layout/page/geometry.
+\tl_new:N \l__zpage_layers_tl
+\tl_new:N \g__zpage_next_layers_tl
+\tl_new:N \l__zpage_effective_layers_tl
+\tl_new:N \g__zpage_last_active_tl
+\tl_new:N \l__zpage_active_spec_tl
+\prop_new:N \l__zpage_layer_context_prop
+\seq_new:N \l__zpage_layer_members_seq
+\seq_new:N \l__zpage_active_members_seq
+\box_new:N \g__zpage_layer_background_box
+\box_new:N \g__zpage_layer_foreground_box
+\box_new:N \l__zpage_native_output_box
+\bool_new:N \l__zpage_layers_preparing_bool
+\bool_new:N \l__zpage_has_bg_bool
+\bool_new:N \l__zpage_has_fg_bool
+\bool_new:N \g__zpage_once_dirty_bool
+\dim_new:N \l__zpage_extend_inner_dim
+\dim_new:N \l__zpage_extend_outer_dim
+\dim_new:N \l__zpage_origin_x_dim
+\dim_new:N \l__zpage_origin_y_dim
+\zlayer_list_new:nn {ztex/page/active}{}
+\zlayer_list_new:nn {ztex/page/overlays}{}
+\zlayer_list_new:nn {ztex/page/once}{}
+% Additive page decorations do not replace a user's selected layer list.
+% Definitions and membership are global; use explicit remove for persistence.
+\cs_new_protected:Npn \zpage_overlay_add:nn #1#2
+  {
+    \__zpage_style_mutable:TF
+      {
+        \zlayer_list_add:nn {ztex/page/#1}{#2}
+        \str_if_eq:nnT {#1}{once}
+          { \bool_gset_true:N \g__zpage_once_dirty_bool }
+      }
+      {}
+  }
+\cs_new_protected:Npn \zpage_overlay_remove:n #1
+  {\__zpage_style_mutable:TF
+    {\zlayer_list_remove:nn {ztex/page/overlays}{#1}}{}}
+\NewDocumentCommand \zpageoverlayadd {m}{\zpage_overlay_add:nn {overlays}{#1}}
+\NewDocumentCommand \zthispageoverlayadd {m}{\zpage_overlay_add:nn {once}{#1}}
+\NewDocumentCommand \zpageoverlayremove {m}{\zpage_overlay_remove:n {#1}}
+\zlog_define:nnn { page } { page-layer-phase }
+  {Page~layer~lists~currently~accept~only~page-background~and~page-foreground;~'#1'~needs~the~page-style~frontend.}
+\zlog_define:nnn { page } { page-layer-busy }
+  {The~active~page~layer~selection~cannot~change~inside~its~rendering~callback.}
+\cs_new_protected:Npn \zpage_layers:n #1
+  {
+    \bool_if:NTF \l__zpage_layers_preparing_bool
+      {\zlog_error:nn { page } { page-layer-busy }}
+      {\zlayer_list_if_exist:nTF {#1}
+        {\tl_set:Ne \l__zpage_layers_tl {#1}}
+        {\zlog_error:nnnn { layer } { layer-missing }{list}{#1}}}
+  }
+\cs_new_protected:Npn \zpage_this_layers:n #1
+  {
+    \bool_if:NTF \l__zpage_layers_preparing_bool
+      {\zlog_error:nn { page } { page-layer-busy }}
+      {\zlayer_list_if_exist:nTF {#1}
+        {\tl_gset:Ne \g__zpage_next_layers_tl {#1}}
+        {\zlog_error:nnnn { layer } { layer-missing }{list}{#1}}}
+  }
+\NewDocumentCommand \zpagelayers {m}{\zpage_layers:n {#1}}
+\NewDocumentCommand \zthispagelayers {m}{\zpage_this_layers:n {#1}}
+\cs_new_protected:Npn \__zpage_native_prepare_footer:
+  {
+    \clist_map_inline:nn {height,depth}
+      {
+        \str_if_eq:eeF {\prop_item:Nn \l__zpage_native_prop {foot-##1}}{auto}
+          {
+            \__zpage_ctx_gset:ne {footer-##1}
+              {\dim_eval:n {\prop_item:Nn \l__zpage_native_prop {foot-##1}}}
+          }
+      }
+    \bool_if:nT
+      {
+        \dim_compare_p:n {\zpagecontext{footer-height}<=0pt}
+        || \dim_compare_p:n {\zpagecontext{footer-depth}<0pt}
+        || \dim_compare_p:n
+             {\zpagecontext{footer-depth}>\zpagecontext{footer-height}}
+      }
+      {
+        \zlog_error:nneee { page } { page-field-width }
+          {\zpagecontext{style}}{footer}{invalid~footer~height/depth}
+      }
+  }
+\cs_new_protected:Npn \__zpage_native_prepare_style:
+  {
+    \bool_set_true:N \l__zpage_native_bool
+    \bool_set_true:N \l__zpage_style_building_bool
+    \prop_set_eq:Nc \l__zpage_native_prop
+      {g__zpage_style_\l__zpage_style_id_tl _prop}
+    \__zpage_ctx_gset:ne {style-layers} {ztex/page/\l__zpage_style_id_tl}
+    \group_begin:
+      \normalfont\normalsize
+      \clist_map_inline:nn {head,foot}{\__zpage_native_extent:n {##1}}
+      \__zpage_native_prepare_footer:
+    \group_end:
+  }
+\cs_new_protected:Npn \__zpage_native_prepare:
+  {
+    \bool_set_false:N \l__zpage_native_bool
+    \bool_set_false:N \l__zpage_style_building_bool
+    \__zpage_ctx_gset:ne {text-left}
+      {
+        \str_if_eq:eeTF {\zpagecontext{sides}/\zpagecontext{parity}}{two/even}
+          {\zpagecontext{even-text-left}}{\zpagecontext{odd-text-left}}
+      }
+    \__zpage_ctx_gset:ne {head-baseline}
+      {\dim_eval:n {\zpagecontext{head-top}+\zpagecontext{head-height}}}
+    \__zpage_ctx_gset:nn {style-layers}{}
+    \clist_map_inline:nn {head,foot}
+      {
+        \__zpage_ctx_gset:ne {##1-left}{\zpagecontext{text-left}}
+        \__zpage_ctx_gset:ne {##1-width}{\zpagecontext{text-width}}
+        \dim_gzero:c {g__zpage_##1_height_dim}
+        \dim_gzero:c {g__zpage_##1_depth_dim}
+      }
+    \prop_get:NeNT \g__zpage_styles_prop {\zpagecontext{style}}
+      \l__zpage_style_id_tl
+      { \__zpage_native_prepare_style: }
+  }
+\cs_new_protected:Npn \__zpage_native_extent:n #1
+  {
+    \dim_set:Nn \l__zpage_extend_inner_dim
+      {\prop_item:Nn \l__zpage_native_prop {#1-extend-inner}}
+    \dim_set:Nn \l__zpage_extend_outer_dim
+      {\prop_item:Nn \l__zpage_native_prop {#1-extend-outer}}
+    \__zpage_ctx_gset:ne {#1-width}
+      {
+        \dim_eval:n
+          {\zpagecontext{text-width}
+            +\l__zpage_extend_inner_dim+\l__zpage_extend_outer_dim}
+      }
+    \__zpage_ctx_gset:ne {#1-left}
+      {
+        \dim_eval:n
+          {
+            \zpagecontext{text-left}
+            -\str_if_eq:eeTF {\zpagecontext{sides}/\zpagecontext{parity}}
+              {two/even}
+              {\l__zpage_extend_outer_dim}{\l__zpage_extend_inner_dim}
+          }
+      }
+    \dim_compare:nNnF {\zpagecontext{#1-width}}>{0pt}
+      {
+        \zlog_error:nneee { page } { page-field-width }
+          {\zpagecontext{style}}{#1}{row~width~must~be~positive}
+      }
+    \clist_map_inline:nn {rule-width,rule-gap,gap}
+      {
+        \__zpage_ctx_gset:ne {#1-##1}
+          {\dim_eval:n {\prop_item:Nn \l__zpage_native_prop {#1-##1}}}
+        \dim_compare:nNnT {\zpagecontext{#1-##1}}<{0pt}
+          {
+            \zlog_error:nneee { page } { page-field-width }
+              {\zpagecontext{style}}{#1-##1}{negative~length}
+          }
+      }
+  }
+\cs_new_protected:Npn \__zpage_layers_sync_active:
+  {
+    \tl_set:Ne \l__zpage_active_spec_tl
+      {\seq_use:Nn \l__zpage_active_members_seq {,}}
+    \tl_if_eq:NNF \l__zpage_active_spec_tl \g__zpage_last_active_tl
+      {
+        \exp_args:NnV \zlayer_list_set:nn {ztex/page/active}
+          \l__zpage_active_spec_tl
+        \tl_gset_eq:NN \g__zpage_last_active_tl \l__zpage_active_spec_tl
+      }
+  }
+\cs_new_protected:Npn \__zpage_layers_prepare:
+  {
+    \tl_set_eq:NN \l__zpage_effective_layers_tl \l__zpage_layers_tl
+    \tl_if_empty:NF \g__zpage_next_layers_tl
+      {
+        \tl_set_eq:NN \l__zpage_effective_layers_tl \g__zpage_next_layers_tl
+        \tl_gclear:N \g__zpage_next_layers_tl
+      }
+    \box_gclear:N \g__zpage_layer_background_box
+    \box_gclear:N \g__zpage_layer_foreground_box
+    \__zpage_ctx_gset:nV {layers} \l__zpage_effective_layers_tl
+    \seq_clear:N \l__zpage_active_members_seq
+    \bool_set_false:N \l__zpage_has_bg_bool
+    \bool_set_false:N \l__zpage_has_fg_bool
+    \bool_if:NT \l__zpage_native_bool
+      {\exp_args:Ne \__zpage_layers_append:n {\zpagecontext{style-layers}}}
+    \tl_if_empty:NF \l__zpage_effective_layers_tl
+      {\exp_args:NV \__zpage_layers_append:n \l__zpage_effective_layers_tl}
+    \__zpage_layers_append:n {ztex/page/overlays}
+    \bool_if:NT \g__zpage_once_dirty_bool
+      {
+        \__zpage_layers_append:n {ztex/page/once}
+        \zlayer_list_set:nn {ztex/page/once}{}
+        \bool_gset_false:N \g__zpage_once_dirty_bool
+      }
+    \__zpage_layers_sync_active:
+    \seq_if_empty:NF \l__zpage_active_members_seq
+      { \__zpage_layers_render_bg_fg: }
+  }
+\cs_new_protected:Npn \__zpage_layers_render_bg_fg:
+  {
+    \bool_set_true:N \l__zpage_layers_preparing_bool
+    \zpage_context_copy:N \l__zpage_layer_context_prop
+    \bool_if:NT \l__zpage_has_bg_bool
+      {
+        \hbox_gset:Nn \g__zpage_layer_background_box
+          {
+            \zlayer_render:nnN {ztex/page/active}
+              {page-background} \l__zpage_layer_context_prop
+          }
+      }
+    \bool_if:NT \l__zpage_has_fg_bool
+      {
+        \hbox_gset:Nn \g__zpage_layer_foreground_box
+          {
+            \zlayer_render:nnN {ztex/page/active}
+              {page-foreground} \l__zpage_layer_context_prop
+          }
+      }
+    \bool_set_false:N \l__zpage_layers_preparing_bool
+  }
+\cs_new_protected:Npn \__zpage_layers_append:n #1
+  {
+    \zlayer_list_get:nN {#1}\l__zpage_layer_members_seq
+    \seq_map_inline:Nn \l__zpage_layer_members_seq
+      {
+        \seq_if_in:NnTF \l__zpage_active_members_seq {##1}
+          {\zlog_error:nnn { layer } { layer-member }{##1}}
+          {
+            \seq_put_right:Nn \l__zpage_active_members_seq {##1}
+            \str_case_e:nnF {\zlayer_phase:n {##1}}
+              {
+                {page-background}{\bool_set_true:N \l__zpage_has_bg_bool}
+                {page-foreground}{\bool_set_true:N \l__zpage_has_fg_bool}
+              }
+              {
+                \bool_if:NF \l__zpage_native_bool
+                  {\zlog_error:nnn { page } { page-layer-phase }{##1}}
+              }
+          }
+      }
+  }
+% The kernel invokes these inside its own header/footer tagging sockets.
+% Translate the explicit paper canvas to the native text-left/baseline origin;
+% the resulting zero-size box never changes headheight, footskip or body flow.
+\cs_new_protected:Npn \__zpage_style_output:n #1
+  {
+    \bool_set_true:N \l__zpage_layers_preparing_bool
+    \group_begin:
+    \dim_set:Nn \l__zpage_origin_x_dim {\zpagecontext{text-left}}
+    \dim_set:Nn \l__zpage_origin_y_dim
+      {
+        \str_if_eq:nnTF {#1}{header}
+          {\zpagecontext{head-baseline}}{\zpagecontext{foot-baseline}}
+      }
+    \hbox_set:Nn \l__zpage_native_output_box
+      {
+        \kern-\l__zpage_origin_x_dim
+        \box_move_up:nn {\l__zpage_origin_y_dim}
+          {
+            \hbox:n
+              {
+                \zlayer_render:nnN {ztex/page/active}{#1}
+                  \l__zpage_layer_context_prop
+              }
+          }
+      }
+    \box_set_wd:Nn \l__zpage_native_output_box {0pt}
+    \box_set_ht:Nn \l__zpage_native_output_box {0pt}
+    \box_set_dp:Nn \l__zpage_native_output_box {0pt}
+    \box_use_drop:N \l__zpage_native_output_box
+    \hfil
+    \group_end:
+    \bool_set_false:N \l__zpage_layers_preparing_bool
+    \str_if_eq:nnT {#1}{footer}
+      {\bool_set_false:N \l__zpage_style_building_bool}
+  }
+\hook_gput_code:nnn {ztex/page/context}{ztex/layers}{\__zpage_layers_prepare:}
+\hook_gput_code:nnn {shipout/background}{ztex/layers}
+  {
+    \box_if_empty:NF \g__zpage_layer_background_box
+      {
+        \put(0,0){\box_use_drop:N \g__zpage_layer_background_box}
+        \box_gclear:N \g__zpage_layer_background_box
+      }
+  }
+\hook_gput_code:nnn {shipout/foreground}{ztex/layers}
+  {
+    \box_if_empty:NF \g__zpage_layer_foreground_box
+      {
+        \put(0,0){\box_use_drop:N \g__zpage_layer_foreground_box}
+        \box_gclear:N \g__zpage_layer_foreground_box
+      }
+  }

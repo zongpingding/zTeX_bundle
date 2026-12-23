@@ -1,0 +1,130 @@
+% This is file 'ztikz.library.error.tex' of ztex bundle.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztikz.library.error.tex}{2026/12/10}
+  {1.0.0}{Unified~error~handling~and~fallback~rendering~for~ztikz}
+
+\tl_new:N \l__ztikz_err_hash_tl
+\dim_new:N \l__ztikz_err_box_wd_dim
+
+% Extract a compact 8-character hash prefix for inline and box labels.
+\cs_new_protected:Npn \__ztikz_err_short_hash:nN #1#2
+  {
+    \tl_set:Ne #2 { \tl_to_str:n { #1 } }
+    \tl_trim_spaces:N #2
+    \tl_if_blank:VTF #2
+      { \tl_set:Nn #2 { none } }
+      {
+        \int_compare:nNnT { \tl_count:N #2 } > { 8 }
+          { \tl_set:Ne #2 { \tl_range:Nnn #2 { 1 } { 8 } } }
+      }
+  }
+\cs_generate_variant:Nn \__ztikz_err_short_hash:nN { VN }
+
+\prg_new_conditional:Npnn \__ztikz_err_if_strict: { p, T, F, TF }
+  {
+    \str_if_eq:VnTF \l__ztikz_err_mode_tl { error }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+
+\cs_new_protected:Npn \__ztikz_err_raise:n #1
+  {
+    \__ztikz_err_if_strict:TF
+      { \msg_error:nn { ztikz } { #1 } }
+      { \msg_warning:nn { ztikz } { #1 } }
+  }
+
+\cs_new_protected:Npn \__ztikz_err_raise:nn #1#2
+  {
+    \__ztikz_err_if_strict:TF
+      { \msg_error:nnn { ztikz } { #1 } { #2 } }
+      { \msg_warning:nnn { ztikz } { #1 } { #2 } }
+  }
+\cs_generate_variant:Nn \__ztikz_err_raise:nn { ne }
+
+\cs_new_protected:Npn \__ztikz_err_raise:nnn #1#2#3
+  {
+    \__ztikz_err_if_strict:TF
+      { \msg_error:nnnn { ztikz } { #1 } { #2 } { #3 } }
+      { \msg_warning:nnnn { ztikz } { #1 } { #2 } { #3 } }
+  }
+\cs_generate_variant:Nn \__ztikz_err_raise:nnn { nee }
+
+\cs_new_protected:Npn \__ztikz_err_raise:nnnn #1#2#3#4
+  {
+    \__ztikz_err_if_strict:TF
+      { \msg_error:nnnnn { ztikz } { #1 } { #2 } { #3 } { #4 } }
+      { \msg_warning:nnnnn { ztikz } { #1 } { #2 } { #3 } { #4 } }
+  }
+\cs_generate_variant:Nn \__ztikz_err_raise:nnnn { neee }
+
+% Compact inline box safe for both text and math modes.
+\cs_new_protected:Npn \__ztikz_err_inline:nn #1#2
+  {
+    \__ztikz_err_short_hash:nN { #2 } \l__ztikz_err_hash_tl
+    \mbox
+      {
+        \color{red}
+        \setlength{\fboxsep}{1.5pt}
+        \fbox
+          {
+            \normalfont\ttfamily\footnotesize
+            [#1:\l__ztikz_err_hash_tl]
+          }
+      }
+  }
+\cs_generate_variant:Nn \__ztikz_err_inline:nn { nV }
+
+% Compact node inside tikzpicture contexts.
+\cs_new_protected:Npn \__ztikz_err_tikz:nn #1#2
+  {
+    \__ztikz_err_short_hash:nN { #2 } \l__ztikz_err_hash_tl
+    \node
+      [
+        draw = red,
+        text = red,
+        fill = red!5,
+        font = \normalfont\ttfamily\footnotesize,
+        inner~sep = 2pt
+      ]
+      at (0,0) { [#1:\l__ztikz_err_hash_tl] };
+  }
+\cs_generate_variant:Nn \__ztikz_err_tikz:nn { nV }
+
+% Detailed fallback box for standalone figure outputs.
+\cs_new_protected:Npn \__ztikz_err_figure:nnnnn #1#2#3#4#5
+  {
+    \__ztikz_err_short_hash:nN { #2 } \l__ztikz_err_hash_tl
+    \tl_if_blank:nTF { #5 }
+      { \dim_set:Nn \l__ztikz_err_box_wd_dim { 0.6\linewidth } }
+      { \dim_set:Nn \l__ztikz_err_box_wd_dim { #5 } }
+    \dim_compare:nNnF { \l__ztikz_err_box_wd_dim } > { 0pt }
+      { \dim_set:Nn \l__ztikz_err_box_wd_dim { 0.6\linewidth } }
+    \tl_set:Ne \l_tmpa_tl { \tl_to_str:n { #4 } }
+    \tl_replace_all:Nnn \l_tmpa_tl { / } { / \hspace{0pt} }
+    \fcolorbox{red}{red!4}
+      {
+        \parbox { \l__ztikz_err_box_wd_dim }
+          {
+            \raggedright\normalfont\ttfamily\footnotesize\color{red}
+            [#1~error]~
+            \tl_if_blank:nTF { #3 } { failed } { \tl_to_str:n { #3 } }
+            ~(\l__ztikz_err_hash_tl)
+            \tl_if_blank:nF { #4 }
+              { \par\scriptsize see:~\l_tmpa_tl }
+          }
+      }
+  }
+\cs_generate_variant:Nn \__ztikz_err_figure:nnnnn { nVVVV, nVVVn }

@@ -1,0 +1,74 @@
+% This is file 'ztex.class-book-matter.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztex.class-book-matter.tex}{2026/12/02}{1.3}
+  {Shared~book~front/main/back/app~matter~commands~for~zTeX~classes}
+
+\bool_new:N \g_zbook_appendix_bool
+\NewExpandableDocumentCommand \zbookifappendixTF { m m }
+  { \bool_if:NTF \g_zbook_appendix_bool { #1 } { #2 } }
+\tl_new:N \g_zbook_front_pagestyle_tl
+\tl_new:N \g_zbook_main_pagestyle_tl
+\tl_new:N \g_zbook_back_pagestyle_tl
+\tl_new:N \g_zbook_app_pagestyle_tl
+\tl_gset:Nn \g_zbook_front_pagestyle_tl { plain }
+\tl_gset:Nn \g_zbook_main_pagestyle_tl  { ztex-native }
+\tl_gset:Nn \g_zbook_back_pagestyle_tl  { plain }
+\tl_gset:Nn \g_zbook_app_pagestyle_tl   { plain }
+
+\DeclareDocumentCommand \frontmatter { }
+  {
+    \zpage_cleardoublepage_blank:
+    \exp_args:NV \pagestyle \g_zbook_front_pagestyle_tl
+    \bool_gset_false:N \g_zbook_appendix_bool
+    \@mainmatterfalse
+    \pagenumbering { Roman }
+  }
+
+\DeclareDocumentCommand \mainmatter { }
+  {
+    \zpage_cleardoublepage_blank:
+    \exp_args:NV \pagestyle \g_zbook_main_pagestyle_tl
+    \@mainmattertrue
+    \bool_gset_false:N \g_zbook_appendix_bool
+    \pagenumbering { arabic }
+  }
+
+\DeclareDocumentCommand \backmatter { }
+  {
+    \zpage_cleardoublepage_blank:
+    \@mainmattertrue
+    \bool_gset_false:N \g_zbook_appendix_bool
+    \exp_args:NV \pagestyle \g_zbook_back_pagestyle_tl
+  }
+
+\DeclareDocumentCommand \appmatter { }
+  {
+    \zpage_cleardoublepage_blank:
+    \@mainmattertrue
+    \bool_gset_true:N \g_zbook_appendix_bool
+    \exp_args:NV \pagestyle \g_zbook_app_pagestyle_tl
+    \zsect_if_class_defined:nTF { chapter }
+      {
+        \setcounter { chapter } { 0 }
+        \cs_set:Npn \thechapter { \Alph { chapter } }
+        \cs_set:Npn \theHchapter { Appendix-\thechapter }
+      }
+      {
+        \setcounter { section } { 0 }
+        \cs_set:Npn \thesection { \Alph { section } }
+        \cs_set:Npn \theHsection { Appendix-\thesection }
+      }
+  }

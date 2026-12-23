@@ -1,0 +1,324 @@
+% ztex_interface_new.tex
+% 严格自定义标题层级（levelA / levelB / levelC / levelD）手册压测样本。
+% 全文基于 zminimal 从零构建，故意不加载 ztex.class-sect-article.tex 与
+% ztex.class-sect-book.tex，也不定义 \part / \chapter / \section / \subsection / \subsubsection。
+%
+% 使用方式：
+%   1. 将本文件复制到 zTeX/zlatex/doc/ztex_interface_new.tex
+%   2. 可直接编译：xelatex -halt-on-error ztex_interface_new.tex（或 lualatex）
+%   3. 或备份原 ztex_interface.tex 后临时替换，运行 l3build doc ztex_interface
+%   4. 取消下方「Slide 转换一键开关」三行注释，即可在完全无 section/chapter 的文档上
+%      压测 ztex/slide/roles + \zslidepatch。
+
+\relax {}
+\InputIfFileExists{ztex_doc-cfg.tex}{}{}
+\documentclass{zminimal}
+
+% 仅加载与标题层级无关的共享配置碎片（刻意跳过 ztex.class-sect-*.tex）
+\ExplSyntaxOn
+\ztex_class_input:n { ztex.class-lang-dicts.tex }
+\ztex_class_input:n { ztex.class-font-presets.tex }
+\ztex_class_input:n { ztex.class-page-defaults.tex }
+\ztex_class_input:n { ztex.class-ref-types.tex }
+\ztex_class_input:n { ztex.class-floats.tex }
+\ztex_class_input:n { ztex.class-item-ltx.tex }
+\ExplSyntaxOff
+
+\ztexloadlib{doc, thm, alias, cmd}
+\zsetupfont{size=11pt}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetupcolor{ ref/link = purple }
+
+% ============================================================
+% 1. 自定义标题层级：levelA -> levelB -> levelC -> levelD
+% ============================================================
+\ExplSyntaxOn
+\zcnt_safe_new:nn { levelA } { }
+\cs_set:Npn \thelevelA { \Roman { levelA } }
+\zcnt_safe_new:nn { levelB } { }
+\cs_set:Npn \thelevelB { \arabic { levelB } }
+\zsect_init_child_counter:nn { levelC } { levelB }
+\zsect_init_child_counter:nn { levelD } { levelC }
+
+% 计数器归零策略同样绑定到自定义层级 levelB
+\zcnt_set_policy:nnn { equation } { levelB } { false }
+\zcnt_set_policy:nnn { footnote } { } { true }
+\zsetupthm { parent = levelB, toc-level = levelC }
+\ztex_class_input:n { ztex.class-thm-math.tex }
+\zsetupcolor{
+  thm/definition  = {HTML}{bdc3c7},
+  thm/theorem     = {HTML}{27ae60},
+  thm/lemma       = {HTML}{2980b9},
+  thm/corollary   = {HTML}{8e44ad},
+  thm/proposition = {HTML}{f39c12},
+  thm/remark      = {HTML}{c92a2a},
+}
+
+% 注册自定义标题层级顺序与编号/目录深度
+\zsect_set_classes:n { levelA, levelB, levelC, levelD }
+\zsetupsect{
+  num-depth         = levelD,
+  toc-depth         = levelD,
+  matter-unnumbered = { levelA },
+}
+
+% 自定义层级 mark 钩子（驱动页眉动态导航）
+\DeclareDocumentCommand { \levelAmark } { m }
+  { \zsect_mark_insert:nn { levelA } { #1 } }
+\DeclareDocumentCommand { \levelBmark } { m }
+  { \zsect_mark_insert:nn { levelB } { #1 } }
+\DeclareDocumentCommand { \levelCmark } { m }
+  { \zsect_mark_insert:nn { levelC } { #1 } }
+
+% ref 模块无编号标题回调 & 单面页眉导航
+\zref_set_unnumbered_heading:n { \levelB* { #1 } }
+\zpage_set_oneside_nav:n { \__zpage_mark_range:n { ztex-left } }
+
+% 声明四级自定义标题实例
+\zdefinesect { \levelA } { ltx }
+  {
+    type         = page,
+    pagestyle    = empty,
+    hang         = false,
+    space.before = 0pt plus .7fill,
+    space.after  = 0pt plus 1fill,
+    title.format = \huge\bfseries\centering,
+    num          = \Roman{levelA}\endgraf,
+    num.before   = { 第~ },
+    num.after    = { ~编 },
+    num.sep      = 0pt,
+  }
+\zdefinesect { \levelB } { ltx }
+  {
+    type         = normal,
+    space.left   = 0pt,
+    space.before = -3.5ex plus -1ex minus -.2ex,
+    space.after  = 2.3ex plus .2ex,
+    title.format = \normalfont\Large\bfseries,
+    num.sep      = 14pt,
+  }
+\zdefinesect { \levelC } { ltx }
+  {
+    type         = normal,
+    space.left   = 0pt,
+    space.before = -3.0ex plus -1ex minus -.2ex,
+    space.after  = 1.5ex plus .2ex,
+    title.format = \normalfont\large\bfseries,
+    num.sep      = 12pt,
+  }
+\zdefinesect { \levelD } { ltx }
+  {
+    type         = normal,
+    space.left   = 0pt,
+    space.before = -2.5ex plus -1ex minus -.2ex,
+    space.after  = 1.2ex plus .2ex,
+    title.format = \normalfont\normalsize\bfseries,
+    num.sep      = 10pt,
+  }
+
+% 为 ref 模块注册自定义层级的智能引用名称
+\zsetupreftype { levelA } { name-cn = 编,   name-en = Unit }
+\zsetupreftype { levelB } { name-cn = 单元, name-en = Module }
+\zsetupreftype { levelC } { name-cn = 节,   name-en = Topic }
+\zsetupreftype { levelD } { name-cn = 小节, name-en = Subtopic }
+
+% 页眉导航与页面布局（不依赖 ztex-doc-page.sty 以避免隐式加载 class-sect-article）
+\zsetuplayout{
+  paper = a4, sides = twoside, binding-offset = 6mm,
+  inner = 27mm, outer = 58mm, top = 23mm, bottom = 23mm,
+  margin-note-width = 44mm, margin-note-sep = 5mm,
+  include-head-foot, head-height = 16pt, head-sep = 8mm, foot-skip = 12mm,
+}
+\cs_new:Npn \__ztex_new_first_mark:n #1
+  {
+    \cs_if_exist:NTF \__zsect_current_first_mark:n
+      { \__zsect_current_first_mark:n {#1} }
+      { \FirstMark{#1} }
+  }
+\NewDocumentCommand \ztexNewNavigation { }
+  {
+    \__ztex_new_first_mark:n { ztex-left }
+    \exp_args:Ne \tl_if_blank:nF { \LastMark[page]{ztex-right} }
+      { \,\(\Rightarrow\)\,\__ztex_new_first_mark:n { ztex-right } }
+  }
+\zdefinepagestyle { ztexnewdoc }
+  {
+    inner-head  = \zTeX{}~自定义层级压测手册,
+    outer-head  = \ztexNewNavigation,
+    head-format = \normalsize,
+    foot-format = \normalsize,
+    head-rule-width = .4pt,
+    outer-foot  = \thepage,
+  }
+
+% 编译期硬断言：确认传统标题命令完全不存在
+\cs_if_exist:NT \part
+  { \msg_fatal:nn { ztex } { unexpected-part-defined } }
+\cs_if_exist:NT \chapter
+  { \msg_fatal:nn { ztex } { unexpected-chapter-defined } }
+\cs_if_exist:NT \section
+  { \msg_fatal:nn { ztex } { unexpected-section-defined } }
+\cs_if_exist:NT \subsection
+  { \msg_fatal:nn { ztex } { unexpected-subsection-defined } }
+\cs_if_exist:NT \subsubsection
+  { \msg_fatal:nn { ztex } { unexpected-subsubsection-defined } }
+\ExplSyntaxOff
+
+\zsetupdoc{margin-overflow=0.833\marginparsep, meta-style=mono-italic}
+\ztocenable[toc, lom, lot, lof]
+
+% ============================================================
+% 2. Slide 转换一键开关（取消下面三行注释即可测试 slide 抽象层）
+% ============================================================
+% \ztexloadlib{slide}
+% \zsetupslide[roles]{divider={levelA}, frame=levelB, subframe=levelC, subsubframe=levelD}
+% \zslidepatch[toc=false]
+
+\title{\texorpdfstring{\zTeX{}}{zTeX} 自定义层级接口压测手册}
+\author{zTeX Abstraction Stress Test}
+\date{\today}
+
+\begin{document}
+\maketitle
+\clearpage
+
+\pagenumbering{Roman}
+\pagestyle{plain}
+\tableofcontents
+\clearpage
+\listoffigures
+\listoftables
+\clearpage
+
+\pagenumbering{arabic}
+\pagestyle{ztexnewdoc}
+
+% ------------------------------------------------------------
+\levelA{核心抽象层验证}
+\label{lvlA:core}
+
+\levelB{标题与目录系统（\texttt{sect}）}
+\label{lvlB:sect}
+
+本手册完全建立在 \texttt{zminimal} 之上，未加载任何标准文档类标题预设。
+当前文档已通过编译期断言，确认 \cs{part}、\cs{chapter}、\cs{section}、
+\cs{subsection} 与 \cs{subsubsection} 均未定义，所有结构均由
+\cs{levelA}、\cs{levelB}、\cs{levelC} 与 \cs{levelD} 驱动。
+
+下方验证局部目录（以 \texttt{levelB} 为根展开 3 层）：
+
+\zlocaltoc{levelB}{3}
+
+\levelC{自定义层级的交叉引用与计数器}
+\label{lvlC:ref}
+
+交叉引用测试：
+\begin{itemize}
+  \item 顶层编引用：\zref{lvlA:core}（第 \zpageref{lvlA:core} 页）
+  \item 主单元引用：\zref{lvlB:sect}（第 \zpageref{lvlB:sect} 页）
+  \item 当前节引用：\zref{lvlC:ref}（第 \zpageref{lvlC:ref} 页）
+  \item 下方公式引用：\zref{eq:euler}
+  \item 下方定理引用：\zref{thm:level-agnostic}
+  \item 下方图表引用：\zref{fig:box-demo} 与 \zref{tab:roles-map}
+\end{itemize}
+
+\begin{equation}
+  e^{i\pi} + 1 = 0
+  \label{eq:euler}
+\end{equation}
+
+\levelD{星号无编号标题与深度控制}
+\label{lvlD:star}
+
+验证四级编号标题正常递增与书签挂载。下面插入一个带星号的无编号 \cs{levelC*}：
+
+\levelC*{无编号附注（不写入编号但可正常排版）}
+
+该段落位于无编号 \cs{levelC*} 下方，用于检验页眉 mark 与目录过滤不会异常。
+
+% ------------------------------------------------------------
+\levelB{浮动体、定理与文档库（\texttt{float} / \texttt{thm} / \texttt{doc}）}
+\label{lvlB:modules}
+
+\begin{theorem}[层级无关性命题]
+  \label{thm:level-agnostic}
+  当文档类仅通过 \cs{zsect\_set\_classes:n} 注册任意命名的标题序列
+  $\{\mathrm{levelA}, \mathrm{levelB}, \mathrm{levelC}, \mathrm{levelD}\}$ 时，
+  \texttt{sect}、\texttt{ref}、\texttt{page}、\texttt{float}、\texttt{counter}、
+  \texttt{thm}、\texttt{doc} 以及 \texttt{slide} 的核心抽象层均应无硬编码假设地工作。
+\end{theorem}
+
+\begin{figure}[htbp]
+  \centering
+  \fbox{\parbox{0.65\linewidth}{\centering
+    \vspace{1em}
+    \textbf{自定义层级浮动体示例（Figure）}\\[0.5em]
+    验证 \texttt{float} 与 \texttt{lof} 在无 \texttt{section}/\texttt{chapter} 环境下正常工作。
+    \vspace{1em}
+  }}
+  \caption{无传统标题层级环境下的图片浮动体}
+  \label{fig:box-demo}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{自定义标题层级与 \texttt{ztex/slide/roles} 角色槽位映射}
+  \label{tab:roles-map}
+  \begin{tabular}{lll}
+    \hline
+    自定义命令 & \texttt{ztex/slide/roles} 键 & 内部规范槽位 \\
+    \hline
+    \cs{levelA} & \texttt{divider=\{levelA\}} & \texttt{chapter} \\
+    \cs{levelB} & \texttt{frame=levelB}       & \texttt{section} \\
+    \cs{levelC} & \texttt{subframe=levelC}    & \texttt{subsection} \\
+    \cs{levelD} & \texttt{subsubframe=levelD} & \texttt{subsubsection} \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\levelC{\texttt{doc} 库接口排版验证}
+\label{lvlC:doc}
+
+\begin{function}{\zsetupslide}
+  \begin{syntax}
+    \cs{zsetupslide}\oarg{sub-module}\marg{key-value list}
+  \end{syntax}
+  在 \texttt{roles} 子模块下配置语义角色映射，使 \texttt{slide} 主题、分隔页、
+  帧标题与导航系统自动绑定到用户自定义的标题层级。
+\end{function}
+
+\begin{keyval}{ztex/slide/roles}
+  divider     = \meta{clist} (默认 \texttt{\{part, chapter\}}),
+  frame       = \meta{class} (默认 \texttt{section}),
+  subframe    = \meta{class} (默认 \texttt{subsection}),
+  subsubframe = \meta{class} (默认 \texttt{subsubsection}),
+\end{keyval}
+
+% ------------------------------------------------------------
+\levelA{第二编：跨编分页与页眉切换验证}
+\label{lvlA:second}
+
+\levelB{页眉动态导航与版心切换}
+\label{lvlB:layout}
+
+进入第二编后，\cs{levelA} 以独立分隔页（\texttt{type=page}、\texttt{pagestyle=empty}）
+呈现，随后 \cs{levelB} 恢复正文页眉并更新 \texttt{ztex-left} 标记。
+
+\zlayoutchange{horizontal-margin=2.2cm}
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+  本段在 \cs{zlayoutchange} 临时拓宽版心内排版，验证 \texttt{layout} 与自定义层级页眉协同正常。
+}}
+\zlayoutreset
+
+\levelC{回归检查清单}
+\label{lvlC:check}
+
+\begin{enumerate}
+  \item 总目录（TOC）、插图目录（LOF）、表格目录（LOT）均正确收录 \texttt{levelA}--\texttt{levelD} 与浮动体。
+  \item 局部目录 \cs{zlocaltoc} 正确过滤 \texttt{levelB} 子树。
+  \item 所有 \cs{zpageref} 与 \cs{zref} 链接目标与编号一致。
+  \item 取消导言区三行 \texttt{slide} 开关后，可直接转为 \texttt{16:9} 幻灯片并保留 \texttt{levelA} 分隔页与 \texttt{levelB} 帧标题。
+\end{enumerate}
+
+\end{document}

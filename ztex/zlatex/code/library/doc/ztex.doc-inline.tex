@@ -1,0 +1,549 @@
+% This is file 'ztex.doc-inline.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { doc } { inline }
+  { 2026/11/30 } { Inline~markup,~hyper~targets,~and~reference~family }
+
+\tl_new:N   \l__zdoc_cmd_tl
+\tl_new:N   \l__zdoc_cmd_index_tl
+\tl_new:N   \l__zdoc_cmd_module_tl
+\tl_new:N   \l__zdoc_cmd_target_tl
+\tl_new:N   \l__zdoc_type_tl
+\tl_new:N   \l__zdoc_inline_tmpa_tl
+\tl_new:N   \l__zdoc_inline_tmpb_tl
+\bool_new:N \l__zdoc_cmd_noindex_bool
+\bool_new:N \l__zdoc_cmd_replace_bool
+\bool_new:N \l__zdoc_cmd_keyval_bool
+\bool_new:N \l__zdoc_cmd_space_bool
+\int_new:N  \l__zdoc_cmd_hyper_int
+\int_set:Nn \l__zdoc_cmd_hyper_int { 2 }
+\seq_new:N  \l__zdoc_reflist_seq
+\int_new:N  \g__zdoc_old_targets_int
+\int_new:N  \g__zdoc_live_targets_int
+\bool_new:N \g__zdoc_aux_read_bool
+\bool_gset_true:N \g__zdoc_aux_read_bool
+\bool_new:N \g__zdoc_targets_changed_bool
+
+\zlog_define:nnn { doc } { target-rerun }
+  { Doc~hyper~targets~changed.~Rerun~LaTeX~to~update~links. }
+
+\cs_new_protected:Npn \__zdoc_record_old_target:n #1
+  {
+    \cs_if_exist:cF { g__zdoc_old_tgt_ \tl_to_str:n { #1 } }
+      {
+        \cs_gset_eq:cN { g__zdoc_tgt_ \tl_to_str:n { #1 } } \c_true_bool
+        \cs_gset_eq:cN { g__zdoc_old_tgt_ \tl_to_str:n { #1 } } \c_true_bool
+        \int_gincr:N \g__zdoc_old_targets_int
+      }
+  }
+\cs_generate_variant:Nn \__zdoc_record_old_target:n { e }
+
+\cs_new_protected:Npn \__zdoc_record_live_target:n #1
+  {
+    \cs_if_exist:cF { g__zdoc_live_tgt_ \tl_to_str:n { #1 } }
+      {
+        \cs_gset_eq:cN { g__zdoc_tgt_ \tl_to_str:n { #1 } } \c_true_bool
+        \cs_gset_eq:cN { g__zdoc_live_tgt_ \tl_to_str:n { #1 } } \c_true_bool
+        \int_gincr:N \g__zdoc_live_targets_int
+        \cs_if_exist:cF { g__zdoc_old_tgt_ \tl_to_str:n { #1 } }
+          { \bool_gset_true:N \g__zdoc_targets_changed_bool }
+      }
+  }
+\cs_generate_variant:Nn \__zdoc_record_live_target:n { e }
+
+\prg_new_conditional:Npnn \__zdoc_target_if_exist:n #1 { T, F, TF }
+  {
+    \cs_if_exist:cTF { g__zdoc_tgt_ \tl_to_str:n { #1 } }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+\prg_new_conditional:Npnn \__zdoc_live_target_if_exist:n #1 { T, F, TF }
+  {
+    \cs_if_exist:cTF { g__zdoc_live_tgt_ \tl_to_str:n { #1 } }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+
+\NewDocumentCommand \zdocHyperTarget { m }
+  {
+    \bool_if:NT \g__zdoc_aux_read_bool
+      { \__zdoc_record_old_target:e { #1 } }
+  }
+\cs_new_protected:Npn \__zdoc_check_targets_changed:
+  {
+    \if@filesw
+      \bool_if:nT
+        {
+          \g__zdoc_targets_changed_bool
+          || ! \int_compare_p:nNn
+            { \g__zdoc_live_targets_int } = { \g__zdoc_old_targets_int }
+        }
+        { \zlog_warn:nn { doc } { target-rerun } }
+    \fi
+  }
+\AddToHook { begindocument / end } [ ztex / doc / targets ]
+  { \bool_gset_false:N \g__zdoc_aux_read_bool }
+\AddToHook { enddocument / afterlastpage } [ ztex / doc / targets ]
+  { \__zdoc_check_targets_changed: }
+
+% Breakable underscore without external underscore package.
+\cs_new_protected:Npn \__zdoc_breakable_underscore:
+  { \textunderscore \discretionary { } { } { } }
+
+\seq_new:N \l__zdoc_meta_split_seq
+\tl_new:N  \l__zdoc_meta_chunk_tl
+
+\cs_new_protected:Npn \__zdoc_format_code_chunk:N #1
+  {
+    \bool_if:NT \g__zdoc_cs_break_bool
+      {
+        \str_if_in:NnT #1 { _ }
+          {
+            \regex_replace_all:nnN
+              { ([^\\_]_*) _ ([^_]) }
+              { \1 \c{__zdoc_breakable_underscore:} \2 }
+              #1
+          }
+      }
+    \bool_if:NTF \l__zdoc_cmd_space_bool
+      { \tl_replace_all:Nnn #1 { ~ } { \textvisiblespace } }
+      { \tl_replace_all:Nnn #1 { ~ } { \nobreakspace } }
+  }
+
+\cs_new_protected:Npn \__zdoc_format_code_str_meta_loop:N #1
+  {
+    \exp_args:NnV \regex_extract_once:nnNTF
+      { \A (.*?) \\meta\ \{ ([^{}]*) \} (.*) \Z }
+      #1 \l__zdoc_meta_split_seq
+      {
+        \tl_set:Ne \l__zdoc_meta_chunk_tl
+          { \seq_item:Nn \l__zdoc_meta_split_seq { 2 } }
+        \__zdoc_format_code_chunk:N \l__zdoc_meta_chunk_tl
+        \tl_put_right:NV \l__zdoc_inline_tmpb_tl \l__zdoc_meta_chunk_tl
+        \tl_put_right:Ne \l__zdoc_inline_tmpb_tl
+          {
+            \exp_not:N \meta
+              { \exp_not:e { \seq_item:Nn \l__zdoc_meta_split_seq { 3 } } }
+          }
+        \tl_set:Ne #1 { \seq_item:Nn \l__zdoc_meta_split_seq { 4 } }
+        \__zdoc_format_code_str_meta_loop:N #1
+      }
+      {
+        \__zdoc_format_code_chunk:N #1
+        \tl_put_right:NV \l__zdoc_inline_tmpb_tl #1
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_format_code_str:N #1
+  {
+    \tl_set:Ne #1 { \tl_to_str:N #1 }
+    \str_if_in:NnTF #1 { meta }
+      {
+        \exp_args:NnV \regex_match:nnTF { \\meta\ \{ [^{}]* \} } #1
+          {
+            \tl_clear:N \l__zdoc_inline_tmpb_tl
+            \__zdoc_format_code_str_meta_loop:N #1
+            \tl_set_eq:NN #1 \l__zdoc_inline_tmpb_tl
+          }
+          { \__zdoc_format_code_chunk:N #1 }
+      }
+      { \__zdoc_format_code_chunk:N #1 }
+  }
+
+% Normalized hyperlink target identifier: doc/<type>//<name>
+\cs_new_protected:Npn \zdoc_get_hyper_target:nnN #1#2#3
+  {
+    \tl_set:Ne #3 { \tl_to_str:n { #1 } }
+    \tl_replace_all:Nen #3 { \c_underscore_str } { / }
+    \tl_remove_all:Ne   #3 { \c_backslash_str }
+    \tl_put_left:Ne #3 { doc / \tl_to_str:n { #2 } // }
+  }
+\cs_generate_variant:Nn \zdoc_get_hyper_target:nnN { VeN, eeN, onN }
+
+\cs_new_protected:Npn \__zdoc_register_target:n #1
+  {
+    \__zdoc_record_live_target:e { #1 }
+    \if@filesw
+      \protected@write \@auxout { }
+        { \token_to_str:N \zdocHyperTarget { \tl_to_str:n { #1 } } }
+    \fi
+    \cs_if_exist:NT \hypertarget
+      { \hypertarget { #1 } { } }
+    \cs_if_exist:NT \zref_record_dest:n
+      { \zref_record_dest:n { #1 } }
+  }
+\cs_generate_variant:Nn \__zdoc_register_target:n { V, e }
+
+\cs_new_protected:Npn \__zdoc_link_or_plain:nn #1#2
+  {
+    \cs_if_exist:NTF \hyperlink
+      {
+        \__zdoc_target_if_exist:nTF { #1 }
+          { \hyperlink { #1 } { #2 } }
+          { #2 }
+      }
+      { #2 }
+  }
+\cs_generate_variant:Nn \__zdoc_link_or_plain:nn { Vn, VV }
+
+\cs_new_protected:Npn \__zdoc_link_raw:nn #1#2
+  {
+    \cs_if_exist:NTF \hyperlink
+      { \hyperlink { #1 } { #2 } }
+      { #2 }
+  }
+\cs_generate_variant:Nn \__zdoc_link_raw:nn { Vn, VV }
+
+\cs_new_protected:Npn \__zdoc_cmd_format:n #1 { #1 }
+
+\ztex_keys_define:nn { doc / cmd }
+  {
+    index    .tl_set:N           = \l__zdoc_cmd_index_tl,
+    module   .tl_set:N           = \l__zdoc_cmd_module_tl,
+    no-index .bool_set:N         = \l__zdoc_cmd_noindex_bool,
+    do-index .bool_set_inverse:N = \l__zdoc_cmd_noindex_bool,
+    replace  .bool_set:N         = \l__zdoc_cmd_replace_bool,
+    space    .bool_set:N         = \l__zdoc_cmd_space_bool,
+    keyval   .bool_set:N         = \l__zdoc_cmd_keyval_bool,
+    hyper    .choices:nn         = { false, true, raw }
+      { \int_set:Nn \l__zdoc_cmd_hyper_int { \l_keys_choice_int } },
+    hyper    .default:n          = { true },
+    format   .cs_set:Np          = \__zdoc_cmd_format:n,
+    target   .tl_set:N           = \l__zdoc_cmd_target_tl,
+    target*  .meta:n             = { hyper = raw, target = { #1 } },
+    type     .tl_set:N           = \l__zdoc_type_tl,
+  }
+
+\cs_new_protected:Npn \__zdoc_replace_at_at:N #1
+  {
+    \tl_if_empty:NF \g__zdoc_module_name_tl
+      {
+        \tl_replace_all:Nne #1 { @@ }
+          { __ \tl_use:N \g__zdoc_module_name_tl }
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_cmd_emit:nn #1#2
+  {
+    \group_begin:
+      \bool_set_false:N \l__zdoc_cmd_noindex_bool
+      \bool_set_true:N  \l__zdoc_cmd_replace_bool
+      \bool_set_false:N \l__zdoc_cmd_keyval_bool
+      \bool_set_false:N \l__zdoc_cmd_space_bool
+      \int_set:Nn \l__zdoc_cmd_hyper_int { 2 }
+      \tl_set:Nn \l__zdoc_cmd_index_tl  { \q_no_value }
+      \tl_set:Nn \l__zdoc_cmd_module_tl { \q_no_value }
+      \tl_set:Nn \l__zdoc_cmd_target_tl { \q_no_value }
+      \tl_set:Nn \l__zdoc_type_tl       { function }
+      \keys_set:nn { ztex / doc / cmd } { #1 }
+      \tl_set:Nn \l__zdoc_cmd_tl { #2 }
+      \bool_if:NT \l__zdoc_cmd_replace_bool
+        { \__zdoc_replace_at_at:N \l__zdoc_cmd_tl }
+      \quark_if_no_value:NT \l__zdoc_cmd_index_tl
+        { \tl_set_eq:NN \l__zdoc_cmd_index_tl \l__zdoc_cmd_tl }
+      \quark_if_no_value:NT \l__zdoc_cmd_target_tl
+        { \tl_set_eq:NN \l__zdoc_cmd_target_tl \l__zdoc_cmd_tl }
+      \__zdoc_format_code_str:N \l__zdoc_cmd_tl
+      \mode_if_math:T { \mbox }
+        {
+          \tl_use:N \g__zdoc_ttfont_tl
+          \int_case:nn { \l__zdoc_cmd_hyper_int }
+            {
+              { 1 }
+                { \__zdoc_cmd_format:n { \tl_use:N \l__zdoc_cmd_tl } }
+              { 2 }
+                {
+                  \zdoc_get_hyper_target:VeN
+                    \l__zdoc_cmd_target_tl { \l__zdoc_type_tl }
+                    \l__zdoc_inline_tmpa_tl
+                  \__zdoc_cmd_format:n
+                    {
+                      \__zdoc_link_or_plain:Vn \l__zdoc_inline_tmpa_tl
+                        { \tl_use:N \l__zdoc_cmd_tl }
+                    }
+                }
+              { 3 }
+                {
+                  \__zdoc_cmd_format:n
+                    {
+                      \__zdoc_link_raw:Vn \l__zdoc_cmd_target_tl
+                        { \tl_use:N \l__zdoc_cmd_tl }
+                    }
+                }
+            }
+        }
+      \bool_if:nT
+        { \l__zdoc_allow_indexing_bool && ! \l__zdoc_cmd_noindex_bool }
+        { \zdoc_index_use:VV \l__zdoc_cmd_index_tl \l__zdoc_cmd_module_tl }
+    \group_end:
+  }
+\cs_generate_variant:Nn \__zdoc_cmd_emit:nn { no, ne }
+
+% Meta-variable formatting with catcode-agnostic subscript/superscript support.
+\tl_new:N  \l__zdoc_meta_tl
+\tl_new:N  \l__zdoc_meta_rescan_tl
+\tl_new:N  \l__zdoc_hyphen_restore_tl
+\seq_new:N \g__zdoc_meta_sb_tokens_seq
+\seq_new:N \g__zdoc_meta_sp_tokens_seq
+
+\cs_new_protected:Npn \__zdoc_meta_sb:n #1
+  { \ensuremath { \sb { #1 } } }
+\cs_new_protected:Npn \__zdoc_meta_sp:n #1
+  { \ensuremath { \sp { #1 } } }
+
+\cs_new_protected:Npn \__zdoc_meta_init_script_seq:NnN #1#2#3
+  {
+    \tl_map_inline:nn { { 3 } { 4 } { 7 } { 8 } { 11 } { 12 } { 13 } }
+      {
+        \tl_set_rescan:NnV \l__zdoc_meta_rescan_tl
+          { \char_set_catcode:nn { #2 } { ##1 } } #3
+        \seq_gput_right:NV #1 \l__zdoc_meta_rescan_tl
+      }
+  }
+\__zdoc_meta_init_script_seq:NnN \g__zdoc_meta_sb_tokens_seq
+  { 95 } \c_underscore_str
+\__zdoc_meta_init_script_seq:NnN \g__zdoc_meta_sp_tokens_seq
+  { 94 } \c_circumflex_str
+
+\cs_new_protected:Npn \__zdoc_meta_replace_scripts:N #1
+  {
+    \tl_set:Ne \l__zdoc_meta_rescan_tl { \tl_to_str:N #1 }
+    \str_if_in:NnT \l__zdoc_meta_rescan_tl { _ }
+      {
+        \seq_map_inline:Nn \g__zdoc_meta_sb_tokens_seq
+          { \tl_replace_all:Nnn #1 { ##1 } { \__zdoc_meta_sb:n } }
+      }
+    \str_if_in:NnT \l__zdoc_meta_rescan_tl { ^ }
+      {
+        \seq_map_inline:Nn \g__zdoc_meta_sp_tokens_seq
+          { \tl_replace_all:Nnn #1 { ##1 } { \__zdoc_meta_sp:n } }
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_meta_select_font:
+  {
+    \tl_if_empty:NTF \g__zdoc_meta_font_tl
+      {
+        \str_case:Vn \g__zdoc_meta_style_str
+          {
+            { italic }
+              { \tl_use:N \g__zdoc_itfont_tl }
+            { mono-italic }
+              { \normalfont \tl_use:N \g__zdoc_ttfont_tl \itshape }
+          }
+      }
+      { \tl_use:N \g__zdoc_meta_font_tl }
+  }
+
+\cs_new_protected:Npn \__zdoc_meta_body:n #1
+  {
+    \tl_set:Nn \l__zdoc_meta_tl { #1 }
+    \__zdoc_meta_replace_scripts:N \l__zdoc_meta_tl
+    \mode_if_math:T { \nfss@text }
+      {
+        \group_begin:
+          \__zdoc_meta_select_font:
+          \tl_set:Ne \l__zdoc_hyphen_restore_tl
+            { \hyphenchar \the \font \the \hyphenchar \font }
+          \hyphenchar \font \m@ne
+          \language \l@nohyphenation
+          \kern \c_zero_dim
+          \tl_use:N \l__zdoc_meta_tl
+          \/
+          \tl_use:N \l__zdoc_hyphen_restore_tl
+        \group_end:
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_meta:n #1
+  { \ensuremath { \langle } \__zdoc_meta_body:n { #1 } \ensuremath { \rangle } }
+
+% Public inline markup commands (l3doc + cus compatible).
+\DeclareDocumentCommand \cmd { O{} m }
+  { \__zdoc_cmd_emit:no { #1 } { \token_to_str:N #2 } }
+\DeclareDocumentCommand \cs { O{} m }
+  { \__zdoc_cmd_emit:no { #1 } { \c_backslash_str #2 } }
+\DeclareDocumentCommand \tn { O{} m }
+  {
+    \__zdoc_cmd_emit:no { module = TeX, replace = false, #1 }
+      { \c_backslash_str #2 }
+  }
+\DeclareDocumentCommand \key { O{} m }
+  { \__zdoc_cmd_emit:nn { keyval = true, type = keyval, #1 } { #2 } }
+\DeclareDocumentCommand \meta { m } { \__zdoc_meta:n { #1 } }
+\DeclareDocumentCommand \veta { m } { \__zdoc_meta_body:n { #1 } }
+\DeclareDocumentCommand \marg { m }
+  { \texttt { \char`\{ } \meta { #1 } \texttt { \char`\} } }
+\DeclareDocumentCommand \Arg  { m } { \marg { #1 } }
+\DeclareDocumentCommand \oarg { m }
+  { \texttt { [ } \meta { #1 } \texttt { ] } }
+\DeclareDocumentCommand \parg { m }
+  { \texttt { ( } \meta { #1 } \texttt { ) } }
+\DeclareDocumentCommand \env  { m } { \texttt { #1 } }
+\DeclareDocumentCommand \pkg  { m } { \textsf { #1 } }
+\DeclareDocumentCommand \cls  { m } { \textsf { #1 } }
+\DeclareDocumentCommand \opt  { m } { \texttt { #1 } }
+\cs_new_protected:Npn \__zdoc_typeset_path:n #1
+  {
+    \group_begin:
+      \tl_set:Ne \l__zdoc_inline_tmpa_tl { \tl_to_str:n { #1 } }
+      \tl_replace_all:Nnn \l__zdoc_inline_tmpa_tl
+        { / } { / \discretionary { } { } { } }
+      \exp_args:NNV \tl_replace_all:Nnn \l__zdoc_inline_tmpa_tl
+        \c_underscore_str { \__zdoc_breakable_underscore: }
+      \tl_use:N \g__zdoc_ttfont_tl
+      \tl_use:N \l__zdoc_inline_tmpa_tl
+    \group_end:
+  }
+\DeclareDocumentCommand \file { m }
+  { \cs_if_exist:NTF \nolinkurl { \nolinkurl { #1 } } { \texttt { #1 } } }
+\DeclareDocumentCommand \docfile  { m } { \file { #1 } }
+\ProvideDocumentCommand \path     { m } { \__zdoc_typeset_path:n { #1 } }
+\DeclareDocumentCommand \zmodule  { m } { \pkg { #1 } }
+\DeclareDocumentCommand \zlibrary { m } { \pkg { #1 } }
+
+% PDF bookmark string degradation.
+\cs_new:Npn \__zdoc_pdf_cmd:w #1 { \token_to_str:N #1 }
+\cs_new:Npn \__zdoc_pdf_cs:w  #1 { \textbackslash \tl_to_str:n { #1 } }
+\cs_new:Npn \__zdoc_pdf_meta:n #1 { < \tl_to_str:n { #1 } > }
+
+\zpdf_pdfstring_add:n
+  {
+    \cmd      = \__zdoc_pdf_cmd:w,
+    \cs       = \__zdoc_pdf_cs:w,
+    \tn       = \__zdoc_pdf_cs:w,
+    \key      = \tl_to_str:n,
+    \meta     = \__zdoc_pdf_meta:n,
+    \veta     = \use:n,
+    \env      = \use:n,
+    \pkg      = \use:n,
+    \cls      = \use:n,
+    \opt      = \use:n,
+    \file     = \tl_to_str:n,
+    \path     = \tl_to_str:n,
+    \zmodule  = \use:n,
+    \zlibrary = \use:n,
+  }
+
+% Reference family: \csref, \csreflist, \envref, \envreflist, \keyref, \keyreflist.
+\cs_new:Npn \__zdoc_list_sep_two:
+  {
+    \str_case:VnF \g__ztex_lang_str
+      { { cn } { ~和~ } { fr } { ~et~ } }
+      { ~and~ }
+  }
+\cs_new:Npn \__zdoc_list_sep_mid:
+  {
+    \str_if_eq:VnTF \g__ztex_lang_str { cn } { ， } { ,~ }
+  }
+
+\NewDocumentCommand \csref { O{function} D(){#3} m }
+  {
+    \group_begin:
+      \zdoc_get_hyper_target:eeN { #2 } { \tl_trim_spaces:n { #1 } }
+        \l__zdoc_inline_tmpa_tl
+      \__zdoc_cmd_emit:ne
+        { target* = { \l__zdoc_inline_tmpa_tl } }
+        { \c_backslash_str #3 }
+    \group_end:
+  }
+
+\NewDocumentCommand \csreflist { O{function} m }
+  {
+    \group_begin:
+      \seq_clear:N \l__zdoc_reflist_seq
+      \clist_map_inline:nn { #2 }
+        {
+          \seq_put_right:Nn \l__zdoc_reflist_seq
+            { \csref [ #1 ] { ##1 } }
+        }
+      \seq_use:Nnnn \l__zdoc_reflist_seq
+        { \__zdoc_list_sep_two: }
+        { \__zdoc_list_sep_mid: }
+        { \__zdoc_list_sep_two: }
+    \group_end:
+  }
+
+\NewDocumentCommand \envref { O{environment} D(){#3} m }
+  {
+    \group_begin:
+      \zdoc_get_hyper_target:eeN { #2 } { \tl_trim_spaces:n { #1 } }
+        \l__zdoc_inline_tmpa_tl
+      \__zdoc_link_raw:Vn \l__zdoc_inline_tmpa_tl { \env { #3 } }
+    \group_end:
+  }
+
+\NewDocumentCommand \envreflist { O{environment} m }
+  {
+    \group_begin:
+      \seq_clear:N \l__zdoc_reflist_seq
+      \clist_map_inline:nn { #2 }
+        {
+          \seq_put_right:Nn \l__zdoc_reflist_seq
+            { \envref [ #1 ] { ##1 } }
+        }
+      \seq_use:Nnnn \l__zdoc_reflist_seq
+        { \__zdoc_list_sep_two: }
+        { \__zdoc_list_sep_mid: }
+        { \__zdoc_list_sep_two: }
+    \group_end:
+  }
+
+\NewDocumentCommand \keyref { s >{\TrimSpaces} O{} D(){#4} m }
+  {
+    \group_begin:
+      \zdoc_get_hyper_target:eeN
+        { #2 \tl_if_empty:nF { #2 } { / } #3 } { keyval }
+        \l__zdoc_inline_tmpa_tl
+      \tl_if_empty:nTF { #2 }
+        {
+          \__zdoc_cmd_emit:ne
+            { keyval = true, target* = { \l__zdoc_inline_tmpa_tl } }
+            { #4 }
+        }
+        {
+          \__zdoc_cmd_emit:ne
+            {
+              keyval = true,
+              target* = { \l__zdoc_inline_tmpa_tl },
+              module = { #2 },
+            }
+            { \IfBooleanF { #1 } { #2 / } #4 }
+        }
+    \group_end:
+  }
+
+\NewDocumentCommand \keyreflist { s >{\TrimSpaces} O{} m }
+  {
+    \group_begin:
+      \seq_clear:N \l__zdoc_reflist_seq
+      \clist_map_inline:nn { #3 }
+        {
+          \IfBooleanTF { #1 }
+            {
+              \seq_put_right:Nn \l__zdoc_reflist_seq
+                { \keyref* [ #2 ] { ##1 } }
+            }
+            {
+              \seq_put_right:Nn \l__zdoc_reflist_seq
+                { \keyref [ #2 ] { ##1 } }
+            }
+        }
+      \seq_use:Nnnn \l__zdoc_reflist_seq
+        { \__zdoc_list_sep_two: }
+        { \__zdoc_list_sep_mid: }
+        { \__zdoc_list_sep_two: }
+    \group_end:
+  }

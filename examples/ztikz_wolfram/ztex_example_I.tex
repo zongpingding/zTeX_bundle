@@ -1,0 +1,56 @@
+\documentclass{zarticle}
+\usepackage[wolfram = { engine=wolfram }]{ztikz}
+\ztikzloadlib{wolfram, cache}
+\usepackage{lipsum}
+% \ztikzHashClean
+
+
+
+\begin{document}
+\section{laplace transfrom}
+\lipsum[1]
+\wolfram{laplace-sin}{LaplaceTransform[t^4 Sin[3*t], t, s]}
+\[
+  \mathcal{L}(t^4\sin(3t)) = \wolframResult
+\]
+
+
+\section{wolfram table}
+\lipsum[2]
+\begin{center}
+\wolframTable*{powers-table}[
+  hdbt-rule, format=cccccccc,
+  header={$x$ & $x^2$ & $x^3$ & $x^4$ & $x^5$ & $x^6$ & $x^7$ & $x^8$},
+]{Table[{i, i^2, i^3, i^4, i^5, i^6, i^7, i^8}, {i, 2, 15}]}
+\end{center}
+\ExplSyntaxOn
+\ExplSyntaxOff
+
+
+\section{wolframTex}
+\lipsum[3]
+\wolframTex{int-sin}{\int_a^b\sin(x)\,dx}
+\[
+\int_a^b \sin(x)\,dx = \wolframResult
+\]
+
+\section{Wolfram Graphics}
+\begin{wolframGraphics}{plot-sin}
+FIGURE=Plot[Sin[x], {x, -Pi, Pi}]
+\end{wolframGraphics}
+\edef\figA{\wolframOutputFile}
+
+\begin{wolframGraphics}{plot-3d}
+FIGURE=Plot3D[Sin[x y], {x, 0, 3}, {y, 0, 3}, Mesh -> All];
+\end{wolframGraphics}
+\edef\figB{\wolframOutputFile}
+
+\lipsum[4]
+\begin{center}
+\includegraphics[width=.45\linewidth]{\figA}
+\includegraphics[width=.45\linewidth]{\figB}
+\end{center}
+
+
+
+\end{document}

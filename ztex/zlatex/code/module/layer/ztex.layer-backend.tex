@@ -1,0 +1,38 @@
+% This is file 'ztex.layer-backend.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { layer } { backend }
+  { 2026/11/16 } { Independent~layer~graphics~state }
+% TeX groups restore fonts/paragraphs, but do not restore a PDF transformation
+% or clipping path. Keep the narrow l3backend dependency here, not in users'
+% callbacks. The backend supplies PDF save/restore or the driver's equivalent.
+\zlog_define:nnn { layer } { layer-backend }
+  {The~graphics~backend~does~not~provide~the~required~scope~operation~'#1'.}
+\clist_map_inline:nn {__kernel_backend_scope_begin:,__kernel_backend_scope_end:}
+  {\cs_if_exist:cF {#1}{\zlog_error:nnn { layer } { layer-backend }{#1}}}
+\cs_new_protected:Npn \__zlayer_backend_begin: {\__kernel_backend_scope_begin:}
+\cs_new_protected:Npn \__zlayer_backend_end: {\__kernel_backend_scope_end:}
+\box_new:N \l__zlayer_backend_box
+\cs_new_protected:Npn \__zlayer_backend_wrap:N #1
+  {
+    % pdfsave/pdfrestore must occur at the same TeX position. Put the existing
+    % payload in a zero-width overlap, restore, then advance by its width.
+    \hbox_set:Nn \l__zlayer_backend_box
+      {\__zlayer_backend_begin:
+       \hbox_overlap_right:n {\box_use:N #1}
+       \__zlayer_backend_end:
+       \kern\box_wd:N #1}
+    \box_set_eq:NN #1\l__zlayer_backend_box
+  }

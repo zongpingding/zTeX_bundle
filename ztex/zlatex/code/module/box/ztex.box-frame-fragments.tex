@@ -1,0 +1,554 @@
+% This is file 'ztex.box-frame-fragments.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-fragments }
+  { 2026/11/14 } { Footnotes~associated~with~committed~frame~fragments }
+% private positional marks; never registered as running-header marks
+% Both records travel with an actual line. Read split marks immediately,
+% before another vsplit (including the kernel's mark extraction) replaces them.
+\newmarks\g__zframe_note_source_marks
+\newmarks\g__zframe_note_start_marks
+\int_new:N \l__zframe_note_ordinal_int
+\bool_new:N \l__zframe_fragment_notes_bool
+
+% A small reusable pool avoids allocating a permanent register for every note.
+% The active frame's list is global only to survive user groups while reading.
+\seq_new:N \g__zframe_fragment_boxes_seq
+\seq_new:N \l__zframe_saved_fragment_boxes_seq
+\seq_new:N \l__zframe_fragment_boxes_seq
+\seq_new:N \g__zframe_free_note_boxes_seq
+\int_new:N \g__zframe_note_boxes_int
+\tl_new:N \l__zframe_note_box_name_tl
+\int_new:N \l__zframe_notes_committed_int
+\int_new:N \l__zframe_notes_eligible_int
+\int_new:N \l__zframe_notes_started_int
+\tl_new:N \l__zframe_note_split_mark_tl
+
+\box_new:N \l__zframe_notes_pending_box
+\box_new:N \l__zframe_notes_trial_box
+\box_new:N \l__zframe_notes_piece_box
+\box_new:N \l__zframe_notes_split_box
+\dim_new:N \l__zframe_notes_gap_dim
+\dim_new:N \l__zframe_notes_smallskip_dim
+\dim_new:N \l__zframe_fragment_budget_dim
+\dim_new:N \l__zframe_notes_budget_dim
+\dim_new:N \l__zframe_body_probe_dim
+\bool_new:N \l__zframe_fragment_valid_bool
+\bool_new:N \l__zframe_notes_progress_bool
+\bool_new:N \l__zframe_fragment_done_bool
+\bool_new:N \l__zframe_note_ratio_active_bool
+\bool_new:N \l__zframe_note_ratio_limit_bool
+\dim_new:N \l__zframe_note_ratio_cap_dim
+\dim_new:N \l__zframe_note_ratio_reserve_dim
+\dim_new:N \l__zframe_note_ratio_body_dim
+
+\zlog_define:nnn { box } { frame-note-space }
+  {
+    Frame~#1~cannot~keep~all~new~note~starts~with~their~markers.~
+    Continuations~will~be~retained;~check~the~oversized~content.
+  }
+\zlog_define:nnn { box } { frame-note-association }
+  {
+    Frame~#1~has~notes~without~visible~source-line~records.~
+    Check~boxed~footnotes;~the~remaining~text~will~be~continued.
+  }
+
+
+% collector state: nested frames own their text and remain indivisible
+\cs_new_protected:Npn \__zframe_fragment_save:
+  {
+    \tl_clear:N \l__zframe_fragment_color_tl
+    \seq_set_eq:NN \l__zframe_saved_fragment_boxes_seq \g__zframe_fragment_boxes_seq
+    \seq_gclear:N \g__zframe_fragment_boxes_seq
+    \seq_clear:N \l__zframe_fragment_boxes_seq
+    \box_clear:N \l__zframe_notes_pending_box
+    \int_zero:N \l__zframe_notes_committed_int
+    \bool_set:Nn \l__zframe_fragment_notes_bool
+      {
+        \l__zframe_breakable_bool
+        && \str_if_eq_p:Vn \l__zframe_note_placement_str { fragment }
+      }
+    % Capture the source host, not the output routine's later context.
+    % An atomic descendant and multicols{1} do not use column allocation.
+    \bool_set_false:N \l__zframe_note_ratio_active_bool
+    \bool_if:NT \l__zframe_fragment_notes_bool
+      {
+        \if@twocolumn
+          \bool_set_true:N \l__zframe_note_ratio_active_bool
+        \fi
+        \bool_if:NT \l__zframe_columns_active_bool
+          {
+            \bool_set:Nn \l__zframe_note_ratio_active_bool
+              { \int_compare_p:nNn { \l__zframe_columns_count_int } > { 1 } }
+          }
+      }
+    \dim_set:Nn \l__zframe_notes_smallskip_dim { \smallskipamount }
+  }
+\cs_new_protected:Npn \__zframe_fragment_restore:
+  {
+    \seq_set_eq:NN \l__zframe_fragment_boxes_seq \g__zframe_fragment_boxes_seq
+    \seq_gset_eq:NN \g__zframe_fragment_boxes_seq \l__zframe_saved_fragment_boxes_seq
+  }
+\cs_new_protected:Npn \__zframe_fragment_release:
+  {
+    \seq_map_inline:Nn \l__zframe_fragment_boxes_seq
+      {
+        \box_gclear:c {##1}
+        \seq_gput_right:Nn \g__zframe_free_note_boxes_seq {##1}
+      }
+  }
+\cs_new_protected:Npn \__zframe_fragment_note_start:
+  {
+    \bool_gset_true:N \g__zframe_note_started_bool
+    \leavevmode
+    \vadjust { \__zframe_note_record: }
+  }
+\cs_new_protected:Npn \__zframe_fragment_store:
+  {
+    \__zframe_note_pool_take:
+    \seq_gput_right:NV \g__zframe_fragment_boxes_seq \l__zframe_note_box_name_tl
+    \vadjust
+      { \tex_marks:D \g__zframe_note_source_marks { \int_use:N \l__zframe_note_ordinal_int } }
+  }
+\cs_new_protected:Npn \__zframe_note_pool_take:
+  {
+    \seq_if_empty:NTF \g__zframe_free_note_boxes_seq
+      {
+        \int_gincr:N \g__zframe_note_boxes_int
+        \tl_set:Ne \l__zframe_note_box_name_tl
+          { g__zframe_note_\int_use:N \g__zframe_note_boxes_int _box }
+        \box_new:c { \l__zframe_note_box_name_tl }
+      }
+      { \seq_gpop_left:NN \g__zframe_free_note_boxes_seq \l__zframe_note_box_name_tl }
+    \box_gset_eq:cN { \l__zframe_note_box_name_tl } \l__zframe_note_box
+  }
+
+
+% build a COPY of the eligible queue; rejected trials consume nothing
+\cs_new_protected:Npn \__zframe_fragment_notes_build:
+  {
+    \box_clear:N \l__zframe_notes_trial_box
+    \bool_lazy_or:nnT
+      { !\box_if_empty_p:N \l__zframe_notes_pending_box }
+      { \int_compare_p:nNn { \l__zframe_notes_eligible_int } > { \l__zframe_notes_committed_int } }
+      {
+        \vbox_set:Nn \l__zframe_notes_trial_box
+          {
+            \vbox_unpack:N \l__zframe_notes_pending_box
+            \int_step_inline:nnn
+              { \l__zframe_notes_committed_int + 1 } { \l__zframe_notes_eligible_int }
+              { \vbox_unpack:c { \seq_item:Nn \l__zframe_fragment_boxes_seq {##1} } }
+          }
+      }
+    \box_if_empty:NTF \l__zframe_notes_trial_box
+      { \dim_zero:N \l__zframe_notes_gap_dim }
+      { \dim_set:Nn \l__zframe_notes_gap_dim { 2\l__zframe_notes_smallskip_dim + .3pt } }
+  }
+
+\cs_new_protected:Npn \__zframe_fragment_notes_split:
+  {
+    \box_clear:N \l__zframe_notes_piece_box
+    \bool_set_false:N \l__zframe_notes_progress_bool
+    \int_set_eq:NN \l__zframe_notes_started_int \l__zframe_notes_committed_int
+    \box_if_empty:NTF \l__zframe_notes_trial_box
+      { \bool_set_true:N \l__zframe_notes_progress_bool }
+      {
+        \dim_compare:nNnT { \l__zframe_notes_budget_dim } > { 0pt }
+          {
+            \dim_compare:nNnTF { \box_ht_plus_dp:N \l__zframe_notes_trial_box }
+              > { \l__zframe_notes_budget_dim }
+              { \__zframe_fragment_notes_trial: }
+              {
+                \box_set_eq:NN \l__zframe_notes_piece_box \l__zframe_notes_trial_box
+                \box_clear:N \l__zframe_notes_trial_box
+                \int_set_eq:NN \l__zframe_notes_started_int \l__zframe_notes_eligible_int
+                \bool_set_true:N \l__zframe_notes_progress_bool
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_fragment_notes_trial:
+  {
+    \tl_set:Ne \l__zframe_split_restore_tl
+      {
+        \splittopskip=\skip_use:N \splittopskip\scan_stop:
+        \splitmaxdepth=\dim_use:N \splitmaxdepth\scan_stop:
+        \tex_boxmaxdepth:D=\dim_use:N \tex_boxmaxdepth:D\scan_stop:
+        \vbadness=\int_use:N \vbadness\scan_stop:
+        \vfuzz=\dim_use:N \vfuzz\scan_stop:
+      }
+    \splittopskip=0pt \splitmaxdepth=0pt
+    \vbadness=10000 \vfuzz=\maxdimen
+    \vbox_set_split_to_ht:NNn \l__zframe_notes_split_box
+      \l__zframe_notes_trial_box { \l__zframe_notes_budget_dim }
+    \tl_set:Ne \l__zframe_note_split_mark_tl
+      { \tex_splitbotmarks:D \g__zframe_note_start_marks }
+    \tl_if_empty:NF \l__zframe_note_split_mark_tl
+      { \int_set:Nn \l__zframe_notes_started_int
+          { \int_max:nn {\l__zframe_notes_committed_int}
+              { \exp_after:wN \__zframe_note_record_index:nn \l__zframe_note_split_mark_tl } } }
+    \vbox_set:Nn \l__zframe_notes_piece_box
+      { \vbox_unpack_drop:N \l__zframe_notes_split_box }
+    \bool_set:Nn \l__zframe_notes_progress_bool
+      { \dim_compare_p:nNn { \box_ht_plus_dp:N \l__zframe_notes_piece_box } > { 0pt } }
+    \dim_compare:nNnT { \box_ht_plus_dp:N \l__zframe_notes_piece_box }
+      > { \l__zframe_notes_budget_dim }
+      {
+        \tex_boxmaxdepth:D=0pt
+        \vbox_set_to_ht:Nnn \l__zframe_notes_piece_box { \l__zframe_notes_budget_dim }
+          {
+            \vbox_unpack_drop:N \l__zframe_notes_piece_box
+          }
+        \int_compare:nNnT { \tex_badness:D } > { 10000 }
+          { \bool_set_false:N \l__zframe_notes_progress_bool }
+      }
+    \l__zframe_split_restore_tl
+  }
+
+
+% multi-column allocation: reserve existing continuations before body
+% The ratio is a normal-layout limit, not a target to fill or an absolute
+% restriction on oversized atoms. All probes use queue copies only.
+\cs_new_protected:Npn \__zframe_note_allocation_prepare:
+  {
+    \bool_set_eq:NN \l__zframe_note_ratio_limit_bool \l__zframe_note_ratio_active_bool
+    \dim_zero:N \l__zframe_note_ratio_reserve_dim
+    \dim_set_eq:NN \l__zframe_note_ratio_body_dim \l__zframe_fragment_budget_dim
+    \bool_if:NT \l__zframe_note_ratio_limit_bool
+      {
+        \dim_set:Nn \l__zframe_note_ratio_cap_dim
+          {
+            \fp_to_dim:n
+              { \l__zframe_note_max_ratio_fp
+                * \dim_to_fp:n
+                    { \dim_max:nn { 0pt }
+                        { \l__zframe_fragment_budget_dim - \l__zframe_notes_gap_dim } } }
+          }
+        \box_if_empty:NF \l__zframe_notes_pending_box
+          {
+            \int_set_eq:NN \l__zframe_notes_eligible_int \l__zframe_notes_committed_int
+            \__zframe_fragment_notes_build:
+            \dim_set_eq:NN \l__zframe_notes_budget_dim \l__zframe_note_ratio_cap_dim
+            \__zframe_fragment_notes_split:
+            \bool_if:NT \l__zframe_notes_progress_bool
+              {
+                \dim_set:Nn \l__zframe_note_ratio_reserve_dim
+                  { \box_ht_plus_dp:N \l__zframe_notes_piece_box }
+                \dim_set:Nn \l__zframe_note_ratio_body_dim
+                  { \dim_max:nn { 1sp }
+                      { \l__zframe_fragment_budget_dim - \l__zframe_notes_gap_dim
+                        - \l__zframe_note_ratio_reserve_dim } }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_note_allocation_limit:
+  {
+    \bool_if:NT \l__zframe_note_ratio_limit_bool
+      {
+        \box_if_empty:NF \l__zframe_body_box
+          {
+            \dim_set:Nn \l__zframe_notes_budget_dim
+              { \dim_min:nn { \l__zframe_notes_budget_dim } { \l__zframe_note_ratio_cap_dim } }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_note_allocation_validate:
+  {
+    \bool_if:NT \l__zframe_note_ratio_limit_bool
+      {
+        \dim_compare:nNnT { \box_ht_plus_dp:N \l__zframe_notes_piece_box }
+          < { \l__zframe_note_ratio_reserve_dim }
+          { \bool_set_false:N \l__zframe_fragment_valid_bool }
+      }
+  }
+
+
+% a candidate body cut defines eligible notes, not the source counter
+\cs_new_protected:Npn \__zframe_fragment_trial:
+  {
+    \dim_set_eq:NN \l__zframe_budget_dim \l__zframe_body_probe_dim
+    \__zframe_trial:
+    \__zframe_page_read_mark:
+    \int_set_eq:NN \l__zframe_notes_eligible_int \l__zframe_notes_committed_int
+    \tl_set:Ne \l__zframe_note_split_mark_tl
+      { \tex_splitbotmarks:D \g__zframe_note_source_marks }
+    \tl_if_empty:NF \l__zframe_note_split_mark_tl
+      { \int_set:Nn \l__zframe_notes_eligible_int { \l__zframe_note_split_mark_tl } }
+    \__zframe_fragment_notes_build:
+    \__zframe_page_trial:
+    \dim_set:Nn \l__zframe_notes_budget_dim
+      {
+        \l__zframe_fragment_budget_dim - \box_ht_plus_dp:N \l__zframe_piece_box
+        - \l__zframe_notes_gap_dim - \l__zframe_page_cost_dim
+      }
+    \__zframe_note_allocation_limit:
+    \__zframe_fragment_notes_split:
+    \bool_set:Nn \l__zframe_fragment_valid_bool
+      {
+        \l__zframe_progress_bool && \l__zframe_notes_progress_bool && \l__zframe_page_valid_bool
+        && \int_compare_p:n
+          { \l__zframe_notes_started_int >= \l__zframe_notes_eligible_int }
+      }
+    \__zframe_note_allocation_validate:
+  }
+
+\cs_new_protected:Npn \__zframe_fragment_output:
+  {
+    \bool_if:NTF \l__zframe_frame_finished_bool
+      { \__zframe_page_orphans: }
+      { \__zframe_associated_output: }
+  }
+\cs_new_protected:Npn \__zframe_associated_output:
+  {
+    \__zframe_fragment_orphans:
+    \__zframe_room:
+    \seq_if_empty:NTF \l__zframe_page_boxes_seq
+      {
+        \dim_zero:N\l__zframe_page_cost_dim
+        \dim_zero:N\l__zframe_page_occupied_dim
+        \dim_set:Nn\l__zframe_page_capacity_dim{\c_max_dim}
+        \fp_set:Nn\l__zframe_page_scale_fp{1}
+      }
+      { \__zframe_page_measure: }
+    \int_compare:nNnTF { \l__zframe_segment_int } = { 0 }
+      {
+        \tl_set:Nn \l__zframe_terminal_tl { whole }
+        \tl_set:Nn \l__zframe_continuation_tl { first }
+      }
+      {
+        \tl_set:Nn \l__zframe_terminal_tl { last }
+        \tl_set:Nn \l__zframe_continuation_tl { middle }
+      }
+    \__zframe_geometry:V \l__zframe_terminal_tl
+    \dim_set:Nn \l__zframe_overhead_dim { \l__zframe_top_dim + \l__zframe_bottom_dim }
+    \int_set:Nn \l__zframe_notes_eligible_int { \seq_count:N \l__zframe_fragment_boxes_seq }
+    \__zframe_fragment_notes_build:
+    \int_set:Nn\l__zframe_page_eligible_int{\seq_count:N\l__zframe_page_boxes_seq}
+    \__zframe_page_build:
+    \bool_if:nTF
+      {\dim_compare_p:nNn{\box_ht_plus_dp:N\l__zframe_page_notes_box}
+         >{\l__zframe_page_capacity_dim}
+       || \dim_compare_p:nNn
+       {
+        \box_ht_plus_dp:N \l__zframe_body_box + \l__zframe_overhead_dim
+        + \box_ht_plus_dp:N \l__zframe_notes_trial_box + \l__zframe_notes_gap_dim
+        + \l__zframe_page_cost_dim
+       } > { \l__zframe_room_dim }}
+      { \__zframe_fragment_select: }
+      {
+        \box_set_eq:NN \l__zframe_piece_box \l__zframe_body_box
+        \box_clear:N \l__zframe_trial_box
+        \box_set_eq:NN \l__zframe_notes_piece_box \l__zframe_notes_trial_box
+        \box_clear:N \l__zframe_notes_trial_box
+        \__zframe_fragment_commit:
+      }
+  }
+
+% Arbitrary user boxes can hide a source mark from vsplit. Once all body
+% nodes have gone, waiting for such a mark would produce empty pages forever.
+% Diagnose the unsupported association and drain the remaining text once.
+\cs_new_protected:Npn \__zframe_fragment_orphans:
+  {
+    \box_if_empty:NT \l__zframe_body_box
+      {
+        \int_compare:nNnT { \l__zframe_notes_committed_int }
+          < { \seq_count:N \l__zframe_fragment_boxes_seq }
+          {
+            \zlog_warn:nne { box } { frame-note-association } { \zframeid }
+            \int_set:Nn \l__zframe_notes_eligible_int
+              { \seq_count:N \l__zframe_fragment_boxes_seq }
+            \__zframe_fragment_notes_build:
+            \box_set_eq:NN \l__zframe_notes_pending_box \l__zframe_notes_trial_box
+            \int_set_eq:NN \l__zframe_notes_committed_int \l__zframe_notes_eligible_int
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_fragment_select:
+  {
+    \__zframe_geometry:V \l__zframe_continuation_tl
+    \dim_set:Nn \l__zframe_overhead_dim
+      { \dim_max:nn { \l__zframe_overhead_dim } { \l__zframe_top_dim + \l__zframe_bottom_dim } }
+    \dim_set:Nn \l__zframe_fragment_budget_dim
+      { \dim_max:nn {1sp} { \l__zframe_room_dim - \l__zframe_overhead_dim } }
+    \__zframe_note_allocation_prepare:
+    \__zframe_fragment_search:
+  }
+
+\cs_new_protected:Npn \__zframe_fragment_search:
+  {
+    \dim_set_eq:NN \l__zframe_body_probe_dim \l__zframe_note_ratio_body_dim
+    \__zframe_fragment_trial:
+    % Finite downward search. Only pre-typeset node lists are tried again.
+    \bool_until_do:nn
+      {
+        \l__zframe_fragment_valid_bool
+        || \dim_compare_p:nNn { \l__zframe_body_probe_dim } = {1sp}
+      }
+      {
+        \dim_set:Nn \l__zframe_body_probe_dim
+          { \dim_max:nn {1sp} { \l__zframe_body_probe_dim - \dim_max:nn {1pt}{\baselineskip} } }
+        \__zframe_fragment_trial:
+      }
+    \bool_if:NTF \l__zframe_fragment_valid_bool
+      { \__zframe_fragment_commit: }
+      { \__zframe_fragment_retry: }
+  }
+
+\cs_new_protected:Npn \__zframe_fragment_retry:
+  {
+    \bool_if:NTF \l__zframe_note_ratio_limit_bool
+      {
+        \box_if_empty:NTF \l__zframe_notes_pending_box
+          {
+            % A note atom may exceed the normal ratio while fitting this
+            % column. Retry without the ratio before diagnosing oversize.
+            \bool_set_false:N \l__zframe_note_ratio_limit_bool
+            \dim_set_eq:NN \l__zframe_note_ratio_body_dim \l__zframe_fragment_budget_dim
+            \__zframe_fragment_search:
+          }
+          { \__zframe_fragment_continuation: }
+      }
+      { \__zframe_fragment_advance: }
+  }
+
+\cs_new_protected:Npn \__zframe_fragment_continuation:
+  {
+    \box_clear:N \l__zframe_piece_box
+    \box_set_eq:NN \l__zframe_trial_box \l__zframe_body_box
+    \int_set_eq:NN \l__zframe_notes_eligible_int \l__zframe_notes_committed_int
+    \int_set_eq:NN \l__zframe_page_eligible_int \l__zframe_page_committed_int
+    \__zframe_page_trial:
+    \__zframe_fragment_notes_build:
+    \dim_set:Nn \l__zframe_notes_budget_dim
+      { \l__zframe_fragment_budget_dim - \l__zframe_notes_gap_dim - \l__zframe_page_cost_dim }
+    \__zframe_fragment_notes_split:
+    \bool_if:nTF { \l__zframe_notes_progress_bool && \l__zframe_page_valid_bool }
+      { \__zframe_fragment_commit: }
+      { \__zframe_fragment_advance: }
+  }
+
+\cs_new_protected:Npn \__zframe_fragment_advance:
+  {
+    \dim_compare:nNnTF { \pagetotal } > { 0pt }
+      { \__zframe_newpage: \__zframe_fragment_output: }
+      {
+        \dim_compare:nNnTF { \l__zframe_page_occupied_dim } > { 0pt }
+          {
+            % The page builder may consume several continuation pages
+            % before accepting this box. Recheck the resulting page;
+            % forcing newpage here would skip its remaining body space.
+            \hbox:n {}
+            \__zframe_fragment_output:
+          }
+          { \__zframe_fragment_fallback: }
+      }
+  }
+
+
+% notes-only pages drain continuations before accepting new markers
+% On an empty page, an indivisible overheight object is diagnosed and emitted
+% once. Geometrically enlarged probes bound the search for real progress.
+\cs_new_protected:Npn \__zframe_fragment_fallback:
+  {
+    \box_if_empty:NTF \l__zframe_notes_pending_box
+      {
+        \dim_set:Nn \l__zframe_body_probe_dim {1sp}
+        \__zframe_fragment_trial:
+        \bool_until_do:nn { \l__zframe_progress_bool }
+          {
+            \dim_set:Nn \l__zframe_body_probe_dim
+              {
+                \dim_min:nn { \box_ht_plus_dp:N \l__zframe_body_box + 1pt }
+                  { 2\l__zframe_body_probe_dim + \baselineskip }
+              }
+            \__zframe_fragment_trial:
+          }
+      }
+      {
+        \box_clear:N \l__zframe_piece_box
+        \box_set_eq:NN \l__zframe_trial_box \l__zframe_body_box
+        \int_set_eq:NN \l__zframe_notes_eligible_int \l__zframe_notes_committed_int
+        \int_set_eq:NN \l__zframe_page_eligible_int \l__zframe_page_committed_int
+      }
+    \__zframe_fragment_notes_build:
+    \dim_set:Nn \l__zframe_notes_budget_dim
+      {
+        \dim_max:nn {1sp}
+          { \l__zframe_fragment_budget_dim - \box_ht_plus_dp:N \l__zframe_piece_box
+            - \l__zframe_notes_gap_dim }
+      }
+    \__zframe_fragment_notes_split:
+    \bool_until_do:nn { \l__zframe_notes_progress_bool }
+      {
+        \__zframe_fragment_notes_build:
+        \dim_set:Nn \l__zframe_notes_budget_dim
+          {
+            \dim_min:nn { \box_ht_plus_dp:N \l__zframe_notes_trial_box + 1pt }
+              { 2\l__zframe_notes_budget_dim + \baselineskip }
+          }
+        \__zframe_fragment_notes_split:
+      }
+    \int_compare:nNnT { \l__zframe_notes_started_int } < { \l__zframe_notes_eligible_int }
+      { \zlog_warn:nne { box } { frame-note-space } { \zframeid } }
+    \bool_if:NF\l__zframe_page_valid_bool
+      {\zlog_warn:nne { box } { frame-note-space }{\zframeid}}
+    \__zframe_fragment_commit:
+  }
+
+\cs_new_protected:Npn \__zframe_fragment_commit:
+  {
+    \box_if_empty:NF \l__zframe_notes_piece_box
+      { \__zframe_color_balance:NN \l__zframe_notes_piece_box \l__zframe_fragment_color_tl }
+    \int_set_eq:NN \l__zframe_notes_committed_int \l__zframe_notes_eligible_int
+    \box_set_eq:NN \l__zframe_body_box \l__zframe_trial_box
+    \box_set_eq:NN \l__zframe_notes_pending_box \l__zframe_notes_trial_box
+    \bool_set:Nn \l__zframe_fragment_done_bool
+      {
+        \box_if_empty_p:N \l__zframe_body_box
+        && \box_if_empty_p:N \l__zframe_notes_pending_box
+        && \int_compare_p:nNn { \l__zframe_notes_committed_int }
+          = { \seq_count:N \l__zframe_fragment_boxes_seq }
+      }
+    \bool_if:NTF \l__zframe_fragment_done_bool
+      { \__zframe_geometry:V \l__zframe_terminal_tl }
+      { \__zframe_geometry:V \l__zframe_continuation_tl }
+    \vbox_set:Nn \l__zframe_piece_box
+      {
+        \vbox_unpack_drop:N \l__zframe_piece_box
+        \box_if_empty:NF \l__zframe_notes_piece_box
+          {
+            \kern \l__zframe_notes_smallskip_dim
+            \hrule width .3\l__zframe_content_width_dim height .3pt
+            \kern \l__zframe_notes_smallskip_dim
+            \vbox_unpack_drop:N \l__zframe_notes_piece_box
+          }
+      }
+    \dim_compare:nNnT
+      { \box_ht_plus_dp:N \l__zframe_piece_box + \l__zframe_top_dim + \l__zframe_bottom_dim }
+      > { \l__zframe_room_dim }
+      { \zlog_warn:nne { box } { frame-oversize } { \zframeid } }
+    \__zframe_put:
+    \bool_set_eq:NN\l__zframe_frame_finished_bool\l__zframe_fragment_done_bool
+    \__zframe_page_commit:
+    \int_compare:nNnT{\l__zframe_page_committed_int}<{\seq_count:N\l__zframe_page_boxes_seq}
+      {\bool_set_false:N\l__zframe_fragment_done_bool}
+    \bool_if:NF \l__zframe_fragment_done_bool
+      { \__zframe_newpage: \__zframe_fragment_output: }
+  }

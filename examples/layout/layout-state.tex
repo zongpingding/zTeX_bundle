@@ -1,0 +1,55 @@
+\documentclass{zbook}
+\zsetuplang{cn}
+\zsetuplayout{sides=twoside}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper={170mm,230mm},inner=23mm,outer=29mm,
+  top=24mm,bottom=24mm,include-head-foot,
+  head-height=16pt,head-sep=10pt,foot-skip=22pt}
+\newcommand\LayoutReadout{%
+  \noindent\begin{tabular}{@{}ll@{}}
+    纸张宽高 & \zlayoutvalue{paper-width}, \zlayoutvalue{paper-height}\\
+    正文宽高 & \zlayoutvalue{text-width}, \zlayoutvalue{text-height}\\
+    奇数页正文左边界 & \zlayoutvalue{odd-text-left}\\
+    偶数页正文左边界 & \zlayoutvalue{even-text-left}\\
+    正文上边界 & \zlayoutvalue{text-top}
+  \end{tabular}\par\medskip
+  \noindent\rule{\textwidth}{.4pt}\par\medskip}
+\newcommand\LayoutParagraphs{%
+  页面布局与页式是不同的职责。本例只改变版心，保留当前页码、章节导航和页面样式。
+  两侧边距使用装订内外侧语义，双面排版时随奇偶页映射。\par
+  保存的是已经求值的尺寸；恢复时不会重新展开原来的尺寸宏，
+  也不会重新执行上一页的正文。脚注仍交给原来的页面输出路径处理。\par}
+\begin{document}
+\mainmatter
+\section{初始布局}
+\LayoutReadout
+\LayoutParagraphs
+本例依次展示两层布局栈和逐层恢复，共五个逻辑页面。
+\footnote{原生页脚与脚注仍按当前布局排版，layout 不接管脚注内容。}
+
+\zlayoutpush{inner=18mm,outer=35mm,top=20mm,bottom=26mm,
+  include-head-foot,head-height=16pt,head-sep=10pt,foot-skip=22pt}
+\section{第一层临时布局}
+\LayoutReadout
+\LayoutParagraphs
+进入新布局前结束旧页面及浮动体，此页使用较宽的外侧边距。
+
+\zlayoutpush{inner=32mm,outer=18mm,top=27mm,bottom=20mm,
+  include-head-foot,head-height=16pt,head-sep=10pt,foot-skip=22pt}
+\section{第二层临时布局}
+\LayoutReadout
+\LayoutParagraphs
+此页扩大内侧边距。退出本层后，恢复第一层实际保存的布局。
+
+\zlayoutpop
+\section{恢复第一层布局}
+\LayoutReadout
+\LayoutParagraphs
+本页尺寸应与第一层一致；页码继续递增，不重新从第一页计数。
+
+\zlayoutpop
+\section{恢复初始布局}
+\LayoutReadout
+\LayoutParagraphs
+本页尺寸应与初始布局一致。此处已经退出全部临时布局，正文可继续排版。
+\end{document}

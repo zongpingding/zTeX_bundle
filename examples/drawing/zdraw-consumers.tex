@@ -1,0 +1,25 @@
+\documentclass{zarticle}
+\zsetuplang{en}
+\zsetuppdf{hyper=true}
+\ztoolloadlib{zdraw}
+\begin{document}
+\section*{Explicit zdraw decoration on a native frame}
+The ordinary frame needs no drawing package; this document explicitly loads
+zdraw for the rounded custom decoration below.
+\par\medskip
+\fbox{\strut Kernel box: $\int_0^1 x^2\,dx=1/3$.}
+\par\bigskip
+\ExplSyntaxOn
+\NewDocumentCommand\DrawFrame{}{
+  \zdraw_begin:n {unit=1pt}
+  \zdraw_rectangle:nnnnn {radius=6,draw=teal,line-width=.8pt}
+    {0}{-\dim_to_decimal:n{\zframeheight}}{\dim_to_decimal:n{\zframewidth}}{0}
+  \zdraw_end:
+}
+\ExplSyntaxOff
+\begin{zframed}[style=plain,padding=10pt,decoration=\DrawFrame]
+An independently rendered rounded decoration around a native frame.
+\par The frame content is typeset once. Ordinary text follows below.
+\end{zframed}
+Ordinary black text after the frame.
+\end{document}

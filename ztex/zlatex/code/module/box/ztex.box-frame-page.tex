@@ -1,0 +1,298 @@
+% This is file 'ztex.box-frame-page.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-page }
+  { 2026/11/14 } { Standard~column~footnote~handoff }
+% one page-note owner, shared by all indivisible native descendants
+% The queue contains pre-typeset text, not executable footnote arguments.
+\newmarks \g__zframe_page_source_marks
+\seq_new:N \g__zframe_page_boxes_seq
+\seq_new:N \l__zframe_page_boxes_seq
+\tl_new:N \l__zframe_page_owner_tl
+\bool_new:N \l__zframe_page_owner_bool
+\bool_new:N \l__zframe_frame_finished_bool
+\int_new:N \l__zframe_page_begin_int
+\int_new:N \l__zframe_page_end_int
+\int_new:N \l__zframe_page_committed_int
+\int_new:N \l__zframe_page_eligible_int
+\dim_new:N \l__zframe_page_width_dim
+\dim_new:N \l__zframe_page_occupied_dim
+\dim_new:N \l__zframe_page_capacity_dim
+\dim_new:N \l__zframe_page_gap_dim
+\dim_new:N \l__zframe_page_cost_dim
+\dim_new:N \l__zframe_page_budget_dim
+\dim_new:N \l__zframe_fragment_minimum_dim
+\fp_new:N \l__zframe_page_scale_fp
+\box_new:N \l__zframe_page_notes_box
+\box_new:N \l__zframe_page_probe_box
+\box_new:N \l__zframe_page_prefix_box
+\box_new:N \l__zframe_page_reserve_box
+\dim_new:N \l__zframe_page_prefix_probe_dim
+\tl_new:N \l__zframe_page_mark_tl
+\tl_new:N \l__zframe_page_restore_tl
+\bool_new:N \l__zframe_page_valid_bool
+
+\zlog_define:nnn { box } { frame-page-context }
+  { Page~footnotes~need~an~outermost~native~frame~in~the~main~text~flow. }
+\zlog_define:nnn { box } { frame-page-parameters }
+  { Page~footnotes~need~positive~footins~magnification~and~capacity. }
+
+\cs_new_protected:Npn \__zframe_page_save:
+  {
+    \bool_set_false:N \l__zframe_page_owner_bool
+    \bool_set_false:N \l__zframe_frame_finished_bool
+    \seq_clear:N \l__zframe_page_boxes_seq
+    \tl_if_empty:NT \l__zframe_page_owner_tl
+      {
+        \mode_if_inner:F
+          {
+            \bool_set_true:N \l__zframe_page_owner_bool
+            \tl_set:Ne \l__zframe_page_owner_tl { \zframeid }
+            \dim_set:Nn \l__zframe_page_width_dim { \columnwidth }
+            \seq_gclear:N \g__zframe_page_boxes_seq
+            \int_zero:N \l__zframe_page_committed_int
+          }
+      }
+    \int_set:Nn \l__zframe_page_begin_int { \seq_count:N \g__zframe_page_boxes_seq }
+    \int_set_eq:NN \l__zframe_page_end_int \l__zframe_page_begin_int
+    \str_if_eq:VnT \l__zframe_note_placement_str { page }
+      { \tl_if_empty:NT \l__zframe_page_owner_tl { \zlog_error:nn { box } { frame-page-context } } }
+  }
+
+\cs_new_protected:Npn \__zframe_page_restore:
+  {
+    \int_set:Nn \l__zframe_page_end_int { \seq_count:N \g__zframe_page_boxes_seq }
+    \bool_if:NT \l__zframe_page_owner_bool
+      {
+        \seq_set_eq:NN \l__zframe_page_boxes_seq \g__zframe_page_boxes_seq
+        \seq_gclear:N \g__zframe_page_boxes_seq
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_page_store:
+  {
+    \bool_if:NTF \l__zframe_boxless_active_bool
+      { \tex_insert:D \footins { \vbox_unpack_drop:N \l__zframe_note_box } }
+      {
+        \__zframe_note_pool_take:
+        \seq_gput_right:NV \g__zframe_page_boxes_seq \l__zframe_note_box_name_tl
+        \vadjust
+          {
+            \tex_marks:D \g__zframe_page_source_marks
+              { \int_use:N \l__zframe_note_ordinal_int }
+          }
+      }
+  }
+
+% An inner native frame is one atomic object. Its entire newly collected
+% range belongs to that object, regardless of its internal line breaks.
+\cs_new_protected:Npn \__zframe_page_forward:
+  {
+    \bool_if:NF \l__zframe_page_owner_bool
+      {
+        \int_compare:nNnT { \l__zframe_page_end_int } > { \l__zframe_page_begin_int }
+          { \tex_marks:D \g__zframe_page_source_marks { \int_use:N \l__zframe_page_end_int } }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_page_prepare_body:
+  {
+    \bool_if:NT \l__zframe_page_owner_bool
+      {
+        \bool_if:NF \l__zframe_breakable_bool
+          {
+            \seq_if_empty:NF \l__zframe_page_boxes_seq
+              {
+                \mark_get_marks_for_reinsertion:nNN { \vbox_unpack:N \l__zframe_body_box }
+                \l__zframe_first_marks_tl \l__zframe_last_marks_tl
+                \vbox_set:Nn \l__zframe_body_box
+                  {
+                    \zbox_marks_reinsert:n {\l__zframe_first_marks_tl}
+                    \box_use_drop:N \l__zframe_body_box
+                    \zbox_marks_reinsert:n {\l__zframe_last_marks_tl}
+                    \tex_marks:D \g__zframe_page_source_marks
+                      { \seq_count:N \l__zframe_page_boxes_seq }
+                  }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_page_release:
+  {
+    \seq_map_inline:Nn \l__zframe_page_boxes_seq
+      { \box_gclear:c { ##1 } \seq_gput_right:Nn \g__zframe_free_note_boxes_seq { ##1 } }
+  }
+
+
+% current page-builder reservation, before accepting any new insertions
+% For a standard one- or two-column page, vsize - pagegoal is the current
+% footins reservation (including its skip). Floats already reduce vsize.
+% Other insertion classes / replacement output routines need an adapter.
+\cs_new_protected:Npn \__zframe_page_measure:
+  {
+    \dim_zero:N \l__zframe_page_occupied_dim
+    \dim_compare:nNnF { \pagegoal } = { \c_max_dim }
+      { \dim_set:Nn \l__zframe_page_occupied_dim { \dim_max:nn { 0pt } { \vsize-\pagegoal } } }
+    \fp_set:Nn \l__zframe_page_scale_fp { \int_eval:n { \tex_count:D \footins } / 1000 }
+    \dim_set:Nn \l__zframe_page_capacity_dim { \tex_dimen:D \footins }
+    \bool_lazy_or:nnT
+      { \fp_compare_p:n { \l__zframe_page_scale_fp<=0 } }
+      { \dim_compare_p:n { \l__zframe_page_capacity_dim<=0pt } }
+      { \zlog_error:nn { box } { frame-page-parameters } }
+    \dim_set:Nn \l__zframe_page_gap_dim { \tex_skip:D \footins }
+    \dim_compare:nNnT { \l__zframe_page_occupied_dim } > { 0pt }
+      {
+        \dim_set:Nn \l__zframe_page_capacity_dim
+          { \dim_max:nn { 0pt }
+              { \l__zframe_page_capacity_dim - \fp_to_dim:n
+                  { max(0,\dim_to_fp:n { \l__zframe_page_occupied_dim-\l__zframe_page_gap_dim })
+                    /\l__zframe_page_scale_fp } } }
+        \dim_zero:N \l__zframe_page_gap_dim
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_page_build:
+  {
+    \box_clear:N \l__zframe_page_notes_box
+    \int_compare:nNnT { \l__zframe_page_eligible_int } > { \l__zframe_page_committed_int }
+      {
+        \vbox_set:Nn \l__zframe_page_notes_box
+          {
+            \int_step_inline:nnn { \l__zframe_page_committed_int+1 } { \l__zframe_page_eligible_int }
+              { \vbox_unpack:c { \seq_item:Nn \l__zframe_page_boxes_seq { ##1 } } }
+          }
+      }
+    \dim_zero:N \l__zframe_page_cost_dim
+    \box_if_empty:NF \l__zframe_page_notes_box
+      { \dim_set:Nn \l__zframe_page_cost_dim
+          { \fp_to_dim:n { \dim_to_fp:n { \box_ht_plus_dp:N \l__zframe_page_notes_box }
+                *\l__zframe_page_scale_fp }+\l__zframe_page_gap_dim } }
+  }
+
+\cs_new_protected:Npn \__zframe_page_read_mark:
+  {
+    \int_set_eq:NN \l__zframe_page_eligible_int \l__zframe_page_committed_int
+    \tl_set:Ne \l__zframe_page_mark_tl { \tex_splitbotmarks:D \g__zframe_page_source_marks }
+    \tl_if_empty:NF \l__zframe_page_mark_tl
+      { \int_set:Nn \l__zframe_page_eligible_int { \l__zframe_page_mark_tl } }
+  }
+
+% A prefix probe copies nodes and keeps its natural height, even when the
+% first line is taller than the probe. It never executes the note again.
+\cs_new_protected:Npn \__zframe_page_prefix:Nn #1#2
+  {
+    \tl_set:Ne \l__zframe_page_restore_tl
+      { \splittopskip=\skip_use:N \splittopskip \scan_stop:
+        \splitmaxdepth=\dim_use:N \splitmaxdepth \scan_stop:
+        \vbadness=\int_use:N \vbadness \scan_stop: \vfuzz=\dim_use:N \vfuzz \scan_stop: }
+    \splittopskip=0pt \splitmaxdepth=0pt \vbadness=10000 \vfuzz=\maxdimen
+    \dim_set:Nn \l__zframe_page_prefix_probe_dim { 1sp }
+    \bool_do_until:nn
+      {
+        (\dim_compare_p:nNn { \box_ht_plus_dp:N \l__zframe_page_prefix_box } > { 0pt }
+        && (\int_compare_p:nNn { #2 } = { 0 }
+        || \int_compare_p:n { 0\l__zframe_page_mark_tl >= #2 }))
+        || \box_if_empty_p:N \l__zframe_page_probe_box
+        || \dim_compare_p:nNn { \l__zframe_page_prefix_probe_dim }
+        ={ \box_ht_plus_dp:N #1+1pt }
+      }
+      {
+        \box_set_eq:NN \l__zframe_page_probe_box #1
+        \vbox_set_split_to_ht:NNn \l__zframe_page_prefix_box \l__zframe_page_probe_box
+          { \l__zframe_page_prefix_probe_dim }
+        \tl_set:Ne \l__zframe_page_mark_tl { \tex_splitbotmarks:D \g__zframe_note_start_marks }
+        \tl_if_empty:NF \l__zframe_page_mark_tl
+          { \tl_set:Ne \l__zframe_page_mark_tl
+              { \exp_after:wN \__zframe_note_record_index:nn \l__zframe_page_mark_tl } }
+        \vbox_set:Nn \l__zframe_page_prefix_box { \vbox_unpack_drop:N \l__zframe_page_prefix_box }
+        \dim_set:Nn \l__zframe_page_prefix_probe_dim
+          { \dim_min:nn { \box_ht_plus_dp:N #1+1pt } { 2\l__zframe_page_prefix_probe_dim+\baselineskip } }
+      }
+    \l__zframe_page_restore_tl
+  }
+
+\cs_new_protected:Npn \__zframe_page_reserve_fragment:
+  {
+    \dim_zero:N \l__zframe_fragment_minimum_dim
+    \int_compare:nNnTF { \l__zframe_notes_eligible_int } > { \l__zframe_notes_committed_int }
+      {
+        \box_set_eq:Nc \l__zframe_page_reserve_box
+          { \seq_item:Nn \l__zframe_fragment_boxes_seq { \l__zframe_notes_eligible_int } }
+        \__zframe_page_prefix:Nn \l__zframe_page_reserve_box { \l__zframe_notes_eligible_int }
+        \vbox_set:Nn \l__zframe_page_reserve_box
+          {
+            \vbox_unpack:N \l__zframe_notes_pending_box
+            \int_step_inline:nnn { \l__zframe_notes_committed_int+1 } { \l__zframe_notes_eligible_int-1 }
+              { \vbox_unpack:c { \seq_item:Nn \l__zframe_fragment_boxes_seq { ##1 } } }
+            \vbox_unpack_drop:N \l__zframe_page_prefix_box
+          }
+        \dim_set:Nn \l__zframe_fragment_minimum_dim { \box_ht_plus_dp:N \l__zframe_page_reserve_box }
+      }
+      { \box_if_empty:NF \l__zframe_notes_pending_box
+          { \__zframe_page_prefix:Nn \l__zframe_notes_pending_box { 0 }
+            \dim_set:Nn \l__zframe_fragment_minimum_dim { \box_ht_plus_dp:N \l__zframe_page_prefix_box } } }
+  }
+
+\cs_new_protected:Npn \__zframe_page_trial:
+  {
+    \bool_set_true:N \l__zframe_page_valid_bool
+    \__zframe_page_build:
+    \box_if_empty:NF \l__zframe_page_notes_box
+      {
+        \__zframe_page_reserve_fragment:
+        \dim_set:Nn \l__zframe_page_budget_dim { \dim_min:nn { \l__zframe_page_capacity_dim }
+              { \fp_to_dim:n { \dim_to_fp:n { \l__zframe_fragment_budget_dim
+                        -\box_ht_plus_dp:N \l__zframe_piece_box-\l__zframe_notes_gap_dim
+                        -\l__zframe_fragment_minimum_dim-\l__zframe_page_gap_dim }/\l__zframe_page_scale_fp } } }
+        \dim_compare:nNnTF { \l__zframe_page_budget_dim } > { 0pt }
+          {
+            \__zframe_page_prefix:Nn \l__zframe_page_notes_box { \l__zframe_page_eligible_int }
+            \bool_set:Nn \l__zframe_page_valid_bool
+              { \dim_compare_p:n { \box_ht_plus_dp:N \l__zframe_page_prefix_box
+                    <=\l__zframe_page_budget_dim }
+                && \int_compare_p:n { 0\l__zframe_page_mark_tl >= \l__zframe_page_eligible_int } }
+            \dim_set:Nn \l__zframe_page_cost_dim
+              { \fp_to_dim:n { min(\dim_to_fp:n { \box_ht_plus_dp:N \l__zframe_page_notes_box },
+                    \dim_to_fp:n { \l__zframe_page_budget_dim })*\l__zframe_page_scale_fp }
+                +\l__zframe_page_gap_dim }
+          }
+          { \bool_set_false:N \l__zframe_page_valid_bool }
+      }
+  }
+
+% Only a committed body range may release insertions. TeX owns subsequent
+% splitting and continuation; those nodes can outlive the logical frame.
+\cs_new_protected:Npn \__zframe_page_commit:
+  {
+    \int_compare:nNnT { \l__zframe_page_eligible_int } > { \l__zframe_page_committed_int }
+      {
+        \__zframe_page_build:
+        \int_set_eq:NN \l__zframe_page_committed_int \l__zframe_page_eligible_int
+        \tex_insert:D \footins
+          { \splittopskip=\footnotesep \splitmaxdepth=0pt \floatingpenalty=10000
+            \vbox_unpack_drop:N \l__zframe_page_notes_box }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_page_orphans:
+  {
+    \int_compare:nNnT { \l__zframe_page_committed_int } < { \seq_count:N \l__zframe_page_boxes_seq }
+      {
+        \zlog_warn:nne { box } { frame-note-association } { \zframeid }
+        \int_set:Nn \l__zframe_page_eligible_int { \seq_count:N \l__zframe_page_boxes_seq }
+        \__zframe_page_commit:
+      }
+  }

@@ -1,0 +1,172 @@
+% Original design prose and drawings; adapted mathematical excerpts are credited
+% in README.md and the book colophon. No reference-book images are included.
+\ifdefined\XeTeXversion
+  \usepackage{fontspec}
+\fi
+\ifdefined\setmainfont
+  \setmainfont{TeX Gyre Pagella}\setsansfont{TeX Gyre Heros}
+\else
+  \usepackage{tgpagella,tgheros}
+\fi
+\usepackage{array,booktabs,tikz-cd,longtable}
+\usepackage{indextools}
+\usepackage[backend=biber]{biblatex}
+\addbibresource{fancy-book-references.bib}
+\ExecuteBibliographyOptions{sorting=nyt,giveninits=true}
+\makeindex[noautomatic,columns=2,columnsep=16pt,
+ title={\FancyText{关键词索引}{Subject Index}},intoc]
+\indexsetup{othercode={\small\color{zfancyInk}}}
+\AtBeginBibliography{\small\raggedright\setlength{\bibitemsep}{6pt}}
+\newcommand\MathReading{\FancyText
+ {微分形式把局部坐标计算和整体几何联系起来。我们先区分作为函数的系数与作为基底的交替形式，再讨论外微分怎样作用于它们。每一个符号都有固定职责；较长的推导应沿等号组织，让读者能够看见论证中的每一步，而不必在很长的一行中寻找结构。}
+ {Differential forms connect local calculations with global geometry. First distinguish the coefficient functions from the alternating forms used as a basis; then examine how the exterior derivative acts on each part. A displayed calculation should reveal the steps of the argument. Aligning related expressions makes the dependencies visible without turning the formula into an excessively long line.}}
+\newcommand\BookIndex[2]{\FancyText{\index{#1}}{\index{#2}}}
+\newcommand\BookTerm[4]{\BookIndex{#1@#2}{#1@#3}\zglossaryentry{\FancyText{#2}{#3}}{#4}}
+
+\zsetupfancy{paper={170mm,230mm},
+  running-title={\FancyText{阅读的秩序}{The Quiet Grid}},
+  subtitle={\FancyText{字、留白与页面的节奏}{Type, space, and the rhythm of a page}},
+  publisher={\FancyText{版式研究札记}{Notes on editorial form}}}
+\title{\FancyText{阅读的秩序}{The Quiet Grid}}
+\author{Eureka}\date{2026}
+\setcounter{tocdepth}{4}\setcounter{secnumdepth}{4}
+\ztocenable[toc,tog,lof,lot]
+\newcommand\ReadingParagraph{\FancyText
+  {页面并不是文字的容器，而是阅读发生的空间。读者首先感受到轻重与疏密，然后才逐渐辨认标题、段落与图像之间的关系。好的设计使这些关系清楚可见，同时让形式退到内容之后。}
+  {A page is a place where reading happens. Before we identify a particular word,
+   we notice the distribution of light and dark, the balance of occupied and empty
+   space, and the distance between neighbouring elements. A useful design makes
+   these relationships clear while allowing the content to remain in the foreground.}}
+\newcommand\SpacingParagraph{\FancyText
+  {统一并不要求每一页都一样。标题可以很大，图注可以很小，图片也可以跨越正文的边界；重要的是这些变化共享相同的对齐线和间距关系。稳定的规则让变化成为有意义的强调，而不是偶然的噪声。}
+  {Consistency does not require every page to be identical. A heading may be large,
+   a caption small, and an illustration wider than its neighbouring text. What
+   matters is that these differences share a common alignment and a deliberate
+   relationship of intervals. A stable structure gives variation a purpose.}}
+\begin{document}
+\maketitle
+\frontmatter
+\chapter*{\FancyText{目录}{Contents}}\tableofcontents
+\chapter*{\FancyText{关于这份样本}{About this specimen}}
+\FancyText{本书是 ztex 的数学书籍排版样本，不是教材的完整重印。微分形式、上链复形与交换图的源码结构摘编自用户排版的 Madsen 与 Tornehave 的书籍；解说和练习为本示例重写。来源见文末参考文献。所有插图均为本项目的矢量示意。}{This is a mathematical-book specimen for ztex, rather than a reprint of a textbook. The form of selected formulas and diagrams follows the user-typeset source of the book by Madsen and Tornehave. Explanatory prose and exercises are newly written for this specimen. All illustrations are original vector diagrams.}
+\par\fullcite{madsen-tornehave1997}
+\chapter*{\FancyText{图目录}{List of Figures}}\listoffigures
+\chapter*{\FancyText{表目录}{List of Tables}}\listoftables
+\chapter*{\FancyText{符号约定}{Notation}}
+\begin{description}
+\item[$U$]\FancyText{欧氏空间中的开集。}{An open subset of Euclidean space.}
+\item[$\Omega^p(U)$]\FancyText{光滑微分 $p$-形式的空间。}{The space of smooth differential $p$-forms.}
+\item[$\mathrm d$]\FancyText{次数增加一的外微分。}{The exterior derivative, of degree one.}
+\item[$H^p$]\FancyText{第 $p$ 个上同调向量空间。}{The cohomology vector space in degree $p$.}
+\end{description}
+\chapter*{\FancyText{写在前面}{Before we begin}}
+\begin{zfancyintro}\FancyText
+  {一本书的个性，往往藏在重复出现、却不抢夺注意力的细节里。}
+  {The character of a book often lives in small details that recur without demanding attention.}
+\end{zfancyintro}
+\ReadingParagraph\par\SpacingParagraph
+\mainmatter
+\zsetupfancychap{
+  subtitle={\FancyText{形式的基础}{FOUNDATIONS OF FORM}},
+  lcontent={\FancyText{从一张安静的页面开始，寻找标题、段落与边注共同遵循的秩序。}{Begin with a quiet page. Look for the relationships that connect its title, paragraphs, and notes.}},
+  rcontent={\FancyText{本章讨论字阶与留白。正文沿主轴推进，辅助信息留在外侧；图像在必要时跨出正文，而文字始终保持自然分页。}{This chapter considers scale and space. The main text follows a stable axis; supporting material occupies the outer column. Images can extend across the grid while the prose remains free to flow.}},
+  saying={\FancyText{让秩序被感受到，让内容被看见。}{Let the structure be felt and the content be seen.}},
+  sayauthor={\FancyText{本示例原创文字}{Original demonstration text}}}
+\AddToHookNext{ztex/fancy/chapter/text/before}{\label{fancy:structure}}
+\chapter{\FancyText{留白与结构}{Space and Structure}}
+\section{\FancyText{先建立阅读的节奏}{Establish a reading rhythm}}\label{fancy:rhythm}
+\begin{zfancyintro}\FancyText
+  {引导段稍大，却不需要边框。只用字号与间距，就能为一段阅读建立入口。}
+  {An opening paragraph can invite the reader through scale and spacing alone. It does not need a frame.}
+\end{zfancyintro}
+\ReadingParagraph
+\zfancynote[\FancyText{旁注}{In the margin}]{\FancyText{辅助信息沿外侧排列，不打断正文的阅读顺序。奇偶页交换外侧。}{Supporting information occupies the outer column without interrupting the text. The outer edge changes on facing pages.}}
+\par\SpacingParagraph
+\subsection{\FancyText{用字重建立第二层声音}{A second voice through weight}}
+\ReadingParagraph\par\SpacingParagraph
+\subsubsection{\FancyText{轻一点的提示}{A lighter distinction}}
+\FancyText{第三层标题减少视觉重量，以字体变化而非另一条横线建立区别。}{The third level reduces the visual weight. A change in type provides the distinction without introducing another rule.}
+\paragraph{\FancyText{段内标题。}{A run-in heading.}}
+\FancyText{让短标签与解释共享一段文字，避免把每一个小转折都分割成新的版面区域。}{A short label and its explanation can share a paragraph instead of turning every transition into a new visual region.}
+\subparagraph{\FancyText{补充说明。}{A further distinction.}}
+\FancyText{更轻的段内层次，保持相同的起点与自然行距。}{A quieter run-in level retains the same starting position and natural leading.}
+\section{\FancyText{让次要信息保持次要}{Let secondary information remain secondary}}
+\begin{enumerate}
+  \item \FancyText{先确定正文的阅读宽度，再安排辅助信息。}{Determine a comfortable measure before arranging supporting material.}
+  \item \FancyText{只保留有明确职责的字体变化与线条。}{Keep a typographic change or rule only when it serves a clear purpose.}
+  \item \FancyText{让目录、图注和页码共享辅助字体。}{Give contents, captions, and folios a shared supporting voice.}
+\end{enumerate}
+\begin{description}
+  \item[\FancyText{对齐}{Alignment}]\FancyText{不同对象共享的起点。}{A common starting point for different kinds of material.}
+  \item[\FancyText{节奏}{Rhythm}]\FancyText{重复间距与有意变化之间的关系。}{The relationship between recurring intervals and intentional variation.}
+\end{description}
+\begin{zfancyquote}[\FancyText{本示例原创文字}{Original demonstration text}]
+\FancyText{简洁并不消除层次，而是让每一个层次都有存在的理由。}{Simplicity gives every distinction a reason to exist.}
+\end{zfancyquote}
+\ReadingParagraph\footnote{\FancyText{脚注回到文字细节，线条与强调色仍属于同一个系统。}{A footnote returns us to the small details of the text; its rule belongs to the same visual system.}}
+\clearpage
+\section{\FancyText{一张跨出正文的图}{An illustration beyond the text}}
+\begin{zfancywide}
+  \centering
+  \begin{tikzpicture}[x=\linewidth,y=1cm]
+    \fill[black!4] (0,0) rectangle (1,3.4);
+    \foreach \x in {0,.25,.5,.75,1}
+      \draw[black!18,line width=.3pt] (\x,0)--(\x,3.4);
+    \fill[black!14] (.035,.35) rectangle (.465,2.9);
+    \fill[black!28] (.535,.35) rectangle (.965,1.85);
+    \draw[black!55,line width=.5pt] (.035,3.1)--(.965,3.1);
+  \end{tikzpicture}
+  \zcaption{figure}{\FancyText{正文、图片与图注共享同一个网格。这张示意图为本项目原创。}{Text, image, and caption share a common grid. This diagram was created for this example.}}
+  \label{fancy:grid}
+\end{zfancywide}
+\ReadingParagraph\par\SpacingParagraph
+\begin{table}[htbp]\small\centering
+\begin{tabular}{@{}lll@{}}\toprule
+\FancyText{角色}{Role}&\FancyText{变化}{Distinction}&\FancyText{职责}{Purpose}\\\midrule
+\FancyText{正文}{Text}&\FancyText{衬线、稳定行距}{Serif, steady leading}&\FancyText{连续阅读}{Continuous reading}\\
+\FancyText{标题}{Heading}&\FancyText{字号、字重、留白}{Scale, weight, space}&\FancyText{建立层级}{Establish hierarchy}\\
+\FancyText{图注}{Caption}&\FancyText{较小的辅助字体}{A small supporting face}&\FancyText{解释图像}{Explain the image}\\\bottomrule
+\end{tabular}
+\caption{\FancyText{同一个系统中的三种声音。}{Three voices within one system.}}
+\end{table}
+\zsetupfancychap{subtitle={\FancyText{延续与变化}{CONTINUITY AND VARIATION}},
+ lcontent={},rcontent={\FancyText{从普通段落到数学表达，形式的任务始终是帮助理解。}{From an ordinary paragraph to a mathematical expression, the purpose of form remains to support understanding.}},
+ saying={\FancyText{细节可以丰富，整体仍然安静。}{Rich in detail, quiet as a whole.}},sayauthor={}}
+\chapter{\FancyText{重复中的变化}{Variation within a System}}
+\section{\FancyText{数学也属于页面}{Mathematics belongs to the page}}
+\ReadingParagraph
+\begin{equation}\label{fancy:unit} d_n=n u,\qquad n\in\mathbb{N}.\end{equation}
+\begin{theorem}[\FancyText{间距}{Intervals}]
+\FancyText{若所有间距取自同一单位的整数倍，则任意两个间距之和仍属于该间距集合。}{If every interval is an integer multiple of a common unit, the sum of two intervals is another member of the same set.}
+\end{theorem}
+\begin{proof}\FancyText{由式}{By equation}~\eqref{fancy:unit},
+$d_m+d_n=(m+n)u$.
+\end{proof}
+\SpacingParagraph\par\ReadingParagraph
+\subsection*{\FancyText{不编号的补记}{An unnumbered observation}}
+\FancyText{星号标题保留层级的外观，却不借用上一项的编号。}{An unnumbered heading retains the visual hierarchy without borrowing the preceding number.}
+\SpacingParagraph
+\input{fancy-book-par.tex}
+\input{fancy-book-math.tex}
+\appmatter
+\zsetupfancychap{subtitle={\FancyText{参考}{REFERENCE}},lcontent={},rcontent={},saying={},sayauthor={}}
+\AddToHookNext{ztex/fancy/chapter/text/before}{\label{fancy:appendix}}
+\chapter{\FancyText{设计检查表}{A Design Checklist}}
+\section{\FancyText{回到整体}{Return to the whole}}
+\begin{itemize}
+  \item \FancyText{检查第}{Revisit Chapter}~\ref{fancy:structure}~\FancyText{章的网格关系。}{and its grid relationships.}
+  \item \FancyText{检查图}{Revisit Figure}~\ref{fancy:grid}~\FancyText{的宽度与说明。}{and the relationship of image to caption.}
+  \item \FancyText{确认附录字母编号与正文数字编号各司其职。}{Keep appendix letters distinct from the numeric sequence of the main chapters.}
+\end{itemize}
+\ReadingParagraph
+\backmatter
+\chapter*{\FancyText{术语表}{Glossary}}
+\addcontentsline{toc}{chapter}{\FancyText{术语表}{Glossary}}
+{\zsetuptocformat{glossary}{space.left=0pt,space.hang=0pt,
+ name.width=0pt,name.after={\quad},name.format=\sffamily\bfseries,
+ format=\normalfont\small\raggedright,page.format=\sffamily\small,
+ leader.content={},leader.fill=\fill,space.before=8pt}
+\listofglossaries}
+\printbibliography[heading=bibintoc,title={\FancyText{参考文献}{Bibliography}}]
+\printindex
+\end{document}

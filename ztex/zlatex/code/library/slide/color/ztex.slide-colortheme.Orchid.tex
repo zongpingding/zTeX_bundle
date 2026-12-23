@@ -1,0 +1,31 @@
+% This is file 'ztex.slide-colortheme.Orchid.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+% Native color-only interpretation of Beamer orchid.
+% Based on Till Tantau's Beamer color theme (LPPL/GPL); no Beamer dependency.
+\ExplSyntaxOn
+\ztex_provide_sublibrary:nnnn { slide } { colortheme.Orchid }
+  { 2026/11/27 } { slide~colortheme~Orchid~sublibrary }
+\ExplSyntaxOff
+\zdefineslidecolortheme{Orchid}
+  {
+    block-title={fg=white,bg=zslideDefaultAccent!75!black},
+    block-body={fg=black,bg=zslideDefaultAccent!10!white},
+    alerted-title={fg=white,bg=red!75!black},
+    alerted-body={fg=black,bg=red!10!white},
+    example-title={fg=white,bg=green!50!black},
+    example-body={fg=black,bg=green!10!white}
+  }
+\endinput

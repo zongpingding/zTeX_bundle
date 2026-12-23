@@ -1,0 +1,62 @@
+\documentclass{zarticle}
+\usepackage{amsmath}
+\zsetuppdf{hyper=true}
+\newcounter{result}[section]
+\renewcommand\theresult{\thesection.\arabic{result}}
+\ExplSyntaxOn
+\zref_type_new:nn{result}
+  {name-en=result,plural-en=results,name-cn=结论,plural-cn=结论}
+\zref_counter_register:nn{result}{parent=section}
+\zcaptionformat{index}{#1:~#2}
+\seq_new:N \g_boundary_events_seq
+\AddToHookWithArguments{ztex/ref/item}[example/boundary]
+  {\seq_gput_right:Ne \g_boundary_events_seq {#1}}
+\cs_new_protected:Npn \BoundaryEvents #1#2
+  {\seq_gclear:N \g_boundary_events_seq
+   \hbox_set:Nn \l_tmpa_box {#2}
+   \typeout{BOUNDARY-#1=\seq_use:Nn \g_boundary_events_seq {|}}}
+\ExplSyntaxOff
+\begin{document}
+\section{Counter resets}
+\refstepcounter{result}\label{r:one}\label{r:alias}First result.
+\refstepcounter{result}\label{r:two}Second result.
+\refstepcounter{result}\label{r:three}Third result.
+\setcounter{result}{0}
+\refstepcounter{result}\label{r:reset}A new sequence despite the same printed number.
+\begin{subequations}
+\begin{align}
+a&=b\label{sub:a}\\
+c&=d\label{sub:b}\\
+e&=f\label{sub:c}
+\end{align}
+\end{subequations}
+\zcaption{glossary}{A named term}\label{caption:term}
+\zcaption{index}{A styled index caption}\label{caption:index}
+Normal range: \zref[compress=true]{r:one,r:two,r:three}.
+Reset boundary: \zref[sort=true,compress=true]{r:one,r:two,r:reset}.
+Subequations: \zref[compress=true]{sub:a,sub:b,sub:c}.
+\ExplSyntaxOn
+\BoundaryEvents{normal}{\zref[compress=true]{r:one,r:two,r:three}}
+\BoundaryEvents{reset}{\zref[sort=true,compress=true]{r:one,r:two,r:reset}}
+\BoundaryEvents{alias}{\zref{r:one,r:alias}}
+\BoundaryEvents{subequations}{\zref[compress=true]{sub:a,sub:b,sub:c}}
+\typeout{BOUNDARY-SUBMODE=\zref_value:nnnn{label}{sub:a}{number-mode}{missing}}
+\str_if_eq:eeTF
+  {\zref_value:nnnn{label}{r:one}{family}{old}}
+  {\zref_value:nnnn{label}{r:reset}{family}{new}}
+  {\typeout{BOUNDARY-FAMILY=FAIL}}
+  {\typeout{BOUNDARY-FAMILY=PASS}}
+\typeout{BOUNDARY-GLOSSARY=\zref_value:nnnn{label}{caption:term}{type}{missing}}
+\typeout{BOUNDARY-INDEX=\zref_value:nnnn{label}{caption:index}{type}{missing}}
+\ExplSyntaxOff
+\appendix
+\section{A new numbering family}
+\refstepcounter{result}\label{r:appendix}Appendix result.
+\ExplSyntaxOn
+\str_if_eq:eeTF
+  {\zref_value:nnnn{label}{r:one}{family}{old}}
+  {\zref_value:nnnn{label}{r:appendix}{family}{new}}
+  {\typeout{BOUNDARY-APPENDIX=FAIL}}
+  {\typeout{BOUNDARY-APPENDIX=PASS}}
+\ExplSyntaxOff
+\end{document}

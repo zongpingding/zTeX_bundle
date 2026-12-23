@@ -1,0 +1,241 @@
+\ProvidesExplFile{ztool.library.debug.tex}
+  {2026/12/04}{1.0.0}
+  {Token~analysis~and~debugging~library~for~ztool}
+
+% Zero-dependency token inspector, diff, and CS debugger built on l3kernel.
+\cs_generate_variant:Nn \str_put_right:Nn { Ne }
+\str_new:N  \l__ztool_debug_out_str
+\str_new:N  \g__ztool_debug_last_str
+\str_new:N  \l__ztool_debug_diff_str
+\str_new:N  \l__ztool_debug_output_str
+\str_new:N  \l__ztool_debug_expand_str
+\str_new:N  \l__ztool_debug_label_str
+\str_new:N  \l__ztool_debug_tok_str
+\bool_new:N \l__ztool_debug_verbose_bool
+\bool_new:N \l__ztool_debug_pause_bool
+\seq_new:N  \l__ztool_debug_a_seq
+\seq_new:N  \l__ztool_debug_b_seq
+\int_new:N  \l__ztool_debug_idx_int
+\int_new:N  \l__ztool_debug_min_int
+\tl_new:N   \l__ztool_debug_tmp_tl
+
+% Safely render a token from \tl_analysis_map_inline:nn into a catcode-12 string:
+% - Control sequences (#2 = -1): unwrap \exp_not:n{<cs>} once and stringify via \token_to_str:N.
+% - Character tokens (#2 >= 0): emit via \char_generate:nn{#2}{12}, avoiding unbalanced { / } / #.
+\cs_new_protected:Npn \__ztool_debug_tok_to_str:nnN #1#2#3
+  {
+    \int_compare:nNnTF { #2 } < { 0 }
+      {
+        \tl_set:Ne \l__ztool_debug_tmp_tl { #1 }
+        \str_set:Ne #3 { \exp_last_unbraced:NV \token_to_str:N \l__ztool_debug_tmp_tl }
+      }
+      {
+        \str_set:Ne #3 { \char_generate:nn { #2 } { 12 } }
+      }
+  }
+
+\cs_new_protected:Npn \__ztool_debug_format_token:nnnN #1#2#3#4
+  {
+    \__ztool_debug_tok_to_str:nnN { #1 } { #2 } \l__ztool_debug_tok_str
+    \str_case:nnF { #3 }
+      {
+        { 0 } { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str [CS] } }
+        { 1 } { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str [1] } }
+        { 2 } { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str [2] } }
+        { 3 } { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str [3] } }
+        { 4 } { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str [4] } }
+        { 6 } { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str [6] } }
+        { 7 } { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str [7] } }
+        { 8 } { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str [8] } }
+        { A } { \str_put_right:Ne #4 { \c_tilde_str [10] } }
+        { B }
+          {
+            \bool_if:NTF \l__ztool_debug_verbose_bool
+              { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str [11] } }
+              { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str } }
+          }
+        { C }
+          {
+            \int_set:Nn \l__ztool_debug_idx_int { #2 }
+            \bool_if:nTF
+              {
+                \l__ztool_debug_verbose_bool
+                || ( \int_compare_p:nNn { \l__ztool_debug_idx_int } > { 64 } && \int_compare_p:nNn { \l__ztool_debug_idx_int } < { 91 } )
+                || ( \int_compare_p:nNn { \l__ztool_debug_idx_int } > { 96 } && \int_compare_p:nNn { \l__ztool_debug_idx_int } < { 123 } )
+                || \int_compare_p:nNn { \l__ztool_debug_idx_int } = { 32 }
+              }
+              { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str [12] } }
+              { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str } }
+          }
+        { D } { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str [13] } }
+      }
+      { \str_put_right:Ne #4 { \str_use:N \l__ztool_debug_tok_str [#3] } }
+  }
+
+\cs_new_protected:Npn \ztool_token_format:nN #1#2
+  {
+    \str_clear:N #2
+    \tl_analysis_map_inline:nn { #1 }
+      { \__ztool_debug_format_token:nnnN { ##1 } { ##2 } { ##3 } #2 }
+  }
+\cs_generate_variant:Nn \ztool_token_format:nN { oN, VN, eN, xN }
+
+\cs_new_protected:Npn \__ztool_debug_emit:nn #1#2
+  {
+    \str_set:Ne \l__ztool_debug_out_str
+      {
+        [ztool/debug]
+        \str_if_empty:NF \l__ztool_debug_label_str { (\l__ztool_debug_label_str) }
+        \c_space_tl #2
+      }
+    \str_gset_eq:NN \g__ztool_debug_last_str \l__ztool_debug_out_str
+    \str_case:nn { #1 }
+      {
+        { log }   { \iow_log:e  { \str_use:N \l__ztool_debug_out_str } }
+        { term }  { \iow_term:e { \str_use:N \l__ztool_debug_out_str } }
+        { pause } { \str_show:N \l__ztool_debug_out_str }
+      }
+  }
+\cs_generate_variant:Nn \__ztool_debug_emit:nn { nV, VV }
+
+\cs_new_protected:Npn \ztool_token_log:n #1
+  {
+    \ztool_token_format:nN { #1 } \l__ztool_debug_out_str
+    \__ztool_debug_emit:nV { log } \l__ztool_debug_out_str
+  }
+\cs_generate_variant:Nn \ztool_token_log:n { o, V, e, x }
+
+\cs_new_protected:Npn \ztool_token_term:n #1
+  {
+    \ztool_token_format:nN { #1 } \l__ztool_debug_out_str
+    \__ztool_debug_emit:nV { term } \l__ztool_debug_out_str
+  }
+\cs_generate_variant:Nn \ztool_token_term:n { o, V, e, x }
+
+\cs_new_protected:Npn \ztool_token_show:n #1
+  {
+    \ztool_token_format:nN { #1 } \l__ztool_debug_out_str
+    \__ztool_debug_emit:nV { pause } \l__ztool_debug_out_str
+  }
+\cs_generate_variant:Nn \ztool_token_show:n { o, V, e, x }
+
+% Token-by-token diff: compares text and catcode of two token lists.
+\cs_new_protected:Npn \ztool_token_diff:nnN #1#2#3
+  {
+    \seq_clear:N \l__ztool_debug_a_seq
+    \seq_clear:N \l__ztool_debug_b_seq
+    \tl_analysis_map_inline:nn { #1 }
+      {
+        \__ztool_debug_tok_to_str:nnN { ##1 } { ##2 } \l__ztool_debug_tok_str
+        \seq_put_right:Ne \l__ztool_debug_a_seq
+          { \str_use:N \l__ztool_debug_tok_str [##3] }
+      }
+    \tl_analysis_map_inline:nn { #2 }
+      {
+        \__ztool_debug_tok_to_str:nnN { ##1 } { ##2 } \l__ztool_debug_tok_str
+        \seq_put_right:Ne \l__ztool_debug_b_seq
+          { \str_use:N \l__ztool_debug_tok_str [##3] }
+      }
+    \int_set:Nn \l__ztool_debug_min_int
+      {
+        \int_min:nn
+          { \seq_count:N \l__ztool_debug_a_seq }
+          { \seq_count:N \l__ztool_debug_b_seq }
+      }
+    \str_clear:N #3
+    \int_zero:N \l__ztool_debug_idx_int
+    \int_step_inline:nn { \l__ztool_debug_min_int }
+      {
+        \str_if_empty:NT #3
+          {
+            \str_if_eq:eeF
+              { \seq_item:Nn \l__ztool_debug_a_seq { ##1 } }
+              { \seq_item:Nn \l__ztool_debug_b_seq { ##1 } }
+              {
+                \str_set:Ne #3
+                  {
+                    DIFF~at~token~\c_hash_str ##1:~
+                    \seq_item:Nn \l__ztool_debug_a_seq { ##1 }
+                    \c_space_tl vs \c_space_tl
+                    \seq_item:Nn \l__ztool_debug_b_seq { ##1 }
+                  }
+              }
+          }
+      }
+    \str_if_empty:NT #3
+      {
+        \int_compare:nNnTF
+          { \seq_count:N \l__ztool_debug_a_seq } = { \seq_count:N \l__ztool_debug_b_seq }
+          {
+            \str_set:Ne #3
+              { EQUAL~(\seq_count:N \l__ztool_debug_a_seq\c_space_tl tokens) }
+          }
+          {
+            \str_set:Ne #3
+              {
+                DIFF~length:~
+                \seq_count:N \l__ztool_debug_a_seq\c_space_tl vs\c_space_tl
+                \seq_count:N \l__ztool_debug_b_seq
+              }
+          }
+      }
+  }
+\cs_generate_variant:Nn \ztool_token_diff:nnN { VVN, ooN, eeN }
+
+\cs_new_protected:Npn \ztool_token_diff:nn #1#2
+  {
+    \ztool_token_diff:nnN { #1 } { #2 } \l__ztool_debug_diff_str
+    \__ztool_debug_emit:nV { log } \l__ztool_debug_diff_str
+  }
+\cs_generate_variant:Nn \ztool_token_diff:nn { VV, oo, ee }
+
+% Control-sequence meaning snapshot.
+\cs_new_protected:Npn \ztool_cs_inspect:NN #1#2
+  {
+    \str_set:Ne #2
+      { \token_to_str:N #1 \c_space_tl => \c_space_tl \cs_meaning:N #1 }
+  }
+\cs_generate_variant:Nn \ztool_cs_inspect:NN { cN }
+
+\cs_new_protected:Npn \ztool_cs_inspect:N #1
+  {
+    \ztool_cs_inspect:NN #1 \l__ztool_debug_out_str
+    \__ztool_debug_emit:nV { log } \l__ztool_debug_out_str
+  }
+\cs_generate_variant:Nn \ztool_cs_inspect:N { c }
+
+% User keyval interface.
+\keys_define:nn { ztool / token-debug }
+  {
+    output  .choices:nn = { log, term, pause }
+      { \str_set_eq:NN \l__ztool_debug_output_str \l_keys_choice_tl },
+    pause   .bool_set:N = \l__ztool_debug_pause_bool,
+    pause   .default:n  = true,
+    expand  .choices:nn = { none, once, value, full }
+      { \str_set_eq:NN \l__ztool_debug_expand_str \l_keys_choice_tl },
+    verbose .bool_set:N = \l__ztool_debug_verbose_bool,
+    verbose .default:n  = true,
+    label   .str_set:N  = \l__ztool_debug_label_str,
+  }
+
+\NewDocumentCommand \ztooltokendebug { O{} +m }
+  {
+    \group_begin:
+      \str_set:Nn \l__ztool_debug_output_str { log }
+      \str_set:Nn \l__ztool_debug_expand_str { none }
+      \str_clear:N \l__ztool_debug_label_str
+      \bool_set_false:N \l__ztool_debug_verbose_bool
+      \bool_set_false:N \l__ztool_debug_pause_bool
+      \keys_set:nn { ztool / token-debug } { #1 }
+      \bool_if:NT \l__ztool_debug_pause_bool
+        { \str_set:Nn \l__ztool_debug_output_str { pause } }
+      \str_case:Vn \l__ztool_debug_expand_str
+        {
+          { none }  { \ztool_token_format:nN { #2 } \l__ztool_debug_out_str }
+          { once }  { \ztool_token_format:oN { #2 } \l__ztool_debug_out_str }
+          { value } { \ztool_token_format:VN #2 \l__ztool_debug_out_str }
+          { full }  { \ztool_token_format:eN { #2 } \l__ztool_debug_out_str }
+        }
+      \__ztool_debug_emit:VV \l__ztool_debug_output_str \l__ztool_debug_out_str
+    \group_end:
+  }

@@ -1,0 +1,25 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper={170mm,230mm},inner=22mm,outer=25mm,top=18mm,bottom=22mm,
+  include-head-foot,head-height=48pt,head-sep=7mm,foot-skip=12mm}
+\zdefinepagestyle{article-reader}{head-inner-width=28mm,head-gap=5mm,
+  head-format={\small\sffamily},head-rule-width=.4pt}
+\zpageihead[article-reader]{单面文章}
+\zpageohead[article-reader]{\ztexleftmark}
+\zpagecfoot*[article-reader]{\thepage}
+\zpageofoot*[article-reader]{}
+\begin{document}
+\pagestyle{article-reader}
+\section{长导航自动换行：单面文档的 inner 始终在左、outer 始终在右}
+这份三页示例用于检查单面文档。偶数编号页仍有 even 身份，但内外字段不会交换位置。
+\par\medskip
+页眉横线与文本共用宽度；长标题在剩余宽度内排版，正文保持正常字体和颜色。
+\clearpage
+第二页没有新章节 mark。页眉继续读取同一导航，内侧仍在左边。
+\clearpage
+\zlayoutchange{inner=30mm,outer=20mm,top=20mm,bottom=24mm,include-head-foot,
+  head-height=48pt,head-sep=7mm,foot-skip=12mm}
+\section{布局变更之后，页眉文本与横线仍使用相同宽度}
+这里使用新的版心。页式没有写死纸张坐标，也没有缓存旧的 textwidth。
+\end{document}

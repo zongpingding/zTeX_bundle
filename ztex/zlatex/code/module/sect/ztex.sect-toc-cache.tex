@@ -1,0 +1,218 @@
+% This is file 'ztex.sect-toc-cache.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { sect } { toc-cache }
+  { 2026/11/19 } { toc~cache~for~sect }
+\cs_new:Npn \__ztoc_advance_key:nn #1#2
+  { \str_count:n {#1}:#1#2 }
+\cs_generate_variant:Nn \__ztoc_advance_key:nn {VV}
+\cs_generate_variant:Nn \prop_gput:Nnn { cVn }
+% Query arguments keep their original n-expansion boundary. Convert each
+% field to a string before constructing the same length-prefixed index key.
+\cs_new:Npn \__ztoc_query_key:nn #1#2
+  {
+    \exp_args:Nee \__ztoc_advance_key:nn
+      { \__ztoc_norm_str:n { #1 } }
+      { \__ztoc_norm_str:n { #2 } }
+  }
+\prg_new_conditional:Npnn \__ztoc_advance_if_valid:n #1 {TF,F}
+  {
+    \cs_if_exist:cTF {g__ztoc_advance_#1_source_seq}
+      {
+        \cs_if_eq:ccTF {g__ztoc_advance_#1_source_seq}{g_ztoc_keyval#1_seq}
+          {
+            \exp_args:Nc \cs_if_eq:NNTF {g__ztoc_advance_#1_titles_prop} \g_zsect_level_prop
+              {
+                \exp_args:Nc \cs_if_eq:NNTF {g__ztoc_advance_#1_special_prop} \g_ztoc_special_level_prop
+                  {\prg_return_true:}{\prg_return_false:}
+              }{\prg_return_false:}
+          }{\prg_return_false:}
+      }{\prg_return_false:}
+  }
+\prg_new_conditional:Npnn \__ztoc_query_if_ready:n #1 {TF}
+  {
+    \__ztoc_advance_if_valid:nTF {#1}
+      {
+        \bool_if:cTF {g__ztoc_advance_#1_query_safe_bool}
+          {\prg_return_true:}{\prg_return_false:}
+      }{\prg_return_false:}
+  }
+\cs_new_protected:Npn \__ztoc_query_check_tokens:nN #1#2
+  {
+    % Dynamic classes/level expressions can change meaning without changing
+    % the table tokens. Such data must keep the expandable scan path.
+    \tl_map_inline:Nn #2
+      {
+        \tl_if_single_token:nTF {##1}
+          {
+            \token_if_cs:NT ##1 {\bool_gset_false:c {g__ztoc_advance_#1_query_safe_bool}}
+            \token_if_active:NT ##1 {\bool_gset_false:c {g__ztoc_advance_#1_query_safe_bool}}
+          }
+          {\bool_gset_false:c {g__ztoc_advance_#1_query_safe_bool}}
+      }
+  }
+\cs_new_protected:Npn \__ztoc_advance_prepare:n #1
+  {
+    \seq_if_exist:cF {g__ztoc_advance_#1_source_seq}
+      {
+        \seq_new:c {g__ztoc_advance_#1_source_seq}
+        \prop_new:c {g__ztoc_advance_#1_titles_prop}
+        \prop_new:c {g__ztoc_advance_#1_special_prop}
+        \clist_map_inline:nn {first,name_first,relative,card,counts,levels,anchors}
+          { \prop_new_linked:c {g__ztoc_advance_#1_##1_prop} }
+        \bool_new:c {g__ztoc_advance_#1_query_safe_bool}
+        \int_new:c {g__ztoc_advance_#1_count_int}
+        \tl_new:c {g__ztoc_advance_#1_high_tl}
+        \tl_new:c {g__ztoc_advance_#1_low_tl}
+      }
+    \__ztoc_advance_if_valid:nTF {#1}
+      {\bool_if:cF {g__ztoc_advance_#1_query_safe_bool}{\__ztoc_advance_build:n {#1}}}
+      {\__ztoc_advance_build:n {#1}}
+  }
+\cs_new_protected:Npn \__ztoc_advance_update_stack:n #1
+  {
+    \bool_while_do:nn
+      {
+        \bool_lazy_and_p:nn
+          { ! \seq_if_empty_p:N \l__ztoc_advance_stack_seq }
+          {
+            \int_compare_p:nNn
+              {
+                \prop_item:ce { g__ztoc_advance_#1_levels_prop }
+                  { \seq_item:Nn \l__ztoc_advance_stack_seq { 1 } }
+              }
+              > { \l__ztoc_advance_level_int - 1 }
+          }
+      }
+      {
+        \seq_pop:NN \l__ztoc_advance_stack_seq \l__ztoc_advance_index_tl
+        \prop_gput:cVe { g__ztoc_advance_#1_card_prop }
+          \l__ztoc_advance_index_tl
+          {
+            \int_eval:n
+              { \l__ztoc_advance_row_int - \l__ztoc_advance_index_tl - 1 }
+          }
+      }
+    \seq_push:Ne \l__ztoc_advance_stack_seq
+      { \int_use:N \l__ztoc_advance_row_int }
+  }
+\cs_new_protected:Npn \__ztoc_advance_update_minmax:n #1
+  {
+    \int_compare:nNnTF { \l__ztoc_advance_row_int } = { 1 }
+      {
+        \tl_gset:ce { g__ztoc_advance_#1_high_tl }
+          { \int_use:N \l__ztoc_advance_level_int }
+        \tl_gset:ce { g__ztoc_advance_#1_low_tl }
+          { \int_use:N \l__ztoc_advance_level_int }
+      }
+      {
+        \tl_gset:ce { g__ztoc_advance_#1_high_tl }
+          {
+            \int_min:nn
+              { \tl_use:c { g__ztoc_advance_#1_high_tl } }
+              { \l__ztoc_advance_level_int }
+          }
+        \tl_gset:ce { g__ztoc_advance_#1_low_tl }
+          {
+            \int_max:nn
+              { \tl_use:c { g__ztoc_advance_#1_low_tl } }
+              { \l__ztoc_advance_level_int }
+          }
+      }
+  }
+\cs_new_protected:Npn \__ztoc_advance_record_keys:nnnn #1#2#3#4
+  {
+    \tl_set:Ne \l__ztoc_advance_title_tl { \__ztoc_norm_str:n {#3} }
+    \tl_set:Ne \l__ztoc_advance_class_tl
+      { \__ztoc_norm_str:V \l__ztoc_advance_class_tl }
+    \tl_set:Ne \l__ztoc_advance_key_tl
+      { \__ztoc_advance_key:VV \l__ztoc_advance_class_tl \l__ztoc_advance_title_tl }
+    \prop_if_in:cVF { g__ztoc_advance_#1_first_prop } \l__ztoc_advance_key_tl
+      {
+        \prop_gput:cVe { g__ztoc_advance_#1_first_prop }
+          \l__ztoc_advance_key_tl { \int_use:N \l__ztoc_advance_row_int }
+        \prop_gput:cVn { g__ztoc_advance_#1_anchors_prop }
+          \l__ztoc_advance_key_tl {#4}
+      }
+    \tl_set:Ne \l__ztoc_advance_name_tl { \__ztoc_norm_str:n {#2} }
+    \tl_set:Ne \l__ztoc_advance_key_tl
+      { \__ztoc_advance_key:VV \l__ztoc_advance_name_tl \l__ztoc_advance_title_tl }
+    \prop_if_in:cVF { g__ztoc_advance_#1_name_first_prop } \l__ztoc_advance_key_tl
+      {
+        \prop_gput:cVe { g__ztoc_advance_#1_name_first_prop }
+          \l__ztoc_advance_key_tl { \int_use:N \l__ztoc_advance_row_int }
+      }
+  }
+\cs_new_protected:Npn \__ztoc_advance_build_row:nnnnnnn #1#2#3#4#5#6#7
+  {
+    \int_incr:N \l__ztoc_advance_row_int
+    \tl_set:Nn \l__ztoc_advance_class_tl {#2}
+    \__ztoc_query_check_tokens:nN {#1} \l__ztoc_advance_class_tl
+    \tl_set:Ne \l__ztoc_advance_level_tl
+      { \exp_args:NV \ztoc_get_class_level_expandable:n \l__ztoc_advance_class_tl }
+    \tl_if_blank:VT \l__ztoc_advance_level_tl
+      { \bool_gset_false:c { g__ztoc_advance_#1_query_safe_bool } }
+    \__ztoc_query_check_tokens:nN {#1} \l__ztoc_advance_level_tl
+    \int_set:Nn \l__ztoc_advance_level_int
+      { \ztoc_get_class_level_expandable:e { \l__ztoc_advance_class_tl } + 0 }
+    \__ztoc_advance_record_keys:nnnn {#1} {#3} {#4} {#6}
+    \prop_get:cVNTF { g__ztoc_advance_#1_counts_prop }
+      \l__ztoc_advance_class_tl \l__ztoc_advance_count_tl
+      {
+        \tl_set:Ne \l__ztoc_advance_count_tl
+          { \int_eval:n { \l__ztoc_advance_count_tl + 1 } }
+      }
+      { \tl_set:Nn \l__ztoc_advance_count_tl { 1 } }
+    \prop_gput:cVV { g__ztoc_advance_#1_counts_prop }
+      \l__ztoc_advance_class_tl \l__ztoc_advance_count_tl
+    \prop_gput:cee { g__ztoc_advance_#1_relative_prop }
+      { \int_use:N \l__ztoc_advance_row_int } { \l__ztoc_advance_count_tl }
+    \prop_gput:cee { g__ztoc_advance_#1_levels_prop }
+      { \int_use:N \l__ztoc_advance_row_int }
+      { \int_use:N \l__ztoc_advance_level_int }
+    \__ztoc_advance_update_stack:n {#1}
+    \__ztoc_advance_update_minmax:n {#1}
+  }
+\cs_new_protected:Npn \__ztoc_advance_build:n #1
+  {
+    \group_begin:
+    \clist_map_inline:nn {first,name_first,relative,card,counts,levels,anchors}
+      { \prop_gclear:c {g__ztoc_advance_#1_##1_prop} }
+    \bool_gset_true:c {g__ztoc_advance_#1_query_safe_bool}
+    \seq_clear:N \l__ztoc_advance_stack_seq
+    \int_zero:N \l__ztoc_advance_row_int
+    \seq_map_inline:cn {g_ztoc_keyval#1_seq}
+      { \__ztoc_advance_build_row:nnnnnnn {#1} ##1 }
+    \seq_map_inline:Nn \l__ztoc_advance_stack_seq
+      {
+        \prop_gput:cne {g__ztoc_advance_#1_card_prop} {##1}
+          { \int_eval:n { \l__ztoc_advance_row_int - ##1 } }
+      }
+    \int_gset:cn {g__ztoc_advance_#1_count_int} { \l__ztoc_advance_row_int }
+    \int_compare:nNnT { \l__ztoc_advance_row_int } = { 0 }
+      {
+        \tl_gset:ce {g__ztoc_advance_#1_high_tl}
+          { \ztoc_tocline_hilevel:c {g_ztoc_keyval#1_seq} }
+        \tl_gset:ce {g__ztoc_advance_#1_low_tl}
+          { \ztoc_tocline_lolevel:c {g_ztoc_keyval#1_seq} }
+      }
+    % Copy complete token representations. This also detects direct seq edits
+    % and external/local table swaps without requiring callers to invalidate.
+    \seq_gset_eq:cc {g__ztoc_advance_#1_source_seq} {g_ztoc_keyval#1_seq}
+    \prop_gset_eq:cN {g__ztoc_advance_#1_titles_prop} \g_zsect_level_prop
+    \prop_gset_eq:cN {g__ztoc_advance_#1_special_prop} \g_ztoc_special_level_prop
+    \group_end:
+  }
+

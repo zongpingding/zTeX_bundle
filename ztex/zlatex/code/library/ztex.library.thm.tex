@@ -1,358 +1,664 @@
-\ProvidesExplFile{ztex.library.thm.tex}
-  {2026/09/23}{\ztex@versi@n}
-  {thm~library~for~ztex}
+% This is file 'ztex.library.thm.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_library:nnn { thm } { 2026/11/26 }
+  { Extended~native-frame~theorem~styles }
+\ztex_require_deps:n
+  {
+    package = { tikz, pifont },
+    module  = { log, color, box, par, thm },
+  }
+
+% Frame-based built-in theorem styles migrated from core module:thm.
+\zdefinethmstyle
+  {
+    leftbar = {
+      begin={
+        \__ztex_thm_frame_begin:n
+          { style=leftbar, rule-width=3pt, padding={0pt, \fboxsep, 0pt}, rule-color=\thm@tmp@color }
+      },
+      end=\__ztex_thm_frame_end:,
+      option=\__ztex_thm_title_inline:n {T}
+    },
+    background = {
+      begin={
+        \__ztex_thm_frame_begin:n
+          { style=background, background=\thm@tmp@color!10, padding=\fboxsep }
+      },
+      end=\__ztex_thm_frame_end:,
+      option=\__ztex_thm_title_inline:n {T}
+    },
+    fancy = {
+      begin={
+        \__ztex_thm_frame_begin:n
+          {
+            style=leftbar, rule-width=3pt, rule-color=\thm@tmp@color,
+            background=\thm@tmp@color!10, padding=\fboxsep
+          }
+      },
+      end=\__ztex_thm_frame_end:,
+      option=\__ztex_thm_title_inline:n {T}
+    },
+  }
 
 
-%%%%%     thm library for ztex     %%%%%
-\bool_gset_true:N \g__ztex_thm_lib_load_bool
-%% ==> preamble
-\RequirePackage[many]{tcolorbox}
-\RequirePackage{adjustbox}
-\RequirePackage{tikz}
-\RequirePackage{etoolbox}
+% Extended theorem styles built on ztex native breakable frame and lightweight TikZ
+% without tcolorbox, adjustbox, or etoolbox dependencies.
 \ExplSyntaxOff
 \usetikzlibrary{fadings, calc}
 \ExplSyntaxOn
-\RequirePackage{pifont}
 
-
-
-%% ==> thm icon interface
+% Theorem icon registry and runtime helper.
 \prop_new:N \g__ztex_thm_icon_prop
 \prop_gclear:N \g__ztex_thm_icon_prop
-\cs_new_protected:Npn \__ztex_thm_icon_set:n #1 
-  {
-    \prop_gput_from_keyval:cn {g__ztex_thm_icon_prop}{#1}  
-  }
+\cs_new_protected:Npn \__ztex_thm_icon_set:n #1
+  { \prop_gput_from_keyval:cn { g__ztex_thm_icon_prop } { #1 } }
 \cs_new_protected:Npn \__ztex_thm_icon_use:n #1
-  {% #1: thm env type name
-    \prop_item:cn {g__ztex_thm_icon_prop}{#1}
-  }
-\cs_generate_variant:Nn \__ztex_thm_icon_use:n {o, e}
-\NewDocumentCommand{\zthmiconset}{m}
-  {
-    \__ztex_thm_icon_set:n {#1}
-  }
-\NewDocumentCommand{\zthmiconuse}{m}
-  {
-    \__ztex_thm_icon_use:n {#1}
-  }
-\NewDocumentCommand{\zthmiconrm}{}
-  {
-    \prop_gclear:N \g__ztex_thm_icon_prop
-  }
-\@onlypreamble\zthmiconset
+  { \prop_item:cn { g__ztex_thm_icon_prop } { #1 } }
+\cs_generate_variant:Nn \__ztex_thm_icon_use:n { o, e }
+\cs_gset_protected:Npn \__zthm_icon_dispatch_set:n #1
+  { \__ztex_thm_icon_set:n { #1 } }
+\cs_gset_protected:Npn \__zthm_icon_dispatch_clear:
+  { \prop_gclear:N \g__ztex_thm_icon_prop }
+\NewDocumentCommand { \zthmiconuse } { m }
+  { \__ztex_thm_icon_use:n { #1 } }
 
+% Native frame engine for the 'elegant' theorem style.
+\box_new:N \l__zthm_elegant_title_box
+\box_new:N \l__zthm_elegant_icon_box
+\box_new:N \l__zthm_elegant_position_box
+\dim_new:N \l__zthm_elegant_inset_dim
+\dim_new:N \l__zthm_elegant_title_half_dim
+\dim_new:N \l__zthm_elegant_icon_height_dim
+\dim_new:N \l__zthm_elegant_draw_top_dim
+\dim_new:N \l__zthm_elegant_draw_bottom_dim
+\tl_new:N  \l__zthm_elegant_color_tl
+\tl_new:N  \l__zthm_elegant_options_tl
 
-
-%% ==> thm additional theme
-\zthmstylenew {
-  % theme shadow: copy from an old book
-  shadow = {
-    begin = 
-      {
-        \begin{tcolorbox}
-          [
-            enhanced~ jigsaw, breakable,
-            top=1.5pt,  bottom=1.5pt,
-            left=3pt,   right=3pt,
-            boxrule=0pt, sharp~corners,
-            drop~fuzzy~shadow,
-            colback={\thm@tmp@color!10}, 
-            borderline~west={3pt}{0pt}{\thm@tmp@color}
-          ]
-      },
-    end = { \end{tcolorbox} },
-    option = 
-      {
-        \__ztex_thm_title_inline:n { T }
-        \__ztex_thm_tcolorbox_warning:
-      }
-  },
-  % tcolorbox default
-  tcb = {
-    begin = 
-      {
-        \begin{tcolorbox}
-          [
-            enhanced, breakable,
-            top=1.5pt,  bottom=1.5pt,
-            left=3pt,   right=3pt,
-            sharp~corners, boxrule=0.8pt,
-            colback=\thm@tmp@color!10,
-            colframe=\thm@tmp@color,
-            title=\zthmtitle*,
-          ]
-      },
-    end = { \end{tcolorbox} },
-    option = 
-      {
-        \__ztex_thm_title_inline:n { F }
-        \__ztex_thm_tcolorbox_warning:
-      },
-    preamble = 
-      {
-        \ztex_keys_set:nn {color}
-          {
-            axiom       = {HTML}{2c3e50},
-            remark      = purple!55!black,
-            definition  = orange!55!black,
-            theorem     = blue!55!black,
-            lemma       = green!55!black,
-            corollary   = green!55!black,
-            proposition = {RGB}{0, 173, 247},
-          }
-      },
-  },
-  % theme paris from: An internet sketch book
-  paris = {
-    begin = 
-      {
-        \begin{tcolorbox}
-          [
-            enhanced,   breakable,
-            top=1.5pt,  bottom=1.5pt,
-            left=3pt,   right=3pt,
-            boxrule=0pt,    sharp~corners,
-            colback=gray!5, drop~fuzzy~shadow,
-            overlay~unbroken =
-              {
-                \draw[\thm@tmp@color, line~width=0.2pt] (frame.north~west)--(frame.north~east);
-                \draw[\thm@tmp@color, line~width=3pt] ([yshift=1.5pt]frame.north~west)--+(2.5cm, 0);
-                \node[anchor=south~east, outer~sep=0pt, text=\thm@tmp@color] 
-                  at (\linewidth-width, 1.5pt) { \__ztex_thm_icon_use:o {\thm@tmp@name} };
-              },
-            overlay~first =
-              {
-                \draw[\thm@tmp@color, line~width=0.2pt] (frame.north~west)--(frame.north~east);
-                \draw[\thm@tmp@color, line~width=3pt] ([yshift=1.5pt]frame.north~west)--+(2.5cm, 0);
-              },
-            overlay~last =
-              {
-                \node[anchor=south~east, outer~sep=0pt, text=\thm@tmp@color] 
-                  at (\linewidth-width, 1.5pt) { \__ztex_thm_icon_use:o {\thm@tmp@name} };
-              },
-          ]
-      },
-    end = { \end{tcolorbox} },
-    option = 
-      {
-        \__ztex_thm_title_inline:n {T}
-        \__ztex_thm_tcolorbox_warning:
-      },
-    preamble = 
-      {
-        \__ztex_thm_icon_set:n 
-          {
-            axiom       = \ding{118},
-            definition  = \ding{168}, 
-            theorem     = \(\heartsuit\), 
-            lemma       = \ding{68},
-            corollary   = \ding{168}, 
-            proposition = \(\spadesuit\), 
-            remark      = \ding{102}  ,
-            proof       = , 
-            exercise    = ,
-            example     = ,
-            solution    = , 
-            problem     = ,
-          }
-      }
-  },
-  % elegant theme from: ElegantLaTeX Project
-  elegant = {
-    begin = 
-      {
-        \begin{tcolorbox}
-          [
-            enhanced,   breakable,
-            top=8pt,    bottom=1.5pt,
-            left=3pt,   right=3pt,
-            arc=3pt,    boxrule=0.5pt,
-            before~upper*={\setlength{\parindent}{1em}},
-            fontupper=\rmfamily,   fonttitle=\bfseries,
-            lower~separated=false, separator~sign={.},
-            attach~boxed~title~to~top~left={yshift=-0.11in, xshift=0.15in},
-            boxed~title~style={boxrule=0pt, colframe=white, arc=0pt, outer~arc=0pt},
-            title = \zthmtitle*,
-            coltitle = white,          colbacktitle = \thm@tmp@color,
-            colframe = \thm@tmp@color, colback  = \thm@tmp@color!5,
-            overlay~unbroken~and~last = {
-              \node[anchor=south~east, outer~sep=0pt, text=\thm@tmp@color] 
-                at (\linewidth-width, 1.5pt) { \__ztex_thm_icon_use:o {\thm@tmp@name} };
-            },
-          ]
-      },
-    end = { \end{tcolorbox} },
-    option = 
-      {
-        \__ztex_thm_title_inline:n {F}
-        \__ztex_thm_tcolorbox_warning:
-      },
-    preamble = 
-      {
-        % color
-        \ztex_keys_set:nn {color}{
-          axiom       = {HTML}{2c3e50},
-          definition  = {RGB}{0, 166, 82},
-          theorem     = {RGB}{255, 134, 23},
-          lemma       = {RGB}{255, 134, 23},
-          corollary   = {RGB}{255, 134, 23},
-          proposition = {RGB}{0, 173, 247},
+\cs_new_protected:Npn \__ztex_thm_elegant_draw:nn #1#2
+  {
+    \group_begin:
+      \globalcolorsfalse
+      \definecolor{ztex@thm@elegant@frame}{#1}{#2}
+      \dim_set:Nn \l__zthm_elegant_draw_top_dim {-.25pt}
+      \dim_set:Nn \l__zthm_elegant_draw_bottom_dim {-\zframeheight+.25pt}
+      \str_case:en {\zframestate}
+        {
+          {first}
+            {\dim_sub:Nn \l__zthm_elegant_draw_bottom_dim {3.5pt}}
+          {middle}
+            {
+              \dim_set:Nn \l__zthm_elegant_draw_top_dim {3.25pt}
+              \dim_sub:Nn \l__zthm_elegant_draw_bottom_dim {3.5pt}
+            }
+          {last}
+            {\dim_set:Nn \l__zthm_elegant_draw_top_dim {3.25pt}}
         }
-        % icon
-        \__ztex_thm_icon_set:n 
+      \begin{tikzpicture}[overlay,baseline=0pt]
+        \clip (0pt,0pt) rectangle (\zframewidth,-\zframeheight);
+        \path[draw=ztex@thm@elegant@frame,fill=ztex@thm@elegant@frame!5,
+          line~width=.5pt,rounded~corners=3pt]
+          (.25pt,\l__zthm_elegant_draw_top_dim) rectangle
+          (\dim_eval:n{\zframewidth-.25pt},\l__zthm_elegant_draw_bottom_dim);
+      \end{tikzpicture}
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__ztex_thm_elegant_measure:
+  {
+    \dim_set:Nn \l__zthm_elegant_inset_dim
+      {\dim_min:nn{.15in}{.1\linewidth}}
+    \hbox_set:Nn \l__zthm_elegant_title_box
+      {
+        \fboxsep=3pt
+        \colorbox{\thm@tmp@color}
+          {
+            \color{white}\bfseries
+            \zpar_fit_box:nnn { b }
+              { \dim_eval:n { \linewidth - 2\l__zthm_elegant_inset_dim - 6pt } }
+              { \raggedright \zthmtitle* }
+          }
+      }
+    \hbox_set:Nn \l__zthm_elegant_icon_box
+      {\color{\thm@tmp@color}\__ztex_thm_icon_use:o{\thm@tmp@name}}
+    \dim_set:Nn \l__zthm_elegant_title_half_dim
+      {
+        .5\box_ht:N\l__zthm_elegant_title_box
+        +.5\box_dp:N\l__zthm_elegant_title_box
+      }
+    \dim_set:Nn \l__zthm_elegant_icon_height_dim
+      {\box_ht_plus_dp:N\l__zthm_elegant_icon_box}
+  }
+
+\cs_new_protected:Npn \__ztex_thm_elegant_options:
+  {
+    \extractcolorspec{\thm@tmp@color}\l__zthm_elegant_color_tl
+    \tl_set:Ne \l__zthm_elegant_options_tl
+      {
+        width=\dim_use:N\linewidth,style=plain,padding={8pt,6pt,5pt,6pt},
+        before=\dim_eval:n{8pt+\l__zthm_elegant_title_half_dim},after=8pt,
+        whole/extra-top=\dim_use:N\l__zthm_elegant_title_half_dim,
+        first/extra-top=\dim_use:N\l__zthm_elegant_title_half_dim,
+        whole/extra-bottom=\dim_use:N\l__zthm_elegant_icon_height_dim,
+        last/extra-bottom=\dim_use:N\l__zthm_elegant_icon_height_dim,
+        decoration={\exp_not:N\__ztex_thm_elegant_draw:nn
+          \exp_not:V\l__zthm_elegant_color_tl},
+      }
+  }
+
+\cs_new_protected:Npn \__ztex_thm_elegant_begin:
+  {
+    \__ztex_thm_elegant_measure:
+    \__ztex_thm_elegant_options:
+    \exp_args:NV \__ztex_thm_frame_begin:n \l__zthm_elegant_options_tl
+    \rmfamily\parindent=1em
+    \hbox_set:Nn \l__zthm_elegant_position_box
+      {
+        \kern\dim_eval:n{\l__zthm_elegant_inset_dim-6pt}
+        \box_move_up:nn {8pt+\box_dp:N\l__zthm_elegant_title_box}
+          {\box_use_drop:N\l__zthm_elegant_title_box}
+      }
+    \box_set_wd:Nn \l__zthm_elegant_position_box {0pt}
+    \box_set_ht:Nn \l__zthm_elegant_position_box {0pt}
+    \box_set_dp:Nn \l__zthm_elegant_position_box {0pt}
+    \nointerlineskip\box_use_drop:N\l__zthm_elegant_position_box
+    \nobreak\nointerlineskip
+  }
+
+\cs_new_protected:Npn \__ztex_thm_elegant_end:
+  {
+    \par
+    \dim_compare:nNnT {\l__zthm_elegant_icon_height_dim}>{0pt}
+      {
+        \hbox_set:Nn \l__zthm_elegant_position_box
+          {\hbox_to_wd:nn{\linewidth}
+            {\hfil\box_move_down:nn{\box_ht:N\l__zthm_elegant_icon_box+2pt}
+              {\box_use_drop:N\l__zthm_elegant_icon_box}}}
+        \box_set_ht:Nn \l__zthm_elegant_position_box {0pt}
+        \box_set_dp:Nn \l__zthm_elegant_position_box {0pt}
+        \nobreak\nointerlineskip\box_use_drop:N\l__zthm_elegant_position_box
+      }
+    \__ztex_thm_frame_end:
+  }
+
+% Native tcb engine: solid header band with 0.8pt outer rules.
+\box_new:N \l__zthm_tcb_title_box
+\box_new:N \l__zthm_tcb_pos_box
+\dim_new:N \l__zthm_tcb_title_ht_dim
+\tl_new:N  \l__zthm_tcb_color_tl
+\tl_new:N  \l__zthm_tcb_options_tl
+
+\cs_new_protected:Npn \__ztex_thm_tcb_draw:nnn #1#2#3
+  {
+    \group_begin:
+      \globalcolorsfalse
+      \definecolor{ztex@thm@tcb@frame}{#2}{#3}
+      \begin{tikzpicture}[overlay,baseline=0pt]
+        \clip (0pt,0pt) rectangle (\zframewidth,-\zframeheight);
+        \fill[ztex@thm@tcb@frame!10]
+          (0pt,0pt) rectangle (\zframewidth,-\zframeheight);
+        \exp_args:Nne \str_if_in:nnT { ,whole,first, } { ,\zframestate, }
+          {
+            \fill[ztex@thm@tcb@frame] (0pt,0pt) rectangle (\zframewidth,-#1);
+            \draw[ztex@thm@tcb@frame,line~width=.8pt]
+              (0pt,-.4pt) -- (\zframewidth,-.4pt);
+          }
+        \exp_args:Nne \str_if_in:nnT { ,whole,last, } { ,\zframestate, }
+          {
+            \draw[ztex@thm@tcb@frame,line~width=.8pt]
+              (0pt,-\zframeheight+.4pt) -- (\zframewidth,-\zframeheight+.4pt);
+          }
+        \draw[ztex@thm@tcb@frame,line~width=.8pt]
+          (.4pt,0pt) -- (.4pt,-\zframeheight);
+        \draw[ztex@thm@tcb@frame,line~width=.8pt]
+          (\zframewidth-.4pt,0pt) -- (\zframewidth-.4pt,-\zframeheight);
+      \end{tikzpicture}
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__ztex_thm_tcb_begin:
+  {
+    \vbox_set:Nn \l__zthm_tcb_title_box
+      {
+        \hsize=\dim_eval:n{\linewidth-6pt}
+        \parindent=0pt\raggedright\bfseries\color{white}\zthmtitle*\par
+      }
+    \dim_set:Nn \l__zthm_tcb_title_ht_dim
+      {\box_ht:N\l__zthm_tcb_title_box+\box_dp:N\l__zthm_tcb_title_box+4pt}
+    \extractcolorspec{\thm@tmp@color}\l__zthm_tcb_color_tl
+    \tl_set:Ne \l__zthm_tcb_options_tl
+      {
+        width=\dim_use:N\linewidth,style=plain,padding={3pt,3pt,2pt,3pt},
+        before=6pt,after=6pt,
+        whole/extra-top=\dim_use:N\l__zthm_tcb_title_ht_dim,
+        first/extra-top=\dim_use:N\l__zthm_tcb_title_ht_dim,
+        decoration={\exp_not:N\__ztex_thm_tcb_draw:nnn
+          {\dim_use:N\l__zthm_tcb_title_ht_dim}
+          \exp_not:V\l__zthm_tcb_color_tl},
+      }
+    \exp_args:NV \__ztex_thm_frame_begin:n \l__zthm_tcb_options_tl
+    \hbox_set:Nn \l__zthm_tcb_pos_box
+      {
+        \box_move_up:nn {5pt+\box_dp:N\l__zthm_tcb_title_box}
+          {\box_use_drop:N\l__zthm_tcb_title_box}
+      }
+    \box_set_wd:Nn \l__zthm_tcb_pos_box {0pt}
+    \box_set_ht:Nn \l__zthm_tcb_pos_box {0pt}
+    \box_set_dp:Nn \l__zthm_tcb_pos_box {0pt}
+    \nointerlineskip\box_use_drop:N\l__zthm_tcb_pos_box
+    \nobreak\nointerlineskip
+  }
+
+\cs_new_protected:Npn \__ztex_thm_tcb_end:
+  { \par \__ztex_thm_frame_end: }
+
+% Native obsidian engine: soft rounded callout fill.
+\dim_new:N \l__zthm_obs_draw_top_dim
+\dim_new:N \l__zthm_obs_draw_bottom_dim
+\tl_new:N  \l__zthm_obs_color_tl
+\tl_new:N  \l__zthm_obs_options_tl
+
+\cs_new_protected:Npn \__ztex_thm_obsidian_draw:nn #1#2
+  {
+    \group_begin:
+      \globalcolorsfalse
+      \definecolor{ztex@thm@obs@bg}{#1}{#2}
+      \dim_set:Nn \l__zthm_obs_draw_top_dim {0pt}
+      \dim_set:Nn \l__zthm_obs_draw_bottom_dim {-\zframeheight}
+      \str_case:en {\zframestate}
+        {
+          {first}
+            {\dim_sub:Nn \l__zthm_obs_draw_bottom_dim {3.5pt}}
+          {middle}
+            {
+              \dim_set:Nn \l__zthm_obs_draw_top_dim {3.5pt}
+              \dim_sub:Nn \l__zthm_obs_draw_bottom_dim {3.5pt}
+            }
+          {last}
+            {\dim_set:Nn \l__zthm_obs_draw_top_dim {3.5pt}}
+        }
+      \begin{tikzpicture}[overlay,baseline=0pt]
+        \clip (0pt,0pt) rectangle (\zframewidth,-\zframeheight);
+        \path[fill=ztex@thm@obs@bg!20,rounded~corners=3pt]
+          (0pt,\l__zthm_obs_draw_top_dim) rectangle
+          (\zframewidth,\l__zthm_obs_draw_bottom_dim);
+      \end{tikzpicture}
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__ztex_thm_obsidian_begin:
+  {
+    \extractcolorspec{\thm@tmp@color}\l__zthm_obs_color_tl
+    \tl_set:Ne \l__zthm_obs_options_tl
+      {
+        width=\dim_use:N\linewidth,style=plain,padding={5pt,10pt,8pt,10pt},
+        before=6pt,after=6pt,
+        decoration={\exp_not:N\__ztex_thm_obsidian_draw:nn
+          \exp_not:V\l__zthm_obs_color_tl},
+      }
+    \exp_args:NV \__ztex_thm_frame_begin:n \l__zthm_obs_options_tl
+    { \zthmtitle* }\par\nobreak\smallskip
+  }
+
+\cs_new_protected:Npn \__ztex_thm_obsidian_end:
+  { \par \__ztex_thm_frame_end: }
+
+% Native lapsis engine: east fading fill, margin llap note, and end icon.
+\box_new:N \l__zthm_lapsis_icon_box
+\box_new:N \l__zthm_lapsis_pos_box
+\box_new:N \l__zthm_lapsis_note_box
+\dim_new:N \l__zthm_lapsis_icon_ht_dim
+\tl_new:N  \l__zthm_lapsis_color_tl
+\tl_new:N  \l__zthm_lapsis_options_tl
+
+\cs_new_protected:Npn \__ztex_thm_lapsis_llapnote:n #1
+  {
+    \hbox_set:Nn \l__zthm_lapsis_note_box
+      {\parbox[t]{2.85cm}{\raggedleft #1}}
+    \box_set_ht:Nn \l__zthm_lapsis_note_box {0pt}
+    \box_set_dp:Nn \l__zthm_lapsis_note_box {0pt}
+    \noindent\llap{\box_use_drop:N\l__zthm_lapsis_note_box\hspace*{.75em}}
+  }
+
+\cs_new_protected:Npn \__ztex_thm_lapsis_draw:nn #1#2
+  {
+    \group_begin:
+      \globalcolorsfalse
+      \definecolor{ztex@thm@lapsis@frame}{#1}{#2}
+      \begin{tikzpicture}[overlay,baseline=0pt]
+        \clip (0pt,0pt) rectangle (\zframewidth,-\zframeheight);
+        \fill[color=ztex@thm@lapsis@frame!50,path~fading=east]
+          (0pt,0pt) rectangle (\zframewidth,-\zframeheight);
+        \exp_args:Nne \str_if_in:nnT { ,whole,first, } { ,\zframestate, }
+          {
+            \draw[color=ztex@thm@lapsis@frame,thick]
+              (0pt,-.4pt) -- (\zframewidth,-.4pt);
+          }
+        \exp_args:Nne \str_if_in:nnT { ,whole,last, } { ,\zframestate, }
+          {
+            \draw[color=ztex@thm@lapsis@frame,thick]
+              (0pt,-\zframeheight+.4pt) -- (\zframewidth,-\zframeheight+.4pt);
+          }
+      \end{tikzpicture}
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__ztex_thm_lapsis_begin:
+  {
+    \hbox_set:Nn \l__zthm_lapsis_icon_box
+      {\color{\thm@tmp@color}\__ztex_thm_icon_use:o{\thm@tmp@name}}
+    \dim_set:Nn \l__zthm_lapsis_icon_ht_dim
+      {\box_ht_plus_dp:N\l__zthm_lapsis_icon_box}
+    \extractcolorspec{\thm@tmp@color}\l__zthm_lapsis_color_tl
+    \tl_set:Ne \l__zthm_lapsis_options_tl
+      {
+        width=\dim_use:N\linewidth,style=plain,padding={3pt,3pt,3pt,2pt},
+        before=6pt,after=6pt,
+        whole/extra-bottom=\dim_use:N\l__zthm_lapsis_icon_ht_dim,
+        last/extra-bottom=\dim_use:N\l__zthm_lapsis_icon_ht_dim,
+        decoration={\exp_not:N\__ztex_thm_lapsis_draw:nn
+          \exp_not:V\l__zthm_lapsis_color_tl},
+      }
+    \exp_args:NV \__ztex_thm_frame_begin:n \l__zthm_lapsis_options_tl
+    \__ztex_thm_lapsis_llapnote:n {\zthmtitle*}
+  }
+
+\cs_new_protected:Npn \__ztex_thm_lapsis_end:
+  {
+    \par
+    \dim_compare:nNnT {\l__zthm_lapsis_icon_ht_dim}>{0pt}
+      {
+        \hbox_set:Nn \l__zthm_lapsis_pos_box
+          {\hbox_to_wd:nn{\linewidth}
+            {\hfil\box_move_down:nn{\box_ht:N\l__zthm_lapsis_icon_box}
+              {\box_use_drop:N\l__zthm_lapsis_icon_box}}}
+        \box_set_ht:Nn \l__zthm_lapsis_pos_box {0pt}
+        \box_set_dp:Nn \l__zthm_lapsis_pos_box {0pt}
+        \nobreak\nointerlineskip\box_use_drop:N\l__zthm_lapsis_pos_box
+      }
+    \__ztex_thm_frame_end:
+  }
+
+% Native 10-layer fuzzy drop shadow helper (step=0.45pt, fill opacity=0.075, no tcolorbox).
+\dim_new:N \l__zthm_shadow_inset_dim
+\dim_new:N \l__zthm_shadow_xa_dim
+\dim_new:N \l__zthm_shadow_xb_dim
+\dim_new:N \l__zthm_shadow_ya_dim
+\dim_new:N \l__zthm_shadow_yb_dim
+\tl_new:N  \l__zthm_shadow_color_tl
+\tl_new:N  \l__zthm_shadow_options_tl
+\box_new:N \l__zthm_paris_icon_box
+\box_new:N \l__zthm_paris_pos_box
+\dim_new:N \l__zthm_paris_icon_ht_dim
+\tl_new:N  \l__zthm_paris_color_tl
+\tl_new:N  \l__zthm_paris_options_tl
+
+\cs_new_protected:Npn \__ztex_thm_fuzzy_shadow_draw:
+  {
+    \int_step_inline:nnn { 0 } { 9 }
+      {
+        \dim_set:Nn \l__zthm_shadow_inset_dim { \dim_eval:n { 0.45pt * ##1 } }
+        \dim_set:Nn \l__zthm_shadow_xa_dim { 2.8pt + \l__zthm_shadow_inset_dim }
+        \dim_set:Nn \l__zthm_shadow_xb_dim
+          { \zframewidth + 2.8pt - \l__zthm_shadow_inset_dim }
+        \exp_args:Nne \str_if_in:nnTF { ,whole,first, } { ,\zframestate, }
+          { \dim_set:Nn \l__zthm_shadow_ya_dim { -2.8pt - \l__zthm_shadow_inset_dim } }
+          { \dim_zero:N \l__zthm_shadow_ya_dim }
+        \exp_args:Nne \str_if_in:nnTF { ,whole,last, } { ,\zframestate, }
+          {
+            \dim_set:Nn \l__zthm_shadow_yb_dim
+              { -\zframeheight - 2.8pt + \l__zthm_shadow_inset_dim }
+          }
+          { \dim_set:Nn \l__zthm_shadow_yb_dim { -\zframeheight } }
+        \bool_lazy_and:nnT
+          { \dim_compare_p:nNn { \l__zthm_shadow_xb_dim } > { \l__zthm_shadow_xa_dim } }
+          { \dim_compare_p:nNn { \l__zthm_shadow_ya_dim } > { \l__zthm_shadow_yb_dim } }
+          {
+            \fill[black!50!white, fill~opacity=0.075]
+              (\dim_use:N \l__zthm_shadow_xa_dim, \dim_use:N \l__zthm_shadow_ya_dim)
+              rectangle
+              (\dim_use:N \l__zthm_shadow_xb_dim, \dim_use:N \l__zthm_shadow_yb_dim);
+          }
+      }
+  }
+
+% Native shadow engine: left 3pt accent bar, tinted fill, and 10-layer fuzzy shadow.
+\cs_new_protected:Npn \__ztex_thm_shadow_draw:nn #1#2
+  {
+    \group_begin:
+      \globalcolorsfalse
+      \definecolor{ztex@thm@shadow@frame}{#1}{#2}
+      \begin{tikzpicture}[overlay,baseline=0pt]
+        \__ztex_thm_fuzzy_shadow_draw:
+        \fill[ztex@thm@shadow@frame!10]
+          (0pt,0pt) rectangle (\zframewidth,-\zframeheight);
+        \fill[ztex@thm@shadow@frame]
+          (0pt,0pt) rectangle (3pt,-\zframeheight);
+      \end{tikzpicture}
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__ztex_thm_shadow_begin:
+  {
+    \extractcolorspec{\thm@tmp@color}\l__zthm_shadow_color_tl
+    \tl_set:Ne \l__zthm_shadow_options_tl
+      {
+        width=\dim_use:N\linewidth,style=plain,padding={6pt,3pt,3pt,3pt},
+        before=6pt,after=6pt,
+        decoration={\exp_not:N\__ztex_thm_shadow_draw:nn
+          \exp_not:V\l__zthm_shadow_color_tl},
+      }
+    \exp_args:NV \__ztex_thm_frame_begin:n \l__zthm_shadow_options_tl
+  }
+
+\cs_new_protected:Npn \__ztex_thm_shadow_end:
+  { \__ztex_thm_frame_end: }
+
+% Native paris engine: top rule, accent bar, gray!5 fill, corner icon, and 10-layer fuzzy shadow.
+\cs_new_protected:Npn \__ztex_thm_paris_draw:nn #1#2
+  {
+    \group_begin:
+      \globalcolorsfalse
+      \definecolor{ztex@thm@paris@frame}{#1}{#2}
+      \begin{tikzpicture}[overlay,baseline=0pt]
+        \__ztex_thm_fuzzy_shadow_draw:
+        \fill[gray!5]
+          (0pt,0pt) rectangle (\zframewidth,-\zframeheight);
+        \exp_args:Nne \str_if_in:nnT { ,whole,first, } { ,\zframestate, }
+          {
+            \draw[ztex@thm@paris@frame,line~width=0.2pt]
+              (0pt,0pt) -- (\zframewidth,0pt);
+            \fill[ztex@thm@paris@frame]
+              (0pt,0pt) rectangle (2.5cm,3pt);
+          }
+      \end{tikzpicture}
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__ztex_thm_paris_begin:
+  {
+    \hbox_set:Nn \l__zthm_paris_icon_box
+      {\color{\thm@tmp@color}\__ztex_thm_icon_use:o{\thm@tmp@name}}
+    \dim_set:Nn \l__zthm_paris_icon_ht_dim
+      {\box_ht_plus_dp:N\l__zthm_paris_icon_box}
+    \extractcolorspec{\thm@tmp@color}\l__zthm_paris_color_tl
+    \tl_set:Ne \l__zthm_paris_options_tl
+      {
+        width=\dim_use:N\linewidth,style=plain,padding={3pt,3pt,3pt,3pt},
+        before=6pt,after=6pt,
+        whole/extra-bottom=\dim_use:N\l__zthm_paris_icon_ht_dim,
+        last/extra-bottom=\dim_use:N\l__zthm_paris_icon_ht_dim,
+        decoration={\exp_not:N\__ztex_thm_paris_draw:nn
+          \exp_not:V\l__zthm_paris_color_tl},
+      }
+    \exp_args:NV \__ztex_thm_frame_begin:n \l__zthm_paris_options_tl
+  }
+
+\cs_new_protected:Npn \__ztex_thm_paris_end:
+  {
+    \par
+    \dim_compare:nNnT {\l__zthm_paris_icon_ht_dim}>{0pt}
+      {
+        \hbox_set:Nn \l__zthm_paris_pos_box
+          {\hbox_to_wd:nn{\linewidth}
+            {\hfil\box_move_down:nn{\box_ht:N\l__zthm_paris_icon_box}
+              {\box_use_drop:N\l__zthm_paris_icon_box}}}
+        \box_set_ht:Nn \l__zthm_paris_pos_box {0pt}
+        \box_set_dp:Nn \l__zthm_paris_pos_box {0pt}
+        \nobreak\nointerlineskip\box_use_drop:N\l__zthm_paris_pos_box
+      }
+    \__ztex_thm_frame_end:
+  }
+
+% Extended theorem themes registered via \zdefinethmstyle.
+\zdefinethmstyle {
+  tcb = {
+    begin  = \__ztex_thm_tcb_begin:,
+    end    = \__ztex_thm_tcb_end:,
+    option = \__ztex_thm_title_inline:n { F },
+    preamble =
+      {
+        \zsetupcolor
+          {
+            thm/axiom       = {HTML}{2c3e50},
+            thm/remark      = purple!55!black,
+            thm/definition  = orange!55!black,
+            thm/theorem     = blue!55!black,
+            thm/lemma       = green!55!black,
+            thm/corollary   = green!55!black,
+            thm/proposition = {RGB}{0, 173, 247},
+          }
+      },
+  },
+  elegant = {
+    begin  = \__ztex_thm_elegant_begin:,
+    end    = \__ztex_thm_elegant_end:,
+    option = \__ztex_thm_title_inline:n {F},
+    preamble =
+      {
+        \zsetupcolor
+          {
+            thm/axiom       = {HTML}{2c3e50},
+            thm/definition  = {RGB}{0, 166, 82},
+            thm/theorem     = {RGB}{255, 134, 23},
+            thm/lemma       = {RGB}{255, 134, 23},
+            thm/corollary   = {RGB}{255, 134, 23},
+            thm/proposition = {RGB}{0, 173, 247},
+          }
+        \__ztex_thm_icon_set:n
           {
             axiom       = \ding{118},
-            definition  = \ding{168}, 
-            theorem     = \(\heartsuit\), 
+            definition  = \ding{168},
+            theorem     = \(\heartsuit\),
             lemma       = \ding{68},
-            corollary   = \ding{168}, 
-            proposition = \(\spadesuit\), 
-            remark      = \ding{102}  ,
-            proof       = , 
+            corollary   = \ding{168},
+            proposition = \(\spadesuit\),
+            remark      = \ding{102},
+            proof       = ,
             exercise    = ,
             example     = ,
-            solution    = , 
+            solution    = ,
             problem     = ,
           }
       }
   },
-  % obsidian theme from: obsidian plug 'Callouts'
   obsidian = {
-    begin = 
+    begin  = \__ztex_thm_obsidian_begin:,
+    end    = \__ztex_thm_obsidian_end:,
+    option = \__ztex_thm_title_inline:n {F},
+    preamble =
       {
-        \begin{tcolorbox}
-          [
-            enhanced,   breakable,
-            top=5pt,    bottom=8pt,
-            left=10pt,  right=10pt,
-            arc=3pt,    frame~hidden, 
-            colback = \thm@tmp@color!20,
-          ] { \zthmtitle* }\par
-      },
-    end = { \end{tcolorbox} },
-    preamble = 
-      {
-        % title format
-        \zthmtitleformat*
+        \zsetupthmtitle*
           {
             \noindent\sffamily\bfseries\textcolor{\thm@tmp@color}{
               \__ztex_thm_icon_use:o {\thm@tmp@name}
               \ \zthmname{\,:\,}\zthmnumber
             }
           }
-        % icon
-        \__ztex_thm_icon_set:n 
+        \__ztex_thm_icon_set:n
           {
             axiom       = \ding{111},
-            definition  = \ding{118}, 
-            theorem     = \ding{169}, 
+            definition  = \ding{118},
+            theorem     = \ding{169},
             lemma       = \ding{170},
-            corollary   = \ding{168}, 
-            proposition = \ding{125}, 
+            corollary   = \ding{168},
+            proposition = \ding{125},
             remark      = \ding{46},
-            proof       = , 
+            proof       = ,
             exercise    = \ding{45},
             example     = ,
-            solution    = \ding{45}, 
+            solution    = \ding{45},
             problem     = ,
           }
       },
-    option = 
-      {
-        \__ztex_thm_title_inline:n {F}
-        \__ztex_thm_tcolorbox_warning:
-      }
   },
-  % lapsis theme from: book 'Foundation Mathematics for the Physical Sciences'
   lapsis = {
-    begin = 
+    begin  = \__ztex_thm_lapsis_begin:,
+    end    = \__ztex_thm_lapsis_end:,
+    option = \__ztex_thm_title_inline:n {F},
+    preamble =
       {
-        \begin{tcolorbox}
-          [
-            enhanced,  breakable,
-            top=1.5pt, bottom=1.5pt,
-            left=2pt,  leftlower=-3pt,
-            right=3pt, arc=0pt, frame~hidden,
-            bicolor,   colback=\thm@tmp@color!60,
-            opacitybacklower=0,
-            overlay~first = {
-              \fill[color=\thm@tmp@color!50, path~fading=east] 
-                (frame.north~west)++(-\linewidth/2+width/2, 0pt) 
-                  rectangle 
-                ($(frame.south~east)+(\linewidth/2-width/2, 0pt)$);
-              \draw[color=\thm@tmp@color, thick] 
-                (frame.north~west)++(-\linewidth/2+width/2, 0pt)
-                  -- 
-                ($(frame.north~east)+(\linewidth/2-width/2, 0pt)$);
-            },
-            overlay~last={
-              \draw[color=\thm@tmp@color, thick] 
-                (frame.south~west)++(-\linewidth/2+width/2, 0pt)
-                  --  
-                ($(frame.south~east)+(\linewidth/2-width/2, 0pt)$);
-              \fill[color=\thm@tmp@color!50, path~fading=east] 
-                (frame.north~west)++(-\linewidth/2+width/2, 0pt) 
-                  rectangle 
-                ($(frame.south~east)+(\linewidth/2-width/2, 0pt)$);
-              \node[anchor=south~east, outer~sep=0pt, text=\thm@tmp@color] 
-                at (\linewidth-width, 0) { \__ztex_thm_icon_use:o {\thm@tmp@name} };
-            },
-            overlay~unbroken={
-              \fill[color=\thm@tmp@color!50, path~fading=east] 
-                (frame.north~west)++(-\linewidth/2+width/2, 0pt) 
-                  rectangle 
-                ($(frame.south~east)+(\linewidth/2-width/2, 0pt)$);
-              \draw[color=\thm@tmp@color, thick] 
-                (frame.north~west)++(-\linewidth/2+width/2, 0pt) 
-                  --  
-                ($(frame.north~east)+(\linewidth/2-width/2, 0pt)$);
-              \draw[color=\thm@tmp@color, thick] 
-                (frame.south~west)++(-\linewidth/2+width/2, 0pt)
-                  --  
-                ($(frame.south~east)+(\linewidth/2-width/2, 0pt)$);
-              \node[anchor=south~east, outer~sep=0pt, text=\thm@tmp@color] 
-                at (\linewidth-width, 1.5pt) { \__ztex_thm_icon_use:o {\thm@tmp@name} };
-            },
-          ]\ztex@llapnote{\zthmtitle*}
-      },
-    end = { \end{tcolorbox} },
-    option = 
-      {
-        \__ztex_thm_title_inline:n {F}
-        \__ztex_thm_tcolorbox_warning:
-      },
-    preamble = 
-      {
-        % title foramt
-        \DeclareMathSymbol{\blacktriangleleft}{\mathrel}{AMSa}{"4A}
-        \zthmtitleformat*{\bfseries
+        \zsetupthmtitle*{\bfseries
           \zthmname\ \zthmnumber
           \zthmnotemptyTF{}{\\}
           \zthmnote{}{}
         }
-        \newcommand{\ztex@llapnote}[1]{
-          \mbox{}\llap{
-          \adjustbox{set~height=0pt, set~depth=0pt}{
-            \parbox[t]{2.85cm}{\raggedleft #1}}\hspace*{.75em}}
-        }
-        % icon
-        \__ztex_thm_icon_set:n 
+        \cs_gset_eq:NN \ztex@llapnote \__ztex_thm_lapsis_llapnote:n
+        \__ztex_thm_icon_set:n
           {
             axiom       = \ding{111},
-            definition  = \ding{118}, 
-            theorem     = \ding{169}, 
+            definition  = \ding{118},
+            theorem     = \ding{169},
             lemma       = \ding{170},
-            corollary   = \ding{168}, 
-            proposition = \ding{125}, 
+            corollary   = \ding{168},
+            proposition = \ding{125},
             remark      = \ding{46},
-            proof       = , 
+            proof       = ,
             exercise    = \ding{45},
             example     = ,
-            solution    = \ding{45}, 
+            solution    = \ding{45},
             problem     = ,
           }
       }
-    },
+  },
+  shadow = {
+    begin  = \__ztex_thm_shadow_begin:,
+    end    = \__ztex_thm_shadow_end:,
+    option = \__ztex_thm_title_inline:n { T },
+  },
+  paris = {
+    begin  = \__ztex_thm_paris_begin:,
+    end    = \__ztex_thm_paris_end:,
+    option = \__ztex_thm_title_inline:n { T },
+    preamble =
+      {
+        \__ztex_thm_icon_set:n
+          {
+            axiom       = \ding{118},
+            definition  = \ding{168},
+            theorem     = \(\heartsuit\),
+            lemma       = \ding{68},
+            corollary   = \ding{168},
+            proposition = \(\spadesuit\),
+            remark      = \ding{102},
+            proof       = ,
+            exercise    = ,
+            example     = ,
+            solution    = ,
+            problem     = ,
+          }
+      },
+  },
 }

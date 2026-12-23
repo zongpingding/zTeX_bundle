@@ -1,161 +1,231 @@
-\ProvidesExplFile{ztex.module.color.tex}
-  {2025/09/24}{\ztex@versi@n}
-  {color~module~for~ztex}
-
-
-%%%%%     color module for ztex     %%%%%
-\RequirePackage{xcolor}
-
-
-% ==> color setup
-% dynamic color setup
-\regex_new:N \l__ztex_color_mode_regex
-\regex_set:Nn \l__ztex_color_mode_regex 
-  { (\cB..{1,}\cE.){2} }
-\cs_new:Npn \ztex_color_set:n #1 
+% This is file 'ztex.module.color.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_module:nnn { color } { 2026/11/26 }
+  { Global~semantic~palette~and~color~slot~registry }
+\ztex_require_deps:n
   {
-    \regex_match:NnTF \l__ztex_color_mode_regex {#1}
-      {
-        \definecolor{ztex@color@\l_keys_key_str}#1
-      }{
-        \colorlet{ztex@color@\l_keys_key_str}{#1}
-      }
-    \tl_set:ce 
-      { l__ztex_\l_keys_key_str _color_tl }
-      { ztex@color@\l_keys_key_str }
+    package = { xcolor },
+    module  = { log },
   }
 
-% all colors
-% NOTE:
-% 1. to make use of '\ztex_color_set:n', color
-%    name must be 'ztex@color@<key>'.
-% 2. this module is highly experimental. 
-\definecolor{ztex@color@royalred}{RGB}{157, 16, 45}
-\definecolor{ztex@color@axiom}{HTML}{000000}
-\definecolor{ztex@color@definition}{HTML}{bdc3c7}
-\definecolor{ztex@color@theorem}{HTML}{27ae60}
-\definecolor{ztex@color@lemma}{HTML}{2980b9}
-\definecolor{ztex@color@corollary}{HTML}{8e44ad}
-\definecolor{ztex@color@proposition}{HTML}{f39c12}
-\definecolor{ztex@color@remark}{HTML}{c92a2a}
+% Pure L1 Design Tokens palette and semantic slot registry.
 
-% slide and structure color
-\definecolor{zslide@title@color}{HTML}{d9d9d9}
-\definecolor{ztex@color@fancychap}{HTML}{7f8184}
+\prop_new:N  \g__zcolor_slot_xcolor_prop
+\prop_new:N  \g__zcolor_slot_spec_prop
+\prop_new:N  \g__zcolor_user_slots_prop
+\prop_new:N  \g__zcolor_palettes_prop
+\seq_new:N   \g__zcolor_slots_seq
+\clist_new:N \g__zcolor_palette_names_clist
+\tl_new:N    \g__zcolor_active_palette_tl
+\tl_new:N    \l__zcolor_full_slot_tl
+\tl_new:N    \l__zcolor_xname_tl
+\tl_new:N    \l__zcolor_spec_tl
+\tl_new:N    \l__zcolor_tmp_target_tl
 
-
-% ==> structure theme
-\ztex_keys_define:nn {color}{
-  fancychap       .tl_set:N     =  \l__ztex_fancy_chap_color_tl,
-  fancychap       .initial:n    =  { ztex@color@fancychap },
-  fancychap       .code:n       =  { \ztex_color_set:n {#1} },
-}
-
-
-% ==> index and ref theme
-\ztex_keys_define:nn {color}{
-  link            .tl_set:N     =  \l__ztex_link_color_tl,
-  link            .initial:n    =  { purple },
-  link            .code:n       =  { \ztex_color_set:n {#1} },
-  cite            .tl_set:N     =  \l__ztex_cite_color_tl,
-  cite            .initial:n    =  { blue },
-  cite            .code:n       =  { \ztex_color_set:n {#1} },
-  url             .tl_set:N     =  \l__ztex_url_color_tl,
-  url             .initial:n    =  { ztex@color@royalred },
-  url             .code:n       =  { \ztex_color_set:n {#1} },
-}
-
-
-% ==> thm env themecolor
-\ztex_keys_define:nn {color}{
-  % theorem-like envs (numbered)
-  axiom           .tl_set:N     =  \l__ztex_axiom_color_tl,
-  axiom           .initial:n    =  { ztex@color@axiom },
-  axiom           .code:n       =  { \ztex_color_set:n {#1} },
-  definition      .tl_set:N     =  \l__ztex_definition_color_tl,
-  definition      .initial:n    =  { ztex@color@definition },
-  definition      .code:n       =  { \ztex_color_set:n {#1} },
-  theorem         .tl_set:N     =  \l__ztex_theorem_color_tl,
-  theorem         .initial:n    =  { ztex@color@theorem },
-  theorem         .code:n       =  { \ztex_color_set:n {#1} },
-  lemma           .tl_set:N     =  \l__ztex_lemma_color_tl,
-  lemma           .initial:n    =  { ztex@color@lemma },
-  lemma           .code:n       =  { \ztex_color_set:n {#1} },
-  corollary       .tl_set:N     =  \l__ztex_corollary_color_tl,
-  corollary       .initial:n    =  { ztex@color@corollary },
-  corollary       .code:n       =  { \ztex_color_set:n {#1} },
-  proposition     .tl_set:N     =  \l__ztex_proposition_color_tl,
-  proposition     .initial:n    =  { ztex@color@proposition },
-  proposition     .code:n       =  { \ztex_color_set:n {#1} },
-  remark          .tl_set:N     =  \l__ztex_remark_color_tl,
-  remark          .initial:n    =  { ztex@color@remark },
-  remark          .code:n       =  { \ztex_color_set:n {#1} },
-  % proof-like envs (unnumbered)
-  proof           .tl_set:N     =  \l__ztex_proof_color_tl,
-  proof           .initial:n    =  { black },
-  proof           .code:n       =  { \ztex_color_set:n {#1} },
-  exercise        .tl_set:N     =  \l__ztex_exercise_color_tl,
-  exercise        .initial:n    =  { black },
-  exercise        .code:n       =  { \ztex_color_set:n {#1} },
-  example         .tl_set:N     =  \l__ztex_example_color_tl,
-  example         .initial:n    =  { black },
-  example         .code:n       =  { \ztex_color_set:n {#1} },
-  solution        .tl_set:N     =  \l__ztex_solution_color_tl,
-  solution        .initial:n    =  { black },
-  solution        .code:n       =  { \ztex_color_set:n {#1} },
-  problem         .tl_set:N     =  \l__ztex_problem_color_tl,
-  problem         .initial:n    =  { black },
-  problem         .code:n       =  { \ztex_color_set:n {#1} },
-}
-
-
-% ==> unknown color key
-\ztex_keys_define:nn {color}
+\zlog_define:nnn { color } { unknown-palette }
   {
-    unknown         .code:n       =  
-      { 
-        \ztex_metakey_msg_warning:nn {color}
-          {
-            link, cite, url, chapter, chapter-rule,
-            axiom, definition, theorem, lemma, corollary,
-            proposition, remark
-          } 
-      }
+    Unknown~palette~'#1'.~
+    Registered~palettes:~#2.~\msg_line_context:
+  }
+\zlog_define:nnn { color } { unknown-slot }
+  {
+    Color~slot~'#1'~is~not~registered;~
+    ignoring~assignment.~\msg_line_context:
   }
 
-
-% ==> init color theme
-\DeclareHookRule{env/document/before}
-  {ztex-themecolor-setup-user}
-  {>}
-  {ztex-thmptheorem-setup-inner}
-\DeclareHookRule{env/document/before}
-  {ztex-themecolor-setup-user}
-  {>}
-  {ztex-thmpproof-setup-inner}
-\NewDocumentCommand{\zcolorset}{m}
+\cs_new_protected:Npn \__zcolor_apply_raw_xcolor:nn #1#2
   {
-    \ztex_label_hook_preamble_last:nn {ztex-themecolor-setup-user}
+    \prop_get:NnNTF \g__zcolor_slot_xcolor_prop { #2 } \l__zcolor_xname_tl
       {
-        \ztex_keys_set:nn {color}{#1}
-        \bool_if:NT \g__ztex_hyperref_bool 
+        \str_if_eq:VnF \l__zcolor_xname_tl { #1 }
+          { \exp_args:NnV \colorlet { #1 } \l__zcolor_xname_tl }
+      }
+      {
+        \int_compare:nNnTF { \tl_count:n { #2 } } = { 2 }
           {
-            \hypersetup
+            \exp_args:Nne \str_if_in:nnTF
+              { ,RGB,rgb,HTML,cmyk,gray,hsb,HSB,Hsb,tHsb,wave, }
+              { ,\tl_item:nn { #2 } { 1 }, }
+              { \definecolor { #1 } #2 }
+              { \colorlet { #1 } { #2 } }
+          }
+          { \colorlet { #1 } { #2 } }
+      }
+  }
+\cs_generate_variant:Nn \__zcolor_apply_raw_xcolor:nn { nV, Vn, VV, Ve }
+
+\cs_new_protected:Npn \__zcolor_make_xname:nN #1#2
+  {
+    \tl_set:Nn #2 { ztex@color@ #1 }
+    \tl_replace_all:Nnn #2 { / } { @ }
+  }
+\cs_generate_variant:Nn \__zcolor_make_xname:nN { VN }
+
+\cs_new_protected:Npn \__zcolor_refresh_one_slot:n #1
+  {
+    \prop_get:NnNT \g__zcolor_slot_spec_prop { #1 } \l__zcolor_spec_tl
+      {
+        \prop_if_in:NVT \g__zcolor_slot_xcolor_prop \l__zcolor_spec_tl
+          {
+            \prop_get:NnNT \g__zcolor_slot_xcolor_prop { #1 }
+              \l__zcolor_tmp_target_tl
               {
-                colorlinks = true,
-                urlcolor   = \tl_use:N \l__ztex_url_color_tl,
-                linkcolor  = \tl_use:N \l__ztex_link_color_tl,
-                citecolor  = \tl_use:N \l__ztex_cite_color_tl,
+                \__zcolor_apply_raw_xcolor:VV
+                  \l__zcolor_tmp_target_tl \l__zcolor_spec_tl
               }
           }
       }
   }
-\@onlypreamble\zcolorset
 
-% init color setup:
-\zcolorset
+\cs_new_protected:Npn \__zcolor_refresh_derived_slots:
+  { \seq_map_function:NN \g__zcolor_slots_seq \__zcolor_refresh_one_slot:n }
+
+% Public and internal slot query/update operations.
+\cs_new:Npn \zcolor_use:n #1
   {
-    link=purple,
-    cite=blue,
-    url=ztex@color@royalred,
+    \prop_if_in:NnTF \g__zcolor_slot_xcolor_prop { #1 }
+      { \prop_item:Nn \g__zcolor_slot_xcolor_prop { #1 } }
+      { #1 }
   }
+
+\cs_new_protected:Npn \__zcolor_commit_slot:nn #1#2
+  {
+    \prop_gput:Nnn \g__zcolor_slot_spec_prop { #1 } { #2 }
+    \__zcolor_apply_raw_xcolor:Vn \l__zcolor_xname_tl { #2 }
+    \__zcolor_refresh_derived_slots:
+  }
+
+\cs_new_protected:Npn \zcolor_set:nn #1#2
+  {
+    \prop_get:NnNTF \g__zcolor_slot_xcolor_prop { #1 } \l__zcolor_xname_tl
+      {
+        \prop_gput:Nnn \g__zcolor_user_slots_prop { #1 } { 1 }
+        \__zcolor_commit_slot:nn { #1 } { #2 }
+      }
+      { \zlog_warn:nnn { color } { unknown-slot } { #1 } }
+  }
+
+\cs_new_protected:Npn \zcolor_set_default:nn #1#2
+  {
+    \prop_if_in:NnF \g__zcolor_user_slots_prop { #1 }
+      {
+        \prop_get:NnNTF \g__zcolor_slot_xcolor_prop { #1 } \l__zcolor_xname_tl
+          { \__zcolor_commit_slot:nn { #1 } { #2 } }
+          { \zlog_warn:nnn { color } { unknown-slot } { #1 } }
+      }
+  }
+
+\cs_new_protected:Npn \__zcolor_define_slot_key:n #1
+  {
+    \ztex_keys_define:nn { color }
+      { #1 .code:n = { \zcolor_set:nn { #1 } { ##1 } } }
+  }
+\cs_generate_variant:Nn \__zcolor_define_slot_key:n { V }
+
+\cs_new_protected:Npn \zcolor_register_slot:nnn #1#2#3
+  {
+    \tl_if_empty:nTF { #1 }
+      { \tl_set:Nn \l__zcolor_full_slot_tl { #2 } }
+      { \tl_set:Nn \l__zcolor_full_slot_tl { #1 / #2 } }
+    \prop_if_in:NVF \g__zcolor_slot_xcolor_prop \l__zcolor_full_slot_tl
+      {
+        \__zcolor_make_xname:VN \l__zcolor_full_slot_tl \l__zcolor_xname_tl
+        \prop_gput:NVV \g__zcolor_slot_xcolor_prop
+          \l__zcolor_full_slot_tl \l__zcolor_xname_tl
+        \prop_gput:NVn \g__zcolor_slot_spec_prop
+          \l__zcolor_full_slot_tl { #3 }
+        \seq_gput_right:NV \g__zcolor_slots_seq \l__zcolor_full_slot_tl
+        \__zcolor_apply_raw_xcolor:Vn \l__zcolor_xname_tl { #3 }
+        \__zcolor_define_slot_key:V \l__zcolor_full_slot_tl
+      }
+  }
+
+\cs_new_protected:Npn \zcolor_define:nn #1#2
+  { \__zcolor_apply_raw_xcolor:nn { #1 } { #2 } }
+
+% Palette registry and document-level user interface.
+\cs_new_protected:Npn \zcolor_define_palette:nn #1#2
+  {
+    \clist_if_in:NnF \g__zcolor_palette_names_clist { #1 }
+      { \clist_gput_right:Nn \g__zcolor_palette_names_clist { #1 } }
+    \prop_gput:Nnn \g__zcolor_palettes_prop { #1 } { #2 }
+  }
+
+\cs_new_protected:Npn \__zcolor_palette_bad_entry:n #1
+  { \zlog_warn:nnn { color } { unknown-slot } { #1 } }
+\cs_generate_variant:Nn \keyval_parse:NNn { NNV }
+
+\cs_new_protected:Npn \zcolor_use_palette:n #1
+  {
+    \prop_get:NnNTF \g__zcolor_palettes_prop { #1 } \l__zcolor_tmp_target_tl
+      {
+        \tl_gset:Nn \g__zcolor_active_palette_tl { #1 }
+        \keyval_parse:NNV \__zcolor_palette_bad_entry:n
+          \zcolor_set_default:nn \l__zcolor_tmp_target_tl
+      }
+      {
+        \zlog_error:nnee { color } { unknown-palette }
+          { #1 } { \clist_use:Nn \g__zcolor_palette_names_clist { ,~ } }
+      }
+  }
+
+\ztex_keys_define:nn { color }
+  { palette .code:n = { \zcolor_use_palette:n { #1 } } }
+
+\zcolor_register_slot:nnn { } { fg        } { black }
+\zcolor_register_slot:nnn { } { bg        } { white }
+\zcolor_register_slot:nnn { } { primary   } { black }
+\zcolor_register_slot:nnn { } { secondary } { black!75 }
+\zcolor_register_slot:nnn { } { accent    } { black!65 }
+\zcolor_register_slot:nnn { } { muted     } { black!55 }
+\zcolor_register_slot:nnn { } { border    } { black!25 }
+\zcolor_register_slot:nnn { } { surface   } { black!5 }
+\zcolor_define_palette:nn { neutral }
+  {
+    fg        = black,
+    bg        = white,
+    primary   = black,
+    secondary = black!75,
+    accent    = black!65,
+    muted     = black!55,
+    border    = black!25,
+    surface   = black!5,
+  }
+\tl_gset:Nn \g__zcolor_active_palette_tl { neutral }
+
+\cs_new_protected:Npn \__zcolor_definecolor_grab_spec:nnn #1#2#3
+  { \zcolor_define:nn { #1 } { { #2 } { #3 } } }
+
+\NewDocumentCommand \zdefinecolor { m O{} m }
+  {
+    \tl_if_empty:nTF { #2 }
+      {
+        \str_if_in:nnTF
+          { ,RGB,rgb,HTML,cmyk,gray,hsb,HSB,Hsb,tHsb,wave, }
+          { ,#3, }
+          {
+            \peek_catcode:NTF \c_group_begin_token
+              { \__zcolor_definecolor_grab_spec:nnn { #1 } { #3 } }
+              { \zcolor_define:nn { #1 } { #3 } }
+          }
+          { \zcolor_define:nn { #1 } { #3 } }
+      }
+      { \zcolor_define:nn { #1 } { { #2 } { #3 } } }
+  }
+\NewDocumentCommand \zdefinepalette { m m }
+  { \zcolor_define_palette:nn { #1 } { #2 } }
+\NewDocumentCommand \zsetupcolor { m }
+  { \keys_set:nn { ztex / color } { #1 } }

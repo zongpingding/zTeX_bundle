@@ -1,0 +1,76 @@
+\ProvidesExplFile{ztool.zdraw-dash.tex}{2026/11/18}{2.2.0}{Local~pict2e~dash~adapter}
+\clist_new:N \l__zdraw_dash_clist
+\fp_new:N \l__zdraw_dash_period_fp
+\fp_new:N \l__zdraw_dash_phase_fp
+\bool_new:N \l__zdraw_dash_valid_bool
+\msg_new:nnn {zdraw}{dash-adapter}
+  {Unsupported~pict2e~dash~adapter:~#1.~No~stroke~was~output.}
+\cs_new_protected:Npn \__zdraw_dash_set:n #1
+  {
+    \clist_clear:N \l__zdraw_dash_clist
+    \fp_zero:N \l__zdraw_dash_period_fp
+    \bool_set_true:N \l__zdraw_dash_valid_bool
+    \clist_map_inline:nn {#1}
+      {
+        \dim_set:Nn \l_tmpa_dim {##1}
+        \dim_compare:nNnTF {\l_tmpa_dim}<{0pt}
+          {\bool_set_false:N \l__zdraw_dash_valid_bool}
+          {\clist_put_right:Ne \l__zdraw_dash_clist {\dim_use:N \l_tmpa_dim}
+           \fp_add:Nn \l__zdraw_dash_period_fp {\dim_to_fp:n {\l_tmpa_dim}}}
+      }
+    \clist_if_empty:NF \l__zdraw_dash_clist
+      {\fp_compare:nNnF {\l__zdraw_dash_period_fp}>{0}
+        {\bool_set_false:N \l__zdraw_dash_valid_bool}}
+    \bool_if:NTF \l__zdraw_dash_valid_bool
+      {\int_if_odd:nT {\clist_count:N \l__zdraw_dash_clist}
+        {\clist_concat:NNN \l__zdraw_dash_clist \l__zdraw_dash_clist \l__zdraw_dash_clist
+         \fp_set:Nn \l__zdraw_dash_period_fp {2*\l__zdraw_dash_period_fp}}}
+      {\clist_clear:N \l__zdraw_dash_clist\fp_zero:N \l__zdraw_dash_period_fp
+       \msg_error:nnnn {zdraw}{value}{dash-pattern}{nonnegative~lengths~with~positive~sum~required}}
+  }
+\keys_define:nn {zdraw/style}
+  {
+    dash-pattern .code:n={\__zdraw_dash_set:n {#1}},
+    dash-phase .code:n={\fp_set:Nn \l__zdraw_dash_phase_fp {\dim_to_fp:n {#1}}},
+  }
+\cs_new_protected:Npn \__zdraw_dash_normalize:
+  {\fp_compare:nNnT {\l__zdraw_dash_period_fp}>{0}
+    {\fp_set:Nn \l__zdraw_dash_phase_fp
+      {\l__zdraw_dash_phase_fp-floor(\l__zdraw_dash_phase_fp/\l__zdraw_dash_period_fp)*\l__zdraw_dash_period_fp}}}
+
+% The only private pict2e adapter. Keep the original drawGraph and driver.
+% Prefix units are pt, inside pict2e's own pt->bp transform and q/Q or gsave.
+% This macro must be called inside the local stroke group, just before paint.
+\prg_new_protected_conditional:Npnn \__zdraw_dash_ready: {T}
+  {
+    \clist_if_empty:NTF \l__zdraw_dash_clist {\prg_return_true:}
+      {\bool_lazy_all:nTF
+        {{\cs_if_exist_p:N \pIIe@mode}
+         {\cs_if_exist_p:N \pIIe@scale@PTtoBP}
+         {\cs_if_exist_p:N \pIIe@drawGraph}}
+        {\exp_args:Ne \tl_if_in:nnTF {\use:c {ver@pict2e.sty}}{v0.4b}
+          {\str_case:enF {\pIIe@mode}
+            {{1}{\prg_return_true:}{2}{\prg_return_true:}}
+            {\msg_error:nnn {zdraw}{dash-adapter}{unknown~output~mode}\prg_return_false:}}
+          {\msg_error:nnn {zdraw}{dash-adapter}{unverified~pict2e~version}\prg_return_false:}}
+        {\msg_error:nnn {zdraw}{dash-adapter}{private~symbols~changed}\prg_return_false:}}
+  }
+\cs_new_protected:Npn \__zdraw_dash_stroke:
+  {
+    \clist_if_empty:NTF \l__zdraw_dash_clist {\strokepath}
+      {\group_begin:
+       \str_case:en {\pIIe@mode}
+         {{1}{\__zdraw_dash_prefix:n {setdash}}{2}{\__zdraw_dash_prefix:n {d}}}
+       \group_end:}
+  }
+\cs_new_protected:Npn \__zdraw_dash_prefix:n #1
+  {
+    \__zdraw_dash_normalize:
+    \cs_set_eq:NN \__zdraw_dash_original_prefix: \pIIe@scale@PTtoBP
+    \cs_set:Npe \pIIe@scale@PTtoBP
+      {\__zdraw_dash_original_prefix:\c_space_tl
+       [\clist_map_function:NN \l__zdraw_dash_clist \__zdraw_dash_number:n]
+       \c_space_tl\fp_to_decimal:N \l__zdraw_dash_phase_fp\c_space_tl#1\c_space_tl}
+    \strokepath
+  }
+\cs_new:Npn \__zdraw_dash_number:n #1 {\dim_to_decimal:n {#1}~}

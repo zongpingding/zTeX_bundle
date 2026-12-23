@@ -1,0 +1,281 @@
+% This is file 'ztex.slide-components.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { slide } { components }
+  { 2026/11/27 } { slide~components~sublibrary }
+% Shared slide regions, painters and title preparation. expl3 input.
+% Logical content hooks are separate from cached visual output hooks.
+\prop_new:N \l__zslide_layout_prop
+\prop_const_from_keyval:Nn \c__zslide_layout_base_prop
+  {left=1.25cm,right=1.25cm,top=.1cm,bottom=5.5pt,
+   headline-height=.7em,frametitle-height=2em,footline-height=1.25em,
+   sidebar-width=0pt,title-inset=1cm,title-padding=.08cm,
+   headline-inset=.3cm,headline-padding=.1cm,sidebar-padding=.14cm,
+   logo-padding=.1cm,footline-inset=.3cm,
+   cover-left=1cm,cover-right=1cm,cover-top=1cm,cover-bottom=1cm,
+   sidebar-side=left,top-mode=stack,title-align=left,divider-components=true}
+\prop_set_eq:NN \l__zslide_layout_prop \c__zslide_layout_base_prop
+\dim_new:N \l__zslide_layout_dim
+\dim_new:N \l__zslide_layout_left_dim
+\dim_new:N \l__zslide_layout_right_dim
+\dim_new:N \l__zslide_layout_top_dim
+\zlog_define:nnn { slide } { slide-layout-invalid }
+  {Invalid~slide~layout:~#1.}
+\ztex_keys_define:nn { slide/layout }
+  {
+    reset .code:n = {\prop_set_eq:NN \l__zslide_layout_prop \c__zslide_layout_base_prop},
+    reset .value_forbidden:n = true,
+    sidebar-side .choices:nn = {left,right}
+      {\prop_put:NnV \l__zslide_layout_prop {sidebar-side}\l_keys_choice_tl},
+    top-mode .choices:nn = {stack,shared}
+      {\prop_put:NnV \l__zslide_layout_prop {top-mode}\l_keys_choice_tl},
+    title-align .choices:nn = {left,center,right}
+      {\prop_put:NnV \l__zslide_layout_prop {title-align}\l_keys_choice_tl},
+    divider-components .choices:nn = {true,false}
+      {\prop_put:NnV \l__zslide_layout_prop {divider-components}\l_keys_choice_tl}
+  }
+\clist_map_inline:nn
+  {left,right,top,bottom,headline-height,frametitle-height,footline-height,
+   sidebar-width,title-inset,title-padding,headline-inset,headline-padding,
+   sidebar-padding,logo-padding,footline-inset,cover-left,cover-right,cover-top,cover-bottom}
+  {\ztex_keys_define:nn { slide/layout }
+    {#1 .code:n = {\dim_set:Nn \l__zslide_layout_dim {##1}
+      \dim_compare:nNnTF {\l__zslide_layout_dim}<{0pt}
+        {\zlog_error:nnn { slide } { slide-layout-invalid }{negative~#1}}
+        {\prop_put:Nne \l__zslide_layout_prop {#1}{\dim_use:N \l__zslide_layout_dim}}}}}
+\NewExpandableDocumentCommand \zslidelayout {m}
+  {\prop_item:Nn \l__zslide_layout_prop {#1}}
+\cs_new_protected:Npn \__zslide_layout_derive:
+  {
+    \dim_set:Nn \l__zslide_layout_left_dim {\zslidelayout{left}}
+    \dim_set:Nn \l__zslide_layout_right_dim {\zslidelayout{right}}
+    \str_if_eq:eeTF {\zslidelayout{sidebar-side}}{left}
+      {\dim_add:Nn \l__zslide_layout_left_dim {\zslidelayout{sidebar-width}}
+       \prop_put:Nnn \l__zslide_layout_prop {sidebar-x}{0pt}}
+      {\dim_add:Nn \l__zslide_layout_right_dim {\zslidelayout{sidebar-width}}
+       \prop_put:Nne \l__zslide_layout_prop {sidebar-x}
+         {\dim_eval:n {\paperwidth-\zslidelayout{sidebar-width}}}}
+    \str_if_eq:eeTF {\zslidelayout{top-mode}}{shared}
+      {\dim_set:Nn \l__zslide_layout_top_dim
+        {\dim_max:nn {\zslidelayout{headline-height}}{\zslidelayout{frametitle-height}}}
+       \prop_put:Nnn \l__zslide_layout_prop {title-top}{0pt}}
+      {\dim_set:Nn \l__zslide_layout_top_dim
+         {\zslidelayout{headline-height}+\zslidelayout{frametitle-height}}
+       \prop_put:Nne \l__zslide_layout_prop {title-top}{\zslidelayout{headline-height}}}
+    \prop_put:Nne \l__zslide_layout_prop {top-height}{\dim_use:N \l__zslide_layout_top_dim}
+    \prop_put:Nne \l__zslide_layout_prop {body-left}{\dim_use:N \l__zslide_layout_left_dim}
+    \prop_put:Nne \l__zslide_layout_prop {body-width}
+      {\dim_eval:n {\paperwidth-\l__zslide_layout_left_dim-\l__zslide_layout_right_dim}}
+    \prop_put:Nne \l__zslide_layout_prop {title-width}
+      {\dim_eval:n {\paperwidth-\zslidelayout{sidebar-width}-(\zslidelayout{title-inset})*2}}
+    \prop_put:Nne \l__zslide_layout_prop {title-x}
+      {\dim_eval:n {\zslidelayout{title-inset}
+        +\str_if_eq:eeTF {\zslidelayout{sidebar-side}}{left}{\zslidelayout{sidebar-width}}{0pt}}}
+    \prop_put:Nne \l__zslide_layout_prop {title-y}
+      {\dim_eval:n {-\zslidelayout{title-top}-(\zslidelayout{frametitle-height})/2}}
+    \prop_put:Nne \l__zslide_layout_prop {title-max-height}
+      {\dim_max:nn {0pt}{\zslidelayout{frametitle-height}-(\zslidelayout{title-padding})*2}}
+    \prop_put:Nne \l__zslide_layout_prop {sidebar-height}
+      {\dim_max:nn {0pt}{\paperheight-\l__zslide_layout_top_dim-\zslidelayout{footline-height}}}
+  }
+\cs_new_protected:Npn \__zslide_layout_apply:
+  {
+    \__zslide_layout_derive:
+    \dim_compare:nNnF {\zslidelayout{title-width}}>{0pt}
+      {\zlog_error:nnn { slide } { slide-layout-invalid }{no~title~width}}
+    \dim_compare:nNnTF {\zslidelayout{body-width}}>{0pt}
+      {\dim_compare:nNnTF
+        {\l__zslide_layout_top_dim+\zslidelayout{top}+\zslidelayout{bottom}
+          +\zslidelayout{footline-height}+5pt} < {\paperheight}
+        {\zlayout_setup:n
+          {left=\dim_use:N \l__zslide_layout_left_dim,
+           right=\dim_use:N \l__zslide_layout_right_dim,
+           top=\dim_eval:n {\l__zslide_layout_top_dim+\zslidelayout{top}},
+           bottom=\zslidelayout{bottom},include-foot,
+           foot-skip=\dim_eval:n {\zslidelayout{footline-height}+5pt}}}
+        {\zlog_error:nnn { slide } { slide-layout-invalid }{no~body~height}}}
+      {\zlog_error:nnn { slide } { slide-layout-invalid }{no~body~width}}
+  }
+\NewDocumentCommand \zslidelayoutset {m}
+  {\keys_set:nn {ztex/slide/layout}{#1}
+   \bool_if:NT \g__zslide_patch_layout_done_bool { \__zslide_layout_apply: }}
+\@onlypreamble\zslidelayoutset
+\cs_new_protected:Npn \__zslide_layout_cover:n #1
+  {\zlayout_with:nn
+    {left=\zslidelayout{cover-left},right=\zslidelayout{cover-right},
+     top=\zslidelayout{cover-top},bottom=\zslidelayout{cover-bottom}}{#1}}
+% Hooks carry stable identities; they are extension boundaries, not tagging.
+\clist_map_inline:nn {before,after}
+  {
+    \hook_new_with_args:nn {zslide/title/prepare/#1}{2}
+    \hook_new_with_args:nn {zslide/title/content/#1}{1}
+    \hook_new_with_args:nn {zslide/title/output/#1}{2}
+    \hook_new_with_args:nn {zslide/component/#1}{2}
+    \hook_new_with_args:nn {zslide/content/#1}{2}
+  }
+\coffin_new:N \g__zslide_title_coffin
+\box_new:N \l__zslide_title_box
+\bool_new:N \g__zslide_title_ready_bool
+\bool_new:N \g__zslide_title_first_bool
+\int_new:N \g__zslide_title_id_int
+\bool_new:N \g__zslide_divider_bool
+\cs_new_protected:Npn \__zslide_title_prepare:n #1
+  {
+    \int_gincr:N \g__zslide_title_id_int
+    \UseHookWithArguments{zslide/title/prepare/before}{2}{\int_use:N \g__zslide_title_id_int}{#1}
+    \vcoffin_gset:Nnn \g__zslide_title_coffin {\zslidelayout{title-width}}
+      {
+        \UseHookWithArguments{zslide/title/content/before}{1}{\int_use:N \g__zslide_title_id_int}
+        \str_case_e:nn {\zslidelayout{title-align}}
+          {{left}{\raggedright}{center}{\centering}{right}{\raggedleft}}
+        \sffamily\bfseries\color{\zslidecolor{frametitle/fg}}
+        #1\par
+        \UseHookWithArguments{zslide/title/content/after}{1}{\int_use:N \g__zslide_title_id_int}
+      }
+    \bool_gset_true:N \g__zslide_title_ready_bool
+    \bool_gset_true:N \g__zslide_title_first_bool
+    \UseHookWithArguments{zslide/title/prepare/after}{2}{\int_use:N \g__zslide_title_id_int}{#1}
+  }
+\cs_new_protected:Npn \__zslide_title_box:
+  {
+    \hbox_set:Nn \l__zslide_title_box
+      {\coffin_typeset:Nnnnn \g__zslide_title_coffin {l}{vc}{0pt}{0pt}}
+    \dim_compare:nNnT {\box_ht:N \l__zslide_title_box+\box_dp:N \l__zslide_title_box}
+      > {\zslidelayout{title-max-height}}
+      {\box_resize_to_ht_plus_dp:Nn \l__zslide_title_box {\zslidelayout{title-max-height}}}
+    \dim_compare:nNnT {\box_wd:N \l__zslide_title_box}>{\zslidelayout{title-width}}
+      {\box_resize_to_wd:Nn \l__zslide_title_box {\zslidelayout{title-width}}}
+    \hbox_to_wd:nn {\zslidelayout{title-width}}
+      {\str_case_e:nn {\zslidelayout{title-align}}{{center}{\hfil}{right}{\hfil}}
+       \box_use:N \l__zslide_title_box
+       \str_case_e:nn {\zslidelayout{title-align}}{{left}{\hfil}{center}{\hfil}}}
+  }
+\NewDocumentCommand \zslideusetitle {}
+  {
+    \bool_if:NT \g__zslide_title_ready_bool
+      {\group_begin:
+        \bool_if:NTF \g__zslide_title_first_bool
+          {\UseHookWithArguments{zslide/title/output/before}{2}{\int_use:N \g__zslide_title_id_int}{first}
+           \__zslide_title_box:
+           \UseHookWithArguments{zslide/title/output/after}{2}{\int_use:N \g__zslide_title_id_int}{first}
+           \bool_gset_false:N \g__zslide_title_first_bool}
+          {\UseHookWithArguments{zslide/title/output/before}{2}{\int_use:N \g__zslide_title_id_int}{repeat}
+           \hbox_set:Nn \l__zslide_title_box {\__zslide_title_box:}
+           \hbox:n {\tex_cleaders:D \box_use:N \l__zslide_title_box
+             \tex_hskip:D \box_wd:N \l__zslide_title_box}
+           \UseHookWithArguments{zslide/title/output/after}{2}{\int_use:N \g__zslide_title_id_int}{repeat}}
+       \group_end:}
+  }
+\prop_new:N \l__zslide_components_prop
+\clist_const:Nn \c__zslide_component_slots_clist
+  {background,decoration,headline,frametitle,sidebar,logo,footline}
+\clist_map_inline:Nn \c__zslide_component_slots_clist
+  {\prop_put:Nnn \l__zslide_components_prop {#1}{none}}
+\prop_const_from_keyval:Nn \c__zslide_components_base_prop
+  {background=none,decoration=none,headline=none,frametitle=none,sidebar=none,logo=none,footline=none}
+\zlog_define:nnn { slide } { slide-component-missing }{Unknown~slide~component~'#1'.}
+\zlog_define:nnn { slide } { slide-component-empty }{A~slide~component~name~must~not~be~empty.}
+\tl_new:N \l__zslide_component_name_tl
+% Ownership metadata only: each visual implementation lives in its theme.
+\prop_const_from_keyval:Nn \c__zslide_component_owners_prop
+  {background/annarbor=AnnArbor,headline/annarbor=AnnArbor,footline/annarbor=AnnArbor,
+   headline/moloch-meta=Moloch,footline/moloch=Moloch,
+   decoration/fade=Singapore,decoration/separators=Szeged}
+\cs_new_protected:Npn \__zslide_component_require:n #1
+  {\tl_if_exist:cF {g__zslide_component_#1_tl}
+    {\prop_if_in:NeT \c__zslide_component_owners_prop {#1}
+      {\exp_args:Ne \zslidethemeload
+        {\prop_item:Ne \c__zslide_component_owners_prop {#1}}}}}
+\NewDocumentCommand \zslidecomponentnew {m +m}
+  {\tl_set:Ne \l__zslide_component_name_tl {\tl_to_str:e {#1}}
+   \tl_trim_spaces:N \l__zslide_component_name_tl
+   \tl_if_empty:NTF \l__zslide_component_name_tl
+     {\zlog_error:nn { slide } { slide-component-empty }}
+     {\tl_gset:cn {g__zslide_component_\l__zslide_component_name_tl _tl}{#2}}}
+\NewDocumentCommand \zslidecomponentuse {m}
+  {\exp_args:Ne \__zslide_component_use:n {#1}}
+\cs_new_protected:Npn \__zslide_component_use:n #1
+  {\bool_if:NF \g__zslide_doc_ready_bool {\__zslide_component_require:n {#1}}
+   \tl_if_exist:cTF {g__zslide_component_#1_tl}
+    {\group_begin:
+     \UseHookWithArguments{zslide/component/before}{2}{#1}{\zslidecontext{kind}}
+     \tl_use:c {g__zslide_component_#1_tl}
+     \UseHookWithArguments{zslide/component/after}{2}{#1}{\zslidecontext{kind}}
+     \group_end:}
+    {\zlog_error:nnn { slide } { slide-component-missing }{#1}}}
+\ztex_keys_define:nn { slide/components }
+  {reset .code:n = {\prop_set_eq:NN \l__zslide_components_prop \c__zslide_components_base_prop},
+   reset .value_forbidden:n = true}
+\clist_map_inline:Nn \c__zslide_component_slots_clist
+  {\ztex_keys_define:nn { slide/components }
+    {#1 .code:n = {\__zslide_component_require:n {##1}
+      \tl_if_exist:cTF {g__zslide_component_##1_tl}
+      {\prop_put:Nnn \l__zslide_components_prop {#1}{##1}}
+      {\zlog_error:nnn { slide } { slide-component-missing }{##1}}}}}
+\NewDocumentCommand \zslidecomponentset {m}
+  {\keys_set:nn {ztex/slide/components}{#1}}
+\@onlypreamble\zslidecomponentnew
+\@onlypreamble\zslidecomponentset
+\zslidecomponentnew{none}{}
+\cs_new_protected:Npn \__zslide_slot:n #1
+  {\group_begin:
+   \prop_put:Nnn \l__zslide_context_prop {component-slot}{#1}
+   \zslidecomponentuse{\prop_item:Nn \l__zslide_components_prop {#1}}
+   \group_end:}
+\cs_new_protected:Npn \__zslide_components_if_visible:T #1
+  {\bool_if:NF \g__zslide_cover_bool
+    {\bool_if:NTF \g__zslide_divider_bool
+      {\str_if_eq:eeT {\zslidelayout{divider-components}}{true}{#1}}{#1}}}
+\cs_new_protected:Npn \__zslide_components_background:
+  {\__zslide_components_if_visible:T {\__zslide_slot:n {background}\__zslide_slot:n {decoration}}}
+\cs_new_protected:Npn \__zslide_components_foreground:
+  {\__zslide_components_if_visible:T
+    {\clist_map_inline:nn {headline,frametitle,sidebar,logo,footline}{\__zslide_slot:n {##1}}}}
+\cs_new_protected:Npn \__zslide_title_component:
+  {\bool_if:NF \g__zslide_divider_bool
+    {\dim_compare:nNnT {\zslidelayout{title-max-height}}>{0pt}
+      {\put(\zslidelayout{title-x},\zslidelayout{title-y}){\zslideusetitle}}}}
+\zslidecomponentnew{frametitle/default}{\__zslide_title_component:}
+\cs_new_protected:Npn \__zslide_title_background:
+  {\bool_if:NT \g__zslide_title_ready_bool
+    {\bool_if:NF \g__zslide_divider_bool
+      {\put(0,-\dim_eval:n {\zslidelayout{title-top}+\zslidelayout{frametitle-height}})
+        {\textcolor{\zslidecolor{frametitle/bg}}
+          {\rule{\paperwidth}{\zslidelayout{frametitle-height}}}}}}}
+\zslidecomponentnew{background/title}{\__zslide_title_background:}
+\ztex_keys_define:nn { slide }
+  {layout .code:n = {\zslidelayoutset{#1}},components .code:n = {\zslidecomponentset{#1}}}
+\ztex_keys_define:nn { slide/structure }
+  {layout .code:n = {\zslidelayoutset{#1}},components .code:n = {\zslidecomponentset{#1}}}
+
+% A preset can be requested without selecting its owning theme. Loading only
+% registers resources and preserves the active structure, colors and layout.
+\prop_const_from_keyval:Nn \c__zslide_template_owners_prop {classic=AnnArbor}
+\zlog_define:nnn { slide } { slide-template-missing }
+  {The~owning~theme~did~not~register~slide~template~preset~'#1'.}
+\cs_new_protected:Npn \__zslide_template_preset_require:n #1
+ {\tl_if_exist:cF {g__zslide_template_#1_tl}
+   {\exp_args:Ne \zslidethemeload
+     {\prop_item:Nn \c__zslide_template_owners_prop {#1}}}
+  \tl_if_exist:cF {g__zslide_template_#1_tl}
+    {\zlog_error:nnn { slide } { slide-template-missing }{#1}}}
+\cs_new_protected:Npn \__zslide_cover_default:
+  {% The cover group remains open through shipout; the body canvas is restored.
+   \tl_set:Ne \l__ztex_slide_doc_bgcolor_tl {\zslidecolor{titlepage/bg}}
+   \null\vfill\centering\color{\zslidecolor{titlepage/fg}}
+   {\Large\bfseries\zslidetitle\par}\medskip
+   {\tl_use:N \l__ztex_slide_doc_subtitle_tl\par}\bigskip
+   {\zslideauthor\par}\medskip{\tl_use:N \l__ztex_slide_doc_institute_tl\par}\medskip
+   {\zslidedate\par}\vfill\null}

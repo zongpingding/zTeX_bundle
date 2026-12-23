@@ -1,0 +1,175 @@
+% This is file 'ztex.box-frame-draw.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-draw }
+  { 2026/11/14 } { Frame~geometry~and~decoration }
+% fragment geometry; no drawing or user content is executed here
+\cs_new_protected:Npn \__zframe_geometry:n #1
+  {
+    \str_set:Nn \l__zframe_state_str {#1}
+    \dim_set:Nn \l__zframe_top_rule_dim { \l__zframe_rule_top_tl }
+    \dim_set:Nn \l__zframe_bottom_rule_dim { \l__zframe_rule_bottom_tl }
+    \bool_if:NT \l__zframe_open_bool
+      {
+        \str_case:nn {#1}
+          {
+            { first  } { \dim_zero:N \l__zframe_bottom_rule_dim }
+            { middle }
+              {
+                \dim_zero:N \l__zframe_top_rule_dim
+                \dim_zero:N \l__zframe_bottom_rule_dim
+              }
+            { last } { \dim_zero:N \l__zframe_top_rule_dim }
+          }
+      }
+    \dim_set:Nn \l__zframe_top_dim
+      {
+        \l__zframe_padding_top_tl + \l__zframe_top_rule_dim
+        + \use:c { l__zframe_#1_extra_top_tl }
+      }
+    \dim_set:Nn \l__zframe_bottom_dim
+      {
+        \l__zframe_padding_bottom_tl + \l__zframe_bottom_rule_dim
+        + \use:c { l__zframe_#1_extra_bottom_tl }
+      }
+  }
+\cs_generate_variant:Nn \__zframe_geometry:n { V }
+
+
+% base renderer: background and borders never enclose collected text
+% The origin is the top left of the outer frame; depth is its full height.
+\cs_new_protected:Npn \__zframe_rule:nnnn #1#2#3#4
+  {
+    \hbox_overlap_right:n
+      {
+        \kern #1
+        \box_move_down:nn {#2}
+          { \hbox:n { \tex_vrule:D width #3 height 0pt depth #4 \scan_stop: } }
+      }
+  }
+% A closed border surrounds an empty strut, never the collected text.
+% Baseline zero remains the outer top edge, as for all decoration callbacks.
+\cs_new_protected:Npn \__zframe_closed_border:
+  {
+    \group_begin:
+      \fboxsep=0pt\scan_stop:
+      \fboxrule=\l__zframe_rule_width_tl\scan_stop:
+      \box_move_down:nn { \fboxrule }
+        {
+          \hbox:n
+            {
+              \fbox
+                {
+                  \hbox_to_wd:nn { \l__zframe_outer_width_dim-2\fboxrule }
+                    {
+                      \tex_vrule:D width 0pt height 0pt
+                        depth \dim_eval:n { \l__zframe_piece_height_dim-2\fboxrule }
+                        \scan_stop:
+                      \hss
+                    }
+                }
+            }
+        }
+    \group_end:
+  }
+
+% Missing sides are omitted; no opaque mask is needed for open pieces.
+\cs_new_protected:Npn \__zframe_open_border:
+  {
+    \__zframe_rule:nnnn { 0pt } { 0pt }
+      { \l__zframe_rule_left_tl } { \l__zframe_piece_height_dim }
+    \__zframe_rule:nnnn
+      { \dim_eval:n { \l__zframe_outer_width_dim-\l__zframe_rule_right_tl } }
+      { 0pt } { \l__zframe_rule_right_tl } { \l__zframe_piece_height_dim }
+    \__zframe_rule:nnnn { 0pt } { 0pt }
+      { \l__zframe_outer_width_dim } { \l__zframe_top_rule_dim }
+    \__zframe_rule:nnnn { 0pt }
+      { \dim_eval:n { \l__zframe_piece_height_dim-\l__zframe_bottom_rule_dim } }
+      { \l__zframe_outer_width_dim } { \l__zframe_bottom_rule_dim }
+  }
+
+\cs_new_protected:Npn \__zframe_draw:
+  {
+    \tl_if_eq:NnF \l__zframe_background_tl { none }
+      {
+        \tl_if_empty:NF \l__zframe_background_tl
+          {
+            \group_begin:
+              \exp_args:NV \color \l__zframe_background_tl
+              \__zframe_rule:nnnn { 0pt } { 0pt }
+                { \l__zframe_outer_width_dim } { \l__zframe_piece_height_dim }
+            \group_end:
+          }
+      }
+    \dim_compare:nNnT { \l__zframe_piece_height_dim } > { 0pt }
+      {
+        \group_begin:
+          \exp_args:NV \color \l__zframe_rule_color_tl
+          \bool_if:nTF
+            {
+              \dim_compare_p:n { \l__zframe_rule_left_tl > 0pt }
+              && \dim_compare_p:n { \l__zframe_rule_left_tl = \l__zframe_rule_right_tl }
+              && \dim_compare_p:n { \l__zframe_top_rule_dim = \l__zframe_rule_left_tl }
+              && \dim_compare_p:n { \l__zframe_bottom_rule_dim = \l__zframe_rule_left_tl }
+              && \dim_compare_p:n { \l__zframe_piece_height_dim >= 2\l__zframe_rule_left_tl }
+            }
+            { \hbox_overlap_right:n { \__zframe_closed_border: } }
+            { \__zframe_open_border: }
+        \group_end:
+      }
+    \tl_use:c { l__zframe_\l__zframe_state_str _decoration_tl }
+  }
+
+\box_new:N \l__zframe_render_box
+\cs_new_protected:Npn \__zframe_render:
+  {
+    \dim_set:Nn \l__zframe_piece_height_dim
+      { \box_ht_plus_dp:N \l__zframe_piece_box + \l__zframe_top_dim + \l__zframe_bottom_dim }
+    \__zframe_anchors_prepare:
+    \__zframe_hook:n { piece/before }
+    \hbox_set:Nn \l__zframe_render_box
+      {
+        \hbox_overlap_right:n
+          {
+            \bool_set_true:N \l__zframe_place_active_bool
+            \__zframe_hook:n { decoration/before }
+            \__zframe_draw:
+            \__zframe_hook:n { decoration/after }
+          }
+        \kern \l__zframe_left_dim
+        \box_move_down:nn
+          { \l__zframe_top_dim + \box_ht:N \l__zframe_piece_box }
+          { \box_use_drop:N \l__zframe_piece_box }
+        \kern \l__zframe_right_dim
+        \hbox_overlap_right:n
+          {
+            \kern -\dim_eval:n
+              { \l__zframe_left_dim + \l__zframe_anchor_body_width_dim + \l__zframe_right_dim }
+            \group_begin:
+              \bool_set_true:N \l__zframe_place_active_bool
+              \__zframe_hook:n { overlay/before }
+              \tl_use:c { l__zframe_\l__zframe_state_str _overlay_tl }
+              \__zframe_hook:n { overlay/after }
+            \group_end:
+          }
+      }
+    \box_set_wd:Nn \l__zframe_render_box { \l__zframe_outer_width_dim }
+    \box_set_ht:Nn \l__zframe_render_box { 0pt }
+    \box_set_dp:Nn \l__zframe_render_box { \l__zframe_piece_height_dim }
+    \box_move_up:nn { \l__zframe_piece_height_dim }
+      { \box_use_drop:N \l__zframe_render_box }
+    \__zframe_hook:n { piece/after }
+    \bool_set_false:N \l__zframe_anchor_active_bool
+  }

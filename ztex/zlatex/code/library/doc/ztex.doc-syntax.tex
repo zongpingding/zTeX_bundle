@@ -1,0 +1,172 @@
+% This is file 'ztex.doc-syntax.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { doc } { syntax }
+  { 2026/11/30 } { Syntax~boxes~and~keyval~shorthand~notation }
+
+\dim_new:N \l__zdoc_syntax_wd_dim
+\dim_new:N \dvalWidth
+\dim_new:N \dvalwidth
+\dim_set:Nn \dvalWidth { 2.25em }
+\dim_set:Nn \dvalwidth { 2em }
+\box_new:N \l__zdoc_dval_box
+\fp_new:N  \l__zdoc_dval_scale_fp
+
+\cs_new_protected:Npn \__zdoc_dval_shrink:nn #1#2
+  {
+    \hbox_set:Nn \l__zdoc_dval_box { #2 }
+    \dim_compare:nNnT { \box_wd:N \l__zdoc_dval_box } > { #1 }
+      {
+        \fp_set:Nn \l__zdoc_dval_scale_fp
+          { \dim_ratio:nn { #1 } { \box_wd:N \l__zdoc_dval_box } }
+        \box_scale:Nnn \l__zdoc_dval_box
+          { \fp_use:N \l__zdoc_dval_scale_fp } { 1 }
+      }
+    \box_use_drop:N \l__zdoc_dval_box
+  }
+
+\cs_new_protected:Npn \__zdoc_syntax_select_font:
+  {
+    \tl_if_empty:NTF \g__zdoc_syntax_font_tl
+      { \tl_use:N \g__zdoc_ttfont_tl }
+      { \tl_use:N \g__zdoc_syntax_font_tl }
+  }
+
+% Default value and shorthand formatting helpers.
+\cs_new_protected:Npn \orbar
+  {
+    \hb@xt@ 0.5em
+      {
+        \hss
+        \vrule \@height 0.8\ht\strutbox
+               \@depth  0.55\dp\strutbox
+               \@width  0.085em
+        \hss
+      }
+  }
+
+\NewDocumentCommand \defaultval { m } { \textbf { #1 } }
+\NewDocumentCommand \TF  { } { true \orbar false }
+\NewDocumentCommand \TTF { } { \defaultval { true } \orbar false }
+\NewDocumentCommand \TFF { } { true \orbar \defaultval { false } }
+\NewDocumentCommand \nval { }
+  {
+    \str_case:VnF \g__ztex_lang_str
+      { { cn } { 不可设置值 } { fr } { sans~valeur } }
+      { value~forbidden }
+  }
+\NewDocumentCommand \vsp { } { \textvisiblespace }
+
+\cs_new_protected:Npn \__zdoc_dval_label:
+  {
+    \str_case:VnF \g__ztex_lang_str
+      { { cn } { 初始值: } { fr } { d\'efaut: } }
+      { default: }
+  }
+
+\NewDocumentCommand \dval { s m }
+  {
+    \__zdoc_dval_label:
+    \IfBooleanTF { #1 }
+      { \textcolor { \zcolor_use:n { doc/key } } { #2 } }
+      {
+        \hb@xt@ \dvalWidth
+          {
+            \hfill
+            \textcolor { \zcolor_use:n { doc/key } }
+              { \__zdoc_dval_shrink:nn { \dvalwidth } { #2 } }
+          }
+      }
+  }
+
+% Active-character catcode table for syntax environments.
+\cctab_const:Nn \c__zdoc_syntax_cctab
+  {
+    \cctab_select:N \c_document_cctab
+    \char_set_catcode_active:n { 124 } % '|'
+    \char_set_catcode_active:n { 62 }  % '>'
+    \char_set_catcode_letter:n { 95 }  % '_'
+  }
+
+\group_begin:
+  \char_set_catcode_active:n { 124 }
+  \char_set_catcode_active:n { 62 }
+  \cs_gset_protected:Nn \__zdoc_syntax_activate_chars:
+    {
+      \cs_set_protected:Npn | { \orbar }
+      \cs_set_protected:Npn > { \dotfill }
+    }
+\group_end:
+
+\cs_new_protected:Npn \__zdoc_syntax_preserve_nobreak:
+  { \tex_everypar:D { } }
+
+\cs_new_protected:Npn \__zdoc_syntax_box_begin:
+  {
+    \box_if_empty:NF \g__zdoc_syntax_box
+      { \zlog_error:nn { doc } { multiple-syntax } }
+    \bool_if:NT \l__zdoc_in_function_bool
+      { \bool_gset_false:N \g__zdoc_pending_header_bool }
+    \bool_gset_true:N \g__zdoc_in_syntax_bool
+    \dim_set:Nn \l__zdoc_syntax_wd_dim
+      { \bool_if:NTF \l__zdoc_in_function_bool { \textwidth } { \linewidth } }
+    \vbox_set:Nw \g__zdoc_syntax_box
+      \__zdoc_syntax_preserve_nobreak:
+      \dim_set:Nn \tex_hsize:D
+        { \l__zdoc_syntax_wd_dim - 2\fboxsep - 2\fboxrule }
+      \dim_set_eq:NN \linewidth \tex_hsize:D
+      \linespread { 1.1 } \small \__zdoc_syntax_select_font:
+      \bool_set_false:N \l__zdoc_allow_indexing_bool
+      \cctab_begin:N \c__zdoc_syntax_cctab
+      \__zdoc_syntax_activate_chars:
+      \raggedright \obeyspaces \obeylines
+  }
+
+\cs_new_protected:Npn \__zdoc_syntax_box_end:
+  {
+      \cctab_end:
+    \vbox_set_end:
+    \bool_gset_false:N \g__zdoc_in_syntax_bool
+    \hbox_gset:Nn \g__zdoc_syntax_box
+      {
+        \fcolorbox
+          { \zcolor_use:n { doc/frame } }
+          {
+            \bool_if:NTF \l__zdoc_is_keyval_bool
+              { \zcolor_use:n { doc/syntax-bg } }
+              { \zcolor_use:n { doc/func-bg } }
+          }
+          { \box_use_drop:N \g__zdoc_syntax_box }
+      }
+    \bool_if:NTF \l__zdoc_in_function_bool
+      { \__zdoc_emit_header_with_syntax: }
+      {
+        \par \addvspace { \medskipamount }
+        \noindent \box_use_drop:N \g__zdoc_syntax_box
+        \par \addvspace { \medskipamount }
+      }
+  }
+
+\DeclareDocumentEnvironment { syntax } { }
+  { \__zdoc_syntax_box_begin: }
+  { \__zdoc_syntax_box_end: \ignorespacesafterend }
+
+% Standalone syntax box environment (tsyntax).
+\DeclareDocumentEnvironment { tsyntax } { }
+  {
+    \bool_set_false:N \l__zdoc_in_function_bool
+    \__zdoc_syntax_box_begin:
+  }
+  { \__zdoc_syntax_box_end: \ignorespacesafterend }

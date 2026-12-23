@@ -1,0 +1,136 @@
+% Experimental opt-in. Fragment notes are inside their frame pieces;
+% ordinary page notes and footnote-placement=page still need a later adapter.
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=170mm,paper-height=220mm,
+  left=17mm,right=17mm,top=20mm,bottom=22mm,head-height=18pt,column-sep=7mm}
+\NewMarkClass{fragment-review}
+\zdefinepagestyle{fragment-review}{
+  head-format=\small,
+  foot-format=\scriptsize,
+  head-inner-width=.45\textwidth,
+  head-outer-width=fill,
+  head-rule-width=.4pt,
+  inner-head={\small 多栏框中的分片脚注},
+  outer-head={\small\FirstMark{fragment-review}\,--\,\LastMark{fragment-review}},
+  center-foot={\thepage}
+}
+\ExplSyntaxOn
+% The review header reads explicit marks; paragraph text is not a mark.
+% Call this sample-only helper after starting the corresponding text line.
+\NewDocumentCommand \FragmentReviewMark { m }
+  { \vadjust{\InsertMark{fragment-review}{#1}} }
+\NewDocumentCommand \FragmentBody { m m }
+  {
+    \int_step_inline:nn {#2}
+      {
+        \noindent\textbf{#1~##1。}
+        \FragmentReviewMark{#1~##1}
+        正文与脚注只排版一次。实际采用的栏断点决定框片范围，
+        普通前后文留在框外，续栏保持所属框的颜色与字体。
+        \par
+      }
+  }
+\NewDocumentCommand \FragmentNoteLines { m }
+  {
+    \int_step_inline:nn {#1}
+      {
+        \noindent\textbf{脚注段~##1。}
+        \FragmentReviewMark{脚注~##1}
+        这是跨栏脚注的连续正文。颜色、字体、编号和延迟写入随实际节点移动；
+        试切不执行脚注，也不更新正式栏导航。
+        \par
+      }
+  }
+\ExplSyntaxOff
+\begin{document}
+\pagestyle{fragment-review}
+\section{两栏：引注附近开始，长脚注继续}
+本例的脚注位于框内，跟随所属框片；它们不占用页面底部的通栏脚注区域。
+先有普通前文，再开始带长脚注的框，检查第一片能否使用当前栏的剩余空间。
+本节采用默认的续注高度比例 \texttt{0.75}：已有续注先取得预算，再安排正文。
+
+\begin{zcolumns}[align=ragged]{2}
+\noindent\textbf{普通前文。}\FragmentReviewMark{普通前文}
+这里没有框线和底色。较长的框不能仅因需要跨栏就跳过这一栏的余量。
+\par\medskip
+\begin{zframed}[style=open,footnote-placement=fragment,padding=4pt,
+  before=5pt,after=5pt,rule-color=teal!70!black,background=teal!4]
+  \noindent\textbf{长脚注的引注在这里}：
+  这条脚注应在同一框片开始\footnote{%
+    \label{mf:note-start}
+    \color{purple}\sffamily\bfseries
+    \FragmentNoteLines{10}
+    {\color{red!70!black}\rmfamily\small
+      \noindent\textbf{局部字号和字体。}
+      This smaller roman paragraph follows the same note across a real column
+      boundary. Its glyphs are retained instead of executing the source again.
+      \par\FragmentNoteLines{7}}
+    \noindent 已恢复紫色无衬线粗体。
+    \FragmentNoteLines{5}
+    \label{mf:note-end}这就是长脚注的末段标签。}。
+  \FragmentBody{蓝框正文}{12}
+  这里还有第二条短脚注\footnote{%
+    \color{blue}\label{mf:later-note}
+    第二条脚注应等它自己的引注行被采用后再输出，不能随第一条提前出现。}。
+  \FragmentBody{后续正文}{4}
+\end{zframed}
+\noindent\textbf{普通后文。}\FragmentReviewMark{普通后文}
+颜色和字体应恢复正常，框线不应延伸到这里。
+\end{zcolumns}
+
+\clearpage
+\section{三栏星号：多个框、内框和注释续片}
+本节显式断栏位于框外；内框保持不可拆，内框自己的脚注与它一起移动。
+长框显式使用 \texttt{footnote-max-ratio=0.5}，以便比较正文和续注的份额。
+\begin{zcolumns*}[align=ragged]{3}
+第一栏中的普通前文。\FragmentReviewMark{第一栏前文}
+\begin{zframed}[style=leftbar,footnote-placement=fragment,padding=3pt,
+  before=5pt,after=5pt,rule-color=blue]
+  一个短框\footnote{短框的短脚注。}，不应为了寻找空栏而移动。
+\end{zframed}
+\par\zcolumnbreak
+第二栏已有普通前文。\FragmentReviewMark{第二栏前文}
+\begin{zframed}[style=open,footnote-placement=fragment,padding=3pt,
+  footnote-max-ratio=.5,before=5pt,after=5pt,background=purple!3,rule-color=purple]
+  另一条长脚注\footnote{%
+    \color{blue}\bfseries\FragmentNoteLines{15}
+    \label{mf:three-note-end}三栏脚注的末段。}。
+  \FragmentBody{三栏正文}{5}
+  \begin{zframed}[style=leftbar,footnote-placement=fragment,
+    padding=2pt,before=3pt,after=3pt]
+    \color{purple}\sffamily
+    原生内框整体不可拆\footnote{内框的脚注只在这个内框末尾输出。}。
+  \end{zframed}
+  \FragmentBody{内框之后}{5}
+\end{zframed}
+普通后文，格式应恢复。\FragmentReviewMark{普通后文}
+\end{zcolumns*}
+
+\clearpage
+\section{末段平衡与返回单栏}
+最后一组既有分片脚注，也有普通框尾注。平衡试切不能提前消费任何队列。
+\begin{zcolumns}[align=ragged]{2}
+普通开场。
+\begin{zframed}[style=leftbar,footnote-placement=fragment,padding=3pt,
+  before=5pt,after=5pt,rule-color=teal]
+  分片脚注\footnote{末段平衡使用的短脚注。}。
+  \FragmentBody{平衡短框}{2}
+\end{zframed}
+两个框之间的普通文字。
+\begin{zframed}[style=frame,padding=3pt,before=5pt,after=5pt]
+  默认框尾注\footnote{原来的框尾注路径仍可与分片脚注混用。}。
+  \[ \int_0^1 x^2\,\mathrm{d}x=\frac13. \]
+\end{zframed}
+\end{zcolumns}
+
+现在已经回到单栏。长脚注从第~\pageref{mf:note-start}~页开始，
+末段位于第~\pageref{mf:note-end}~页；第二条短脚注在第~\pageref{mf:later-note}~页。
+三栏长脚注末段在第~\pageref{mf:three-note-end}~页。
+各处页码链接应指向相应脚注正文的实际位置。
+
+\medskip
+本例只启用了开发适配器中的框尾注和分片脚注。
+普通页面脚注、\texttt{page} 模式和完整高级平衡参数仍待后续。
+\end{document}

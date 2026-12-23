@@ -1,0 +1,720 @@
+% This is file 'ztex.doc-function.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { doc } { function }
+  { 2026/12/01 } { Breakable~function,~variable,~keyval,~and~twoside~layout }
+
+\coffin_new:N \l__zdoc_names_coffin
+\box_new:N    \g__zdoc_syntax_box
+\box_new:N    \l__zdoc_outer_box
+\dim_new:N    \l__zdoc_trial_wd_dim
+\dim_new:N    \l__zdoc_avail_wd_dim
+\dim_new:N    \l__zdoc_syntax_ht_dim
+\dim_new:N    \l__zdoc_syntax_tot_dim
+\dim_new:N    \l__zdoc_deficit_dim
+\dim_new:N    \g__zdoc_names_ht_dim
+\dim_new:N    \g__zdoc_names_need_dim
+\dim_new:N    \g__zdoc_start_pagetotal_dim
+\dim_new:N    \g__zdoc_last_syntax_wd_dim
+\int_new:N    \g__zdoc_start_page_int
+\fp_new:N     \l__zdoc_name_scale_fp
+\bool_new:N   \l__zdoc_margin_right_bool
+\bool_new:N   \g__zdoc_last_margin_right_bool
+\bool_new:N   \g__zdoc_pending_header_bool
+\bool_new:N   \g__zdoc_noindent_next_bool
+\bool_new:N   \g__zdoc_in_syntax_bool
+
+\bool_new:N   \l__zdoc_in_function_bool
+\bool_new:N   \l__zdoc_long_name_bool
+\bool_new:N   \l__zdoc_is_keyval_bool
+\bool_new:N   \l__zdoc_is_var_bool
+\bool_new:N   \l__zdoc_macro_TF_bool
+\bool_new:N   \l__zdoc_macro_pTF_bool
+\bool_new:N   \l__zdoc_macro_noTF_bool
+\bool_new:N   \l__zdoc_macro_EXP_bool
+\bool_new:N   \l__zdoc_macro_rEXP_bool
+\bool_new:N   \l__zdoc_names_verb_bool
+\bool_new:N   \l__zdoc_no_label_bool
+
+\tl_new:N     \l__zdoc_override_module_tl
+\tl_new:N     \l__zdoc_key_path_tl
+\tl_new:N     \l__zdoc_date_added_tl
+\tl_new:N     \l__zdoc_date_updated_tl
+\tl_new:N     \l__zdoc_fn_type_tl
+\tl_new:N     \l__zdoc_fn_arg_tl
+\tl_new:N     \l__zdoc_fn_tmpa_tl
+\tl_new:N     \l__zdoc_fn_tmpb_tl
+\clist_new:N  \l__zdoc_extra_labels_clist
+\seq_new:N    \l__zdoc_names_seq
+\seq_new:N    \g__zdoc_functions_seq
+
+% Native twoside odd-page check via ztex page records (replaces ztex-doc-twoside).
+\int_new:N \g__zdoc_odd_label_int
+\tl_new:N  \l__zdoc_odd_label_tl
+
+\cs_new_protected:Npn \__zdoc_next_odd_label:
+  {
+    \int_gincr:N \g__zdoc_odd_label_int
+    \tl_set:Ne \l__zdoc_odd_label_tl
+      { zdoc@odd@ \int_use:N \g__zdoc_odd_label_int }
+  }
+
+\cs_new_protected:Npn \__zdoc_record_odd_label:
+  { \exp_args:NV \zpage_record:n \l__zdoc_odd_label_tl }
+
+\cs_new_protected:Npn \__zdoc_resolve_auto_side:
+  {
+    \bool_if:nTF
+      { \g__zdoc_twoside_mirror_bool && \legacy_if_p:n { @twoside } }
+      {
+        \exp_args:NV \zpageifoddTF \l__zdoc_odd_label_tl
+          { \bool_set_true:N \l__zdoc_margin_right_bool }
+          { \bool_set_false:N \l__zdoc_margin_right_bool }
+      }
+      { \bool_set_true:N \l__zdoc_margin_right_bool }
+    \legacy_if:nT { @reversemargin }
+      {
+        \bool_set:Nn \l__zdoc_margin_right_bool
+          { ! \l__zdoc_margin_right_bool }
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_resolve_margin_side:
+  {
+    \str_case:Vn \g__zdoc_margin_side_str
+      {
+        { auto }  { \__zdoc_resolve_auto_side: }
+        { left }  { \bool_set_false:N \l__zdoc_margin_right_bool }
+        { right } { \bool_set_true:N \l__zdoc_margin_right_bool }
+      }
+  }
+
+% Expandability and TF badges.
+\cs_new_protected:Npn \__zdoc_badge_exp:  { \hbox:n { $\star$ } }
+\cs_new_protected:Npn \__zdoc_badge_rexp: { \mbox { \ding { 73 } } }
+\cs_new_protected:Npn \__zdoc_badge_TF:
+  { \hbox:n { \itshape TF } }
+\cs_new_protected:Npn \__zdoc_muted:n #1
+  { { \color { \zcolor_use:n { doc/muted } } #1 } }
+
+\ztex_keys_define:nn { doc / function }
+  {
+    TF         .value_forbidden:n = true,
+    TF         .bool_set:N        = \l__zdoc_macro_TF_bool,
+    EXP        .value_forbidden:n = true,
+    EXP        .code:n            =
+      {
+        \bool_set_true:N  \l__zdoc_macro_EXP_bool
+        \bool_set_false:N \l__zdoc_macro_rEXP_bool
+      },
+    rEXP       .value_forbidden:n = true,
+    rEXP       .code:n            =
+      {
+        \bool_set_false:N \l__zdoc_macro_EXP_bool
+        \bool_set_true:N  \l__zdoc_macro_rEXP_bool
+      },
+    pTF        .value_forbidden:n = true,
+    pTF        .code:n            =
+      {
+        \bool_set_true:N  \l__zdoc_macro_pTF_bool
+        \bool_set_true:N  \l__zdoc_macro_TF_bool
+        \bool_set_true:N  \l__zdoc_macro_EXP_bool
+        \bool_set_false:N \l__zdoc_macro_rEXP_bool
+      },
+    noTF       .value_forbidden:n = true,
+    noTF       .code:n            =
+      {
+        \bool_set_true:N \l__zdoc_macro_noTF_bool
+        \bool_set_true:N \l__zdoc_macro_TF_bool
+      },
+    added      .tl_set:N          = \l__zdoc_date_added_tl,
+    updated    .tl_set:N          = \l__zdoc_date_updated_tl,
+    deprecated .code:n            = { },
+    tested     .code:n            = { },
+    verb       .value_forbidden:n = true,
+    verb       .bool_set:N        = \l__zdoc_names_verb_bool,
+    no-label   .bool_set:N        = \l__zdoc_no_label_bool,
+    label      .code:n            =
+      {
+        \clist_set:Nn \l__zdoc_extra_labels_clist { #1 }
+        \bool_set_true:N \l__zdoc_no_label_bool
+      },
+    label*     .code:n            =
+      {
+        \clist_set:Nn \l__zdoc_extra_labels_clist { #1 }
+        \bool_set_false:N \l__zdoc_no_label_bool
+      },
+    type       .tl_set:N          = \l__zdoc_fn_type_tl,
+    keyval     .bool_set:N        = \l__zdoc_is_keyval_bool,
+    module     .tl_set:N          = \l__zdoc_override_module_tl,
+    path       .tl_set:N          = \l__zdoc_key_path_tl,
+    parent     .tl_set:N          = \l__zdoc_key_path_tl,
+  }
+
+\cs_new_protected:Npn \__zdoc_function_init:
+  {
+    \box_if_empty:NF \g__zdoc_syntax_box
+      { \zlog_error:nn { doc } { syntax-nested } }
+    \coffin_clear:N \l__zdoc_names_coffin
+    \box_gclear:N   \g__zdoc_syntax_box
+    \bool_gset_false:N \g__zdoc_pending_header_bool
+    \bool_gset_false:N \g__zdoc_noindent_next_bool
+    \bool_gset_false:N \g__zdoc_in_syntax_bool
+    \dim_gzero:N    \g__zdoc_names_ht_dim
+    \dim_gzero:N    \g__zdoc_names_need_dim
+    \bool_set_false:N \l__zdoc_macro_TF_bool
+    \bool_set_false:N \l__zdoc_macro_pTF_bool
+    \bool_set_false:N \l__zdoc_macro_noTF_bool
+    \bool_set_false:N \l__zdoc_macro_EXP_bool
+    \bool_set_false:N \l__zdoc_macro_rEXP_bool
+    \bool_set_false:N \l__zdoc_names_verb_bool
+    \bool_set_false:N \l__zdoc_no_label_bool
+    \bool_set_false:N \l__zdoc_is_keyval_bool
+    \bool_set_false:N \l__zdoc_is_var_bool
+    \bool_set_true:N  \l__zdoc_in_function_bool
+    \clist_clear:N \l__zdoc_extra_labels_clist
+    \tl_clear:N \l__zdoc_date_added_tl
+    \tl_clear:N \l__zdoc_date_updated_tl
+    \tl_set:Nn \l__zdoc_override_module_tl { \q_no_value }
+    \tl_set:Nn \l__zdoc_key_path_tl        { \q_no_value }
+    \tl_set:Nn \l__zdoc_fn_type_tl         { function }
+  }
+
+\cs_new_protected:Npn \__zdoc_parse_names:n #1
+  {
+    \tl_set:Nn \l__zdoc_fn_tmpa_tl { #1 }
+    \bool_if:NTF \l__zdoc_names_verb_bool
+      {
+        \tl_set:Ne \l__zdoc_fn_tmpa_tl
+          { \tl_to_str:N \l__zdoc_fn_tmpa_tl }
+        \seq_clear:N \l__zdoc_names_seq
+        \seq_put_right:NV \l__zdoc_names_seq \l__zdoc_fn_tmpa_tl
+      }
+      {
+        \tl_remove_all:Ne \l__zdoc_fn_tmpa_tl
+          { \exp_not:N \obeyedline \c_percent_str }
+        \tl_remove_all:Ne \l__zdoc_fn_tmpa_tl
+          { \exp_not:N \obeyedline }
+        \tl_set:Ne \l__zdoc_fn_tmpa_tl
+          { \tl_to_str:N \l__zdoc_fn_tmpa_tl }
+        \tl_remove_all:Ne \l__zdoc_fn_tmpa_tl
+          { \iow_char:N \^^M \c_percent_str }
+        \tl_remove_all:Ne \l__zdoc_fn_tmpa_tl
+          { \tl_to_str:n { ^ ^ A } }
+        \tl_remove_all:Ne \l__zdoc_fn_tmpa_tl { \iow_char:N \^^I }
+        \tl_remove_all:Ne \l__zdoc_fn_tmpa_tl { \iow_char:N \^^M }
+        \__zdoc_replace_at_at:N \l__zdoc_fn_tmpa_tl
+        \seq_set_from_clist:NV \l__zdoc_names_seq \l__zdoc_fn_tmpa_tl
+      }
+  }
+
+\tl_new:N \l__zdoc_table_body_tl
+
+\cs_new_protected:Npn \__zdoc_collect_one_name:n #1
+  {
+    \seq_gput_right:Nn \g__zdoc_functions_seq { #1 }
+    \zdoc_index_usage:eV { #1 } \l__zdoc_override_module_tl
+    \bool_if:NF \l__zdoc_no_label_bool
+      {
+        \zdoc_get_hyper_target:eeN
+          {
+            \bool_if:nT
+              {
+                \l__zdoc_is_keyval_bool &&
+                ! \quark_if_no_value_p:N \l__zdoc_key_path_tl
+              }
+              { \l__zdoc_key_path_tl / }
+            #1
+            \bool_if:NT \l__zdoc_macro_TF_bool { TF }
+          }
+          { \l__zdoc_fn_type_tl }
+          \l__zdoc_fn_tmpa_tl
+        \__zdoc_register_target:V \l__zdoc_fn_tmpa_tl
+      }
+    \bool_if:nT
+      { \l__zdoc_is_keyval_bool && ! \quark_if_no_value_p:N \l__zdoc_key_path_tl }
+      {
+        \tl_put_right:Ne \l__zdoc_table_body_tl
+          { \exp_not:N \__zdoc_muted:n { \exp_not:V \l__zdoc_key_path_tl / } }
+      }
+    \tl_put_right:Nn \l__zdoc_table_body_tl { #1 }
+    \bool_if:NT \l__zdoc_macro_TF_bool
+      { \tl_put_right:Nn \l__zdoc_table_body_tl { \__zdoc_badge_TF: } }
+    \tl_put_right:Nn \l__zdoc_table_body_tl { & }
+    \bool_if:NT \l__zdoc_macro_EXP_bool
+      { \tl_put_right:Nn \l__zdoc_table_body_tl { \__zdoc_badge_exp: } }
+    \bool_if:NT \l__zdoc_macro_rEXP_bool
+      { \tl_put_right:Nn \l__zdoc_table_body_tl { \__zdoc_badge_rexp: } }
+    \tl_put_right:Nn \l__zdoc_table_body_tl { \\ }
+  }
+
+\cs_new_protected:Npn \__zdoc_collect_dates_rows:
+  {
+    \bool_lazy_and:nnF
+      { \tl_if_empty_p:N \l__zdoc_date_added_tl }
+      { \tl_if_empty_p:N \l__zdoc_date_updated_tl }
+      {
+        \tl_put_right:Nn \l__zdoc_table_body_tl { \midrule }
+        \tl_if_empty:NF \l__zdoc_date_added_tl
+          {
+            \tl_put_right:Ne \l__zdoc_table_body_tl
+              {
+                \exp_not:N \multicolumn { 2 } { @{} l @{} }
+                  {
+                    \exp_not:N \scriptsize New: \,
+                    \exp_not:V \l__zdoc_date_added_tl
+                  }
+                \exp_not:N \\
+              }
+          }
+        \tl_if_empty:NF \l__zdoc_date_updated_tl
+          {
+            \tl_put_right:Ne \l__zdoc_table_body_tl
+              {
+                \exp_not:N \multicolumn { 2 } { @{} l @{} }
+                  {
+                    \exp_not:N \scriptsize Updated: \,
+                    \exp_not:V \l__zdoc_date_updated_tl
+                  }
+                \exp_not:N \\
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_fit_names_shrink:
+  {
+    \bool_lazy_and:nnT
+      { \dim_compare_p:nNn \l__zdoc_avail_wd_dim > \c_zero_dim }
+      { \dim_compare_p:nNn \l__zdoc_trial_wd_dim > \l__zdoc_avail_wd_dim }
+      {
+        \fp_set:Nn \l__zdoc_name_scale_fp
+          { \dim_ratio:nn \l__zdoc_avail_wd_dim \l__zdoc_trial_wd_dim }
+        \fp_compare:nNnTF \l__zdoc_name_scale_fp < \g__zdoc_name_min_scale_fp
+          {
+            \coffin_scale:Nnn \l__zdoc_names_coffin
+              { \fp_use:N \g__zdoc_name_min_scale_fp } { 1 }
+            \bool_set_true:N \l__zdoc_long_name_bool
+          }
+          {
+            \coffin_scale:Nnn \l__zdoc_names_coffin
+              { \fp_use:N \l__zdoc_name_scale_fp } { 1 }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_fit_names_drop:
+  {
+    \dim_compare:nNnT \l__zdoc_trial_wd_dim > \l__zdoc_avail_wd_dim
+      { \bool_set_true:N \l__zdoc_long_name_bool }
+  }
+
+\cs_new_protected:Npn \__zdoc_fit_names_coffin:
+  {
+    \dim_set:Nn \l__zdoc_trial_wd_dim { \coffin_wd:N \l__zdoc_names_coffin }
+    \dim_set:Nn \l__zdoc_avail_wd_dim
+      { \marginparwidth + \g__zdoc_margin_overflow_dim }
+    \bool_set_false:N \l__zdoc_long_name_bool
+    \str_case:Vn \g__zdoc_name_fit_str
+      {
+        { shrink } { \__zdoc_fit_names_shrink: }
+        { drop }   { \__zdoc_fit_names_drop: }
+        { none }   { }
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_build_names_coffin:
+  {
+    \tl_clear:N \l__zdoc_table_body_tl
+    \seq_map_function:NN \l__zdoc_names_seq \__zdoc_collect_one_name:n
+    \__zdoc_collect_dates_rows:
+    \hcoffin_set:Nn \l__zdoc_names_coffin
+      {
+        \linespread { 1 } \small \tl_use:N \g__zdoc_ttfont_tl
+        \begin{tabular} [t] { @{} l @{} >{\hspace{\tabcolsep}} r @{} }
+          \toprule
+          \tl_use:N \l__zdoc_table_body_tl
+          \bottomrule
+        \end{tabular}
+      }
+    \__zdoc_fit_names_coffin:
+  }
+
+\cs_new_protected:Npn \__zdoc_guard_page_bottom:n #1
+  {
+    \if@nobreak \else
+      \bool_lazy_and:nnT
+        { \dim_compare_p:nNn \tex_pagetotal:D > \c_zero_dim }
+        { \dim_compare_p:nNn \tex_pagegoal:D < \c_max_dim }
+        {
+          \dim_compare:nNnT
+            { \tex_pagegoal:D - \tex_pagetotal:D }
+            < { \dim_min:nn { #1 } { 0.45\textheight } }
+            { \tex_vfil:D \break }
+        }
+    \fi
+  }
+
+\cs_new_protected:Npn \__zdoc_margin_overlay_right:n #1
+  {
+    \box_move_up:nn { #1 }
+      {
+        \hbox_overlap_right:n
+          {
+            \kern \marginparsep
+            \vbox_to_zero:n
+              {
+                \hbox:n
+                  {
+                    \coffin_typeset:Nnnnn \l__zdoc_names_coffin
+                      { l } { t } { 0pt } { 0pt }
+                  }
+                \tex_vss:D
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_margin_overlay_left:n #1
+  {
+    \box_move_up:nn { #1 }
+      {
+        \hbox_overlap_left:n
+          {
+            \vbox_to_zero:n
+              {
+                \hbox:n
+                  {
+                    \coffin_typeset:Nnnnn \l__zdoc_names_coffin
+                      { r } { t } { 0pt } { 0pt }
+                  }
+                \tex_vss:D
+              }
+            \kern \marginparsep
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_emit_drop_names:
+  {
+    \hbox_to_wd:nn { \textwidth }
+      {
+        \hbox_overlap_right:n { \__zdoc_record_odd_label: }
+        \bool_if:NTF \l__zdoc_margin_right_bool
+          {
+            \kern \dim_eval:n
+              { \textwidth + \marginparsep + \marginparwidth
+                - \coffin_wd:N \l__zdoc_names_coffin }
+          }
+          { \kern \dim_eval:n { -\marginparsep - \marginparwidth } }
+        \coffin_typeset:Nnnnn \l__zdoc_names_coffin
+          { l } { b } { 0pt } { 0pt }
+        \tex_hss:D
+      }
+    \nobreak
+    \vskip \medskipamount \relax
+    \dim_gzero:N \g__zdoc_names_need_dim
+  }
+
+\cs_new_protected:Npn \__zdoc_record_entry_pos:
+  {
+    \int_gset:Nn \g__zdoc_start_page_int { \c@page }
+    \dim_gset:Nn \g__zdoc_start_pagetotal_dim { \tex_pagetotal:D }
+    \bool_gset_eq:NN \g__zdoc_last_margin_right_bool \l__zdoc_margin_right_bool
+  }
+
+\cs_new_protected:Npn \__zdoc_after_header_emit: { }
+
+\cs_new_protected:Npn \__zdoc_emit_syntax_inline:
+  {
+    \hbox_to_wd:nn { \textwidth }
+      {
+        \hbox_overlap_right:n { \__zdoc_record_odd_label: }
+        \bool_if:NF \l__zdoc_margin_right_bool
+          { \__zdoc_margin_overlay_left:n { \l__zdoc_syntax_ht_dim } }
+        \box_use_drop:N \g__zdoc_syntax_box
+        \bool_if:NT \l__zdoc_margin_right_bool
+          { \__zdoc_margin_overlay_right:n { \l__zdoc_syntax_ht_dim } }
+        \tex_hss:D
+      }
+    \dim_gset:Nn \g__zdoc_names_need_dim
+      {
+        \dim_max:nn { \c_zero_dim }
+          { \g__zdoc_names_ht_dim - \l__zdoc_syntax_tot_dim }
+      }
+  }
+
+\cs_new_protected:Npn \__zdoc_emit_header_with_syntax:
+  {
+    \dim_gset:Nn \g__zdoc_last_syntax_wd_dim
+      { \box_wd:N \g__zdoc_syntax_box }
+    \dim_set:Nn \l__zdoc_syntax_ht_dim
+      { \box_ht:N \g__zdoc_syntax_box }
+    \dim_set:Nn \l__zdoc_syntax_tot_dim
+      { \box_ht:N \g__zdoc_syntax_box + \box_dp:N \g__zdoc_syntax_box }
+    \__zdoc_guard_page_bottom:n
+      {
+        \bool_if:NTF \l__zdoc_long_name_bool
+          { \g__zdoc_names_ht_dim + \medskipamount + \l__zdoc_syntax_tot_dim }
+          {
+            \dim_max:nn { \l__zdoc_syntax_tot_dim + 2\baselineskip }
+              { \g__zdoc_names_ht_dim }
+          }
+      }
+    \__zdoc_next_odd_label:
+    \__zdoc_resolve_margin_side:
+    \bool_if:NTF \l__zdoc_long_name_bool
+      {
+        \__zdoc_emit_drop_names:
+        \hbox_to_wd:nn { \textwidth }
+          { \box_use_drop:N \g__zdoc_syntax_box \tex_hss:D }
+      }
+      { \__zdoc_emit_syntax_inline: }
+    \__zdoc_record_entry_pos:
+    \__zdoc_after_header_emit:
+    \nobreak
+    \vskip \medskipamount \relax
+    \bool_gset_true:N \g__zdoc_noindent_next_bool
+  }
+
+\cs_new_protected:Npn \__zdoc_emit_header_nosyntax:
+  {
+    \bool_gset_false:N \g__zdoc_pending_header_bool
+    \__zdoc_next_odd_label:
+    \__zdoc_resolve_margin_side:
+    \bool_if:NTF \l__zdoc_long_name_bool
+      { \__zdoc_emit_drop_names: }
+      {
+        \hbox_to_wd:nn { \textwidth }
+          {
+            \hbox_overlap_right:n { \__zdoc_record_odd_label: }
+            \bool_if:NTF \l__zdoc_margin_right_bool
+              { \tex_hfil:D \__zdoc_margin_overlay_right:n { 0pt } }
+              { \__zdoc_margin_overlay_left:n { 0pt } \tex_hfil:D }
+          }
+        \nobreak
+        \nointerlineskip
+        \dim_gset_eq:NN \g__zdoc_names_need_dim \g__zdoc_names_ht_dim
+      }
+    \__zdoc_record_entry_pos:
+    \__zdoc_after_header_emit:
+  }
+
+\cs_new_protected:Npn \__zdoc_para_before_hook:
+  {
+    \bool_if:NF \g__zdoc_in_syntax_bool
+      {
+        \bool_if:NT \g__zdoc_pending_header_bool
+          { \__zdoc_emit_header_nosyntax: }
+        \bool_if:NT \g__zdoc_noindent_next_bool
+          {
+            \bool_gset_false:N \g__zdoc_noindent_next_bool
+            \int_compare:nNnT { \@listdepth } = { 0 }
+              { \box_gclear:N \g_para_indent_box }
+          }
+      }
+  }
+
+\hook_gput_code:nnn { para / before } { ztex/doc/entry }
+  { \__zdoc_para_before_hook: }
+
+\cs_new_protected:Npn \__zdoc_entry_start:nn #1#2
+  {
+    \par
+    \if@nobreak \nobreak \else \goodbreak \fi
+    \bigskip
+    \__zdoc_function_init:
+    \tl_set:Nn \l__zdoc_fn_arg_tl { #2 }
+    \keys_set:nn { ztex / doc / function } { #1 }
+    \__zdoc_parse_names:n { #2 }
+    \__zdoc_build_names_coffin:
+    \dim_gset:Nn \g__zdoc_names_ht_dim
+      { \coffin_ht:N \l__zdoc_names_coffin + \coffin_dp:N \l__zdoc_names_coffin }
+    \__zdoc_guard_page_bottom:n { \g__zdoc_names_ht_dim }
+    \bool_gset_true:N \g__zdoc_pending_header_bool
+    \bool_gset_true:N \g__zdoc_noindent_next_bool
+    \ignorespaces
+  }
+
+\cs_new_protected:Npn \__zdoc_entry_stop:
+  {
+    \tex_par:D
+    \bool_if:NT \g__zdoc_pending_header_bool
+      { \__zdoc_emit_header_nosyntax: }
+    \bool_gset_false:N \g__zdoc_noindent_next_bool
+    \bool_lazy_and:nnT
+      { \dim_compare_p:nNn \g__zdoc_names_need_dim > \c_zero_dim }
+      {
+        \int_compare_p:nNn { \c@page } = { \g__zdoc_start_page_int }
+        &&
+        ! \dim_compare_p:nNn \tex_pagetotal:D < \g__zdoc_start_pagetotal_dim
+      }
+      {
+        \dim_set:Nn \l__zdoc_deficit_dim
+          {
+            \g__zdoc_names_need_dim
+            - ( \tex_pagetotal:D - \g__zdoc_start_pagetotal_dim )
+          }
+        \dim_compare:nNnT \l__zdoc_deficit_dim > \c_zero_dim
+          { \skip_vertical:n { \l__zdoc_deficit_dim } }
+      }
+    \dim_gzero:N \g__zdoc_names_need_dim
+    \par \goodbreak
+  }
+
+\DeclareDocumentEnvironment { function } { O{} +v }
+  { \__zdoc_entry_start:nn { type = function, keyval = false, #1 } { #2 } }
+  { \__zdoc_entry_stop: }
+
+\DeclareDocumentEnvironment { variable } { O{} +v }
+  {
+    \bool_set_true:N \l__zdoc_is_var_bool
+    \__zdoc_entry_start:nn { type = variable, keyval = false, #1 } { #2 }
+  }
+  { \__zdoc_entry_stop: }
+
+\DeclareDocumentEnvironment { environment } { O{} +m }
+  { \__zdoc_entry_start:nn { type = environment, keyval = false, #1 } { #2 } }
+  { \__zdoc_entry_stop: }
+
+\DeclareDocumentEnvironment { keyval } { O{} +m }
+  { \__zdoc_entry_start:nn { type = keyval, keyval = true, #1 } { #2 } }
+  { \__zdoc_entry_stop: }
+
+\bool_new:N \l__zdoc_texnote_visible_bool
+\str_new:N  \l__zdoc_note_type_str
+\prop_const_from_keyval:Nn \c__zdoc_note_labels_prop
+  {
+    cn/texnote = { \TeX{}~开发者注记： },
+    en/texnote = { \TeX{}~hackers~note: },
+    fr/texnote = { Note~pour~les~d\'eveloppeurs~\TeX{}~: },
+    cn/note    = { 注意： },
+    en/note    = { Note: },
+    fr/note    = { Remarque~: },
+    cn/warning = { 警告： },
+    en/warning = { Warning: },
+    fr/warning = { Avertissement~: },
+    cn/tip     = { 提示： },
+    en/tip     = { Tip: },
+    fr/tip     = { Astuce~: },
+  }
+
+\cs_new:Npn \__zdoc_note_label:n #1
+  {
+    \prop_if_in:NeTF \c__zdoc_note_labels_prop
+      { \g__ztex_lang_str / #1 }
+      { \prop_item:Ne \c__zdoc_note_labels_prop { \g__ztex_lang_str / #1 } }
+      { \prop_item:Nn \c__zdoc_note_labels_prop { en / #1 } }
+  }
+\cs_generate_variant:Nn \__zdoc_note_label:n { V }
+
+\ztex_keys_define:nn { doc / note }
+  {
+    type .choices:nn = { note, warning, tip }
+      { \str_set:NV \l__zdoc_note_type_str \l_keys_choice_tl },
+  }
+
+\cs_new_protected:Npn \__zdoc_note_flush_header:
+  {
+    \bool_if:NT \g__zdoc_pending_header_bool
+      { \__zdoc_emit_header_nosyntax: }
+  }
+
+\cs_new_protected:Npn \__zdoc_note_inline_begin:n #1
+  {
+    \par \addvspace { 3mm }
+    \noindent \small
+    \textbf { \__zdoc_note_label:n { #1 } } ~
+    \ignorespaces
+  }
+
+\cs_new_protected:Npn \__zdoc_note_inline_end:
+  { \par \addvspace { 3mm } }
+
+\cs_new_protected:Npn \__zdoc_docnote_begin:n #1
+  {
+    \str_set:Nn \l__zdoc_note_type_str { note }
+    \tl_if_blank:nF { #1 }
+      { \ztex_keys_set:nn { doc / note } { #1 } }
+    \str_if_eq:VnTF \l__zdoc_note_type_str { warning }
+      {
+        \__zdoc_note_flush_header:
+        \par \addvspace { 3mm }
+        \zframed
+          [
+            style      = leftbar,
+            rule-width = 1.5pt,
+            rule-color = \zcolor_use:n { doc/warning },
+            padding    = { 1pt, 0pt, 1pt, 0.7em },
+          ]
+        \noindent \small
+        \textbf
+          {
+            \textcolor { \zcolor_use:n { doc/warning } }
+              { \__zdoc_note_label:n { warning } }
+          } ~
+        \ignorespaces
+      }
+      { \__zdoc_note_inline_begin:V \l__zdoc_note_type_str }
+  }
+\cs_generate_variant:Nn \__zdoc_note_inline_begin:n { V }
+
+\cs_new_protected:Npn \__zdoc_docnote_end:
+  {
+    \str_if_eq:VnTF \l__zdoc_note_type_str { warning }
+      { \endzframed \par \addvspace { 3mm } }
+      { \__zdoc_note_inline_end: }
+  }
+
+\DeclareDocumentEnvironment { texnote } { }
+  {
+    \bool_set_eq:NN \l__zdoc_texnote_visible_bool \g__zdoc_show_notes_bool
+    \bool_if:NTF \l__zdoc_texnote_visible_bool
+      { \__zdoc_note_inline_begin:n { texnote } }
+      { \comment }
+  }
+  {
+    \bool_if:NTF \l__zdoc_texnote_visible_bool
+      { \__zdoc_note_inline_end: }
+      { \endcomment }
+  }
+
+\DeclareDocumentEnvironment { docnote } { O{} }
+  { \__zdoc_docnote_begin:n { #1 } }
+  { \__zdoc_docnote_end: }
+
+% Wide comparison table extending into outer margin on twoside layouts.
+\DeclareDocumentEnvironment { DocOuterTable } { +b }
+  {
+    \par \addvspace { \medskipamount }
+    \small \dim_set:Nn \tabcolsep { 3pt }
+    \__zdoc_next_odd_label:
+    \hbox_set:Nn \l__zdoc_outer_box
+      {
+        \dim_set:Nn \linewidth
+          { \linewidth + \marginparsep + \marginparwidth }
+        \__zdoc_record_odd_label:
+        #1
+      }
+    \hbox_to_wd:nn { \linewidth }
+      {
+        \__zdoc_resolve_margin_side:
+        \bool_if:NF \l__zdoc_margin_right_bool { \tex_hss:D }
+        \box_use_drop:N \l__zdoc_outer_box
+        \bool_if:NT \l__zdoc_margin_right_bool { \tex_hss:D }
+      }
+    \par \addvspace { \medskipamount }
+  }
+  { }

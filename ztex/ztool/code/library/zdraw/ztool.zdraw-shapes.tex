@@ -1,0 +1,184 @@
+\ProvidesExplFile{ztool.zdraw-shapes.tex}{2026/11/18}{2.3.1}{Shapes~built~from~common~paths}
+\clist_map_inline:nn {left,right,bottom,top,radius,k,cx,cy,rx,ry,start,end,step,t,q,ct,st,cq,sq}
+  {\fp_new:c {l__zdraw_shape_#1_fp}}
+\int_new:N \l__zdraw_arc_steps_int
+\bool_new:N \l__zdraw_shape_circle_bool
+\cs_new_protected:Npn \zdraw_line:nnnnn #1#2#3#4#5
+  {
+    \group_begin:
+    \zdraw_set:n {#1}
+    \zdraw_path_clear:
+    \zdraw_path_moveto:nn {#2}{#3}
+    \zdraw_path_lineto:nn {#4}{#5}
+    \zdraw_path_use:n {}
+    \group_end:
+  }
+\cs_new_protected:Npn \zdraw_path_rectangle:nnnn #1#2#3#4
+  {
+    \fp_set:Nn \l__zdraw_shape_left_fp {min(#1,#3)}
+    \fp_set:Nn \l__zdraw_shape_right_fp {max(#1,#3)}
+    \fp_set:Nn \l__zdraw_shape_bottom_fp {min(#2,#4)}
+    \fp_set:Nn \l__zdraw_shape_top_fp {max(#2,#4)}
+    \fp_set:Nn \l__zdraw_shape_radius_fp
+      {max(0,min(\l__zdraw_radius_fp,(\l__zdraw_shape_right_fp-\l__zdraw_shape_left_fp)/2,
+        (\l__zdraw_shape_top_fp-\l__zdraw_shape_bottom_fp)/2))}
+    \fp_set:Nn \l__zdraw_shape_k_fp {.5522847498307934*\l__zdraw_shape_radius_fp}
+    \zdraw_path_moveto:nn {\l__zdraw_shape_left_fp+\l__zdraw_shape_radius_fp}{\l__zdraw_shape_bottom_fp}
+    \zdraw_path_lineto:nn {\l__zdraw_shape_right_fp-\l__zdraw_shape_radius_fp}{\l__zdraw_shape_bottom_fp}
+    \fp_compare:nNnT {\l__zdraw_shape_radius_fp}>{0}
+      {\zdraw_path_curveto:nnnnnn
+        {\l__zdraw_shape_right_fp-\l__zdraw_shape_radius_fp+\l__zdraw_shape_k_fp}{\l__zdraw_shape_bottom_fp}
+        {\l__zdraw_shape_right_fp}{\l__zdraw_shape_bottom_fp+\l__zdraw_shape_radius_fp-\l__zdraw_shape_k_fp}
+        {\l__zdraw_shape_right_fp}{\l__zdraw_shape_bottom_fp+\l__zdraw_shape_radius_fp}}
+    \zdraw_path_lineto:nn {\l__zdraw_shape_right_fp}{\l__zdraw_shape_top_fp-\l__zdraw_shape_radius_fp}
+    \fp_compare:nNnT {\l__zdraw_shape_radius_fp}>{0}
+      {\zdraw_path_curveto:nnnnnn
+        {\l__zdraw_shape_right_fp}{\l__zdraw_shape_top_fp-\l__zdraw_shape_radius_fp+\l__zdraw_shape_k_fp}
+        {\l__zdraw_shape_right_fp-\l__zdraw_shape_radius_fp+\l__zdraw_shape_k_fp}{\l__zdraw_shape_top_fp}
+        {\l__zdraw_shape_right_fp-\l__zdraw_shape_radius_fp}{\l__zdraw_shape_top_fp}}
+    \zdraw_path_lineto:nn {\l__zdraw_shape_left_fp+\l__zdraw_shape_radius_fp}{\l__zdraw_shape_top_fp}
+    \fp_compare:nNnT {\l__zdraw_shape_radius_fp}>{0}
+      {\zdraw_path_curveto:nnnnnn
+        {\l__zdraw_shape_left_fp+\l__zdraw_shape_radius_fp-\l__zdraw_shape_k_fp}{\l__zdraw_shape_top_fp}
+        {\l__zdraw_shape_left_fp}{\l__zdraw_shape_top_fp-\l__zdraw_shape_radius_fp+\l__zdraw_shape_k_fp}
+        {\l__zdraw_shape_left_fp}{\l__zdraw_shape_top_fp-\l__zdraw_shape_radius_fp}}
+    \zdraw_path_lineto:nn {\l__zdraw_shape_left_fp}{\l__zdraw_shape_bottom_fp+\l__zdraw_shape_radius_fp}
+    \fp_compare:nNnT {\l__zdraw_shape_radius_fp}>{0}
+      {\zdraw_path_curveto:nnnnnn
+        {\l__zdraw_shape_left_fp}{\l__zdraw_shape_bottom_fp+\l__zdraw_shape_radius_fp-\l__zdraw_shape_k_fp}
+        {\l__zdraw_shape_left_fp+\l__zdraw_shape_radius_fp-\l__zdraw_shape_k_fp}{\l__zdraw_shape_bottom_fp}
+        {\l__zdraw_shape_left_fp+\l__zdraw_shape_radius_fp}{\l__zdraw_shape_bottom_fp}}
+    \zdraw_path_close:
+  }
+\cs_new_protected:Npn \zdraw_rectangle:nnnnn #1#2#3#4#5
+  {
+    \group_begin:
+    \zdraw_set:n {#1}
+    \zdraw_path_clear:
+    \zdraw_path_rectangle:nnnn {#2}{#3}{#4}{#5}
+    \zdraw_path_use:n {}
+    \group_end:
+  }
+\cs_new_protected:Npn \__zdraw_polyline:nnn #1#2#3
+  {
+    \group_begin:
+    \zdraw_set:n {#1}
+    \zdraw_path_clear:
+    \clist_map_inline:nn {#3}
+      {\__zdraw_pair:nn \__zdraw_poly_point:nn {##1}}
+    \bool_if:nT {#2}{\zdraw_path_close:}
+    \zdraw_path_use:n {}
+    \group_end:
+  }
+\cs_new_protected:Npn \__zdraw_poly_point:nn #1#2
+  {\bool_if:NTF \l__zdraw_point_bool {\zdraw_path_lineto:nn}{\zdraw_path_moveto:nn}{#1}{#2}}
+\cs_new_protected:Npn \zdraw_polyline:nn #1#2
+  {\__zdraw_polyline:nnn {#1}{\c_false_bool}{#2}}
+\cs_new_protected:Npn \zdraw_polygon:nn #1#2
+  {\__zdraw_polyline:nnn {#1}{\c_true_bool}{#2}}
+
+% Circular/elliptic arcs: at most 90 degrees per cubic, tangent-matched.
+% This is the usual cubic approximation, not an exact rational circle.
+\cs_new_protected:Npn \zdraw_path_ellipse_arc:nnnnnn #1#2#3#4#5#6
+  {
+    \fp_set:Nn \l__zdraw_shape_cx_fp {#1}
+    \fp_set:Nn \l__zdraw_shape_cy_fp {#2}
+    \fp_set:Nn \l__zdraw_shape_rx_fp {abs(#3)}
+    \fp_set:Nn \l__zdraw_shape_ry_fp {abs(#4)}
+    \fp_set:Nn \l__zdraw_shape_start_fp {#5}
+    \fp_set:Nn \l__zdraw_shape_end_fp {#6}
+    \int_set:Nn \l__zdraw_arc_steps_int
+      {\fp_to_int:n {ceil(abs(\l__zdraw_shape_end_fp-\l__zdraw_shape_start_fp)/90)}}
+    \int_compare:nNnTF {\l__zdraw_arc_steps_int}>{40}
+      {\msg_error:nnnn {zdraw}{value}{arc~sweep}{more~than~3600~degrees}}
+      {
+        \zdraw_path_moveto:nn
+          {\l__zdraw_shape_cx_fp+\l__zdraw_shape_rx_fp*cosd(\l__zdraw_shape_start_fp)}
+          {\l__zdraw_shape_cy_fp+\l__zdraw_shape_ry_fp*sind(\l__zdraw_shape_start_fp)}
+        \int_compare:nNnT {\l__zdraw_arc_steps_int}>{0}
+          {
+            \fp_set:Nn \l__zdraw_shape_step_fp
+              {(\l__zdraw_shape_end_fp-\l__zdraw_shape_start_fp)/\l__zdraw_arc_steps_int}
+            \fp_compare:nNnTF {abs(\l__zdraw_shape_step_fp)}={90}
+              {\fp_set:Nn \l__zdraw_shape_k_fp
+                {.5522847498307934*sign(\l__zdraw_shape_step_fp)}}
+              {\fp_set:Nn \l__zdraw_shape_k_fp {(4/3)*tand(\l__zdraw_shape_step_fp/4)}}
+            \bool_set:Nn \l__zdraw_shape_circle_bool
+              {\fp_compare_p:n {\l__zdraw_shape_start_fp=0 && \l__zdraw_shape_end_fp=360}}
+            \int_step_inline:nn {\l__zdraw_arc_steps_int}
+              {
+                \fp_set:Nn \l__zdraw_shape_t_fp {\l__zdraw_shape_start_fp+(##1-1)*\l__zdraw_shape_step_fp}
+                \fp_set:Nn \l__zdraw_shape_q_fp {\l__zdraw_shape_t_fp+\l__zdraw_shape_step_fp}
+                % A full ellipse has exact cardinal directions. General arcs
+                % evaluate each endpoint's sine/cosine once, not per control.
+                \bool_if:NTF \l__zdraw_shape_circle_bool
+                  {
+                    \int_case:nn {##1}
+                      {
+                        {1}{\__zdraw_shape_directions:nnnn {1}{0}{0}{1}}
+                        {2}{\__zdraw_shape_directions:nnnn {0}{1}{-1}{0}}
+                        {3}{\__zdraw_shape_directions:nnnn {-1}{0}{0}{-1}}
+                        {4}{\__zdraw_shape_directions:nnnn {0}{-1}{1}{0}}
+                      }
+                  }
+                  {
+                    \fp_set:Nn \l__zdraw_shape_ct_fp {cosd(\l__zdraw_shape_t_fp)}
+                    \fp_set:Nn \l__zdraw_shape_st_fp {sind(\l__zdraw_shape_t_fp)}
+                    \fp_set:Nn \l__zdraw_shape_cq_fp {cosd(\l__zdraw_shape_q_fp)}
+                    \fp_set:Nn \l__zdraw_shape_sq_fp {sind(\l__zdraw_shape_q_fp)}
+                  }
+                \zdraw_path_curveto:nnnnnn
+                  {\l__zdraw_shape_cx_fp+\l__zdraw_shape_rx_fp*(\l__zdraw_shape_ct_fp-\l__zdraw_shape_k_fp*\l__zdraw_shape_st_fp)}
+                  {\l__zdraw_shape_cy_fp+\l__zdraw_shape_ry_fp*(\l__zdraw_shape_st_fp+\l__zdraw_shape_k_fp*\l__zdraw_shape_ct_fp)}
+                  {\l__zdraw_shape_cx_fp+\l__zdraw_shape_rx_fp*(\l__zdraw_shape_cq_fp+\l__zdraw_shape_k_fp*\l__zdraw_shape_sq_fp)}
+                  {\l__zdraw_shape_cy_fp+\l__zdraw_shape_ry_fp*(\l__zdraw_shape_sq_fp-\l__zdraw_shape_k_fp*\l__zdraw_shape_cq_fp)}
+                  {\l__zdraw_shape_cx_fp+\l__zdraw_shape_rx_fp*\l__zdraw_shape_cq_fp}
+                  {\l__zdraw_shape_cy_fp+\l__zdraw_shape_ry_fp*\l__zdraw_shape_sq_fp}
+              }
+          }
+      }
+  }
+\cs_new_protected:Npn \__zdraw_shape_directions:nnnn #1#2#3#4
+  {
+    \fp_set:Nn \l__zdraw_shape_ct_fp {#1}
+    \fp_set:Nn \l__zdraw_shape_st_fp {#2}
+    \fp_set:Nn \l__zdraw_shape_cq_fp {#3}
+    \fp_set:Nn \l__zdraw_shape_sq_fp {#4}
+  }
+\cs_new_protected:Npn \zdraw_ellipse:nnnnn #1#2#3#4#5
+  {
+    \group_begin:
+    \zdraw_set:n {#1}
+    \zdraw_path_clear:
+    \zdraw_path_ellipse_arc:nnnnnn {#2}{#3}{#4}{#5}{0}{360}
+    \zdraw_path_close:
+    \zdraw_path_use:n {}
+    \group_end:
+  }
+\cs_new_protected:Npn \zdraw_circle:nnnn #1#2#3#4
+  {\zdraw_ellipse:nnnnn {#1}{#2}{#3}{#4}{#4}}
+\cs_new_protected:Npn \zdraw_arc:nnnnnn #1#2#3#4#5#6
+  {
+    \group_begin:
+    \zdraw_set:n {#1}
+    \zdraw_path_clear:
+    \zdraw_path_ellipse_arc:nnnnnn {#2}{#3}{#4}{#4}{#5}{#6}
+    \zdraw_path_use:n {}
+    \group_end:
+  }
+\tl_new:N \l__zdraw_vector_tl
+\cs_new_protected:Npn \zdraw_vector:nnnnn #1#2#3#4#5
+  {
+    \bool_if:NTF \l__zdraw_active_bool
+      {
+        \group_begin:
+    \zdraw_set:n {#1}
+        \__zdraw_point_dim:nn {\__zdraw_coord_dim:n {#2}}{\__zdraw_coord_dim:n {#3}}
+        \tl_set:Ne \l__zdraw_vector_tl {{\dim_use:N \l__zdraw_x_dim}{\dim_use:N \l__zdraw_y_dim}}
+        \__zdraw_point_dim:nn {\__zdraw_coord_dim:n {#4}}{\__zdraw_coord_dim:n {#5}}
+        \tl_put_right:Ne \l__zdraw_vector_tl {{\dim_use:N \l__zdraw_x_dim}{\dim_use:N \l__zdraw_y_dim}}
+        \exp_after:wN \__zdraw_backend_vector:nnnn \l__zdraw_vector_tl
+        \group_end:
+      }
+      {\msg_error:nn {zdraw}{context}}
+  }

@@ -1,0 +1,35 @@
+\documentclass{zbook}
+\zsetuplang{cn}
+\zsetuplayout{sides=twoside}
+\zsetuplayout{open=right}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper={170mm,230mm},inner=22mm,outer=28mm,top=22mm,bottom=24mm,
+  head-height=34pt,head-sep=8mm,foot-skip=13mm}
+\title{原生默认页式迁移}\author{zTeX}\date{}
+\newcommand\PageText{默认页式直接读取本页的章节导航。奇偶页使用装订内外语义，横线与当前页眉矩形同宽。
+  页眉内容局部分组，正文保持黑色和正常对齐。修改版心不需要手动更新横线长度。\par\medskip}
+\begin{document}
+\frontmatter
+\chapter*{前言}
+前置部分采用原生 plain 配对，仅保留页脚中心页码。
+\mainmatter
+\chapter{默认章节首页}
+\PageText
+本页为 plain.ztex-native；后续普通页恢复带导航的页眉。
+\clearpage
+\section{偶数页的导航与内侧页码}
+\PageText\PageText
+\clearpage
+\section{奇数页的导航与内侧页码}
+\PageText\PageText
+\zlayoutpush{inner=18mm,outer=22mm,top=22mm,bottom=24mm,
+  head-height=34pt,head-sep=8mm,foot-skip=13mm}
+\section{临时宽版心}
+\PageText\PageText
+\zlayoutpop
+\section{恢复布局}
+\PageText
+\cleardoublepage
+\chapter{补白页与章首页}
+显式补白和章页遵循标准类 empty / plain 的职责，均不依赖 fancyhdr。
+\end{document}

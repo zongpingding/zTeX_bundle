@@ -1,0 +1,45 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetupfont{size=11pt}
+\zsetuplayout{sides=twoside}
+\zsetuppdf{hyper=true}
+\usepackage{ztex-doc-page}
+\pagestyle{ztexdoc}
+\renewcommand\ztexDocRunningTitle{\ztex{} 页式迁移审阅稿}
+\begin{document}
+\ztexDocCoverBanner
+\section{共享手册页式}
+\subsection{奇数页与函数说明栏}
+\zparnote{\texttt{\string\zdefinepagestyle,\string\zsetuppagestyle}}
+页眉保留手册标题和章节导航，外侧页脚只显示页码。横线覆盖正文与可容纳的外侧说明栏。
+\clearpage
+\subsection{偶数页与说明栏交换}
+\zparnote{\texttt{\string\zpageihead,\string\zpageofoot}}
+奇偶页的内外位置交换，函数名称列跟随双面手册布局。颜色和字体在字段之间不泄漏。
+\zlayoutpush{inner=18mm,outer=22mm,top=23mm,bottom=23mm,
+  margin-note-width=0pt,margin-note-sep=0pt,include-head-foot,
+  head-height=32pt,head-sep=8mm,foot-skip=12mm}
+\subsection{宽版心中的横线}
+这一页没有外侧说明栏。横线和导航以本页正文范围计算，不保留上一页的额外宽度。
+\zlayoutpop
+\subsection{恢复常规手册布局}
+\zparnote{\texttt{\string\zlayoutpush,\string\zlayoutpop}}
+恢复后的横线重新覆盖正文和外侧说明栏。
+\clearpage
+\ztexDocSourceLayout
+\section{源码附录：单面固定边距}
+\begin{verbatim}
+% Left and right margins stay fixed on adjacent source pages.
+\zdefinepagestyle{reader}{inner-head={Book},outer-foot=\thepage}
+\end{verbatim}
+\clearpage
+\begin{verbatim}
+% Second source page: no ordinary header or footer.
+\zdefinelayer{note}{region=paper,at=east,anchor=east,contents={DRAFT}}
+\end{verbatim}
+\zlayoutreset
+\pagestyle{ztexdoc}
+\section{索引布局恢复}
+\zparnote{\texttt{\string\zpageoverlayadd,\string\zpageoverlayremove}}
+恢复双面布局和手册页式。源码附录的大号灰色页码已经移除。
+\end{document}

@@ -1,0 +1,712 @@
+\ProvidesExplFile{ztikz.library.mindmap.tex}
+  {2026/12/04}{1.0.0}
+  {Forest-backed~extensible~mindmap~library~for~ztikz}
+
+% Backend package loading (forest with edges library; graceful fallback)
+\bool_new:N \g__zmm_forest_loaded_bool
+\file_if_exist:nTF { forest.sty }
+  {
+    \RequirePackage[edges]{forest}
+    \bool_gset_true:N \g__zmm_forest_loaded_bool
+  }
+  {
+    \bool_gset_false:N \g__zmm_forest_loaded_bool
+  }
+
+\msg_new:nnn { ztikz } { mindmap-no-forest }
+  {
+    The~`forest'~package~is~required~to~render~`zmindmap'.~
+    Install~`forest'~or~pass~`dry-run=true'~for~IR~serialization~only.
+  }
+
+% Variant declarations (TL2022+ compatible)
+\cs_generate_variant:Nn \tl_put_right:Nn  { NV, Ne }
+\cs_generate_variant:Nn \str_put_right:Nn { Ne }
+\cs_generate_variant:Nn \prop_item:Nn     { NV, Ne }
+\cs_generate_variant:Nn \prop_put:Nnn     { Nee, NVn, NVe }
+\cs_generate_variant:Nn \prop_get:NnNTF   { NVNTF }
+\cs_generate_variant:Nn \seq_put_right:Nn { NV, Ne, cn }
+\cs_generate_variant:Nn \clist_put_right:Nn { NV, Ne }
+
+% Global registries: themes & named node styles
+\prop_new:N \g__zmm_themes_prop
+\prop_new:N \g__zmm_node_styles_prop
+
+\cs_new_protected:Npn \zmindmap_define_theme:nn #1#2
+  { \prop_gput:Nnn \g__zmm_themes_prop { #1 } { #2 } }
+\NewDocumentCommand \zdefinemindmaptheme { m m }
+  { \zmindmap_define_theme:nn { #1 } { #2 } }
+
+\cs_new_protected:Npn \zmindmap_define_node_style:nn #1#2
+  { \prop_gput:Nnn \g__zmm_node_styles_prop { #1 } { #2 } }
+\NewDocumentCommand \zdefinemindmapnodestyle { m m }
+  { \zmindmap_define_node_style:nn { #1 } { #2 } }
+
+% Built-in themes
+\zmindmap_define_theme:nn { default }
+  {
+    edge-type   = forked,
+    level-sep   = 10mm,
+    sibling-sep = 3mm,
+    node-style  = { rounded~corners=3pt, draw=black!55, fill=white, inner~sep=4pt },
+  }
+\zmindmap_define_theme:nn { modern }
+  {
+    edge-type   = curved,
+    level-sep   = 12mm,
+    sibling-sep = 3.5mm,
+    node-style  = { rounded~corners=4pt, draw=blue!50!black, fill=blue!4, inner~sep=4.5pt },
+  }
+\zmindmap_define_theme:nn { minimal }
+  {
+    edge-type   = straight,
+    level-sep   = 9mm,
+    sibling-sep = 2.5mm,
+    node-style  = { draw=none, fill=none, inner~sep=2pt },
+  }
+\zmindmap_define_theme:nn { academic }
+  {
+    edge-type   = forked,
+    level-sep   = 11mm,
+    sibling-sep = 3mm,
+    node-style  = { draw=black!75, fill=black!3, inner~sep=4pt },
+  }
+
+% Built-in named node styles
+\zmindmap_define_node_style:nn { highlight }
+  { draw=orange!80!black, fill=orange!12, thick }
+\zmindmap_define_node_style:nn { accent }
+  { draw=teal!75!black, fill=teal!10, semithick }
+\zmindmap_define_node_style:nn { muted }
+  { draw=black!35, fill=black!3, text=black!65 }
+
+% Global mindmap options (ztikz/mindmap)
+\tl_new:N   \l__zmm_root_tl
+\str_new:N  \l__zmm_grow_str
+\str_new:N  \l__zmm_edge_type_str
+\dim_new:N  \l__zmm_level_sep_dim
+\dim_new:N  \l__zmm_sibling_sep_dim
+\dim_new:N  \l__zmm_ctrl_dim
+\tl_new:N   \l__zmm_node_style_tl
+\tl_new:N   \l__zmm_level_style_tl
+\tl_new:N   \l__zmm_forest_opts_tl
+\bool_new:N \l__zmm_dry_run_bool
+
+\keys_define:nn { ztikz / mindmap }
+  {
+    root        .tl_set:N   = \l__zmm_root_tl,
+    grow        .choices:nn = { east, west, south, north, radial }
+      { \str_set_eq:NN \l__zmm_grow_str \l_keys_choice_tl },
+    edge-type   .choices:nn = { forked, curved, straight }
+      { \str_set_eq:NN \l__zmm_edge_type_str \l_keys_choice_tl },
+    level-sep   .dim_set:N  = \l__zmm_level_sep_dim,
+    sibling-sep .dim_set:N  = \l__zmm_sibling_sep_dim,
+    theme       .code:n     =
+      {
+        \prop_get:NnNTF \g__zmm_themes_prop { #1 } \l__zmm_tmp_tl
+          { \exp_args:NnV \keys_set:nn { ztikz / mindmap } \l__zmm_tmp_tl }
+          { }
+      },
+    node-style  .tl_set:N   = \l__zmm_node_style_tl,
+    level-style .tl_set:N   = \l__zmm_level_style_tl,
+    forest-opts .tl_set:N   = \l__zmm_forest_opts_tl,
+    dry-run     .bool_set:N = \l__zmm_dry_run_bool,
+    dry-run     .default:n  = true,
+  }
+
+% Extensible per-node options (ztikz/mindmap/node)
+\int_new:N   \l__zmm_node_level_int
+\str_new:N   \l__zmm_node_id_str
+\str_new:N   \l__zmm_node_label_str
+\str_new:N   \l__zmm_node_anchor_str
+\str_new:N   \l__zmm_node_link_str
+\str_new:N   \l__zmm_node_href_str
+\clist_new:N \l__zmm_node_opts_clist
+\tl_new:N    \l__zmm_tmp_tl
+
+\cs_new_protected:Npn \zmindmap_node_add_opt:n #1
+  {
+    \tl_if_blank:nF { #1 }
+      { \clist_put_right:Nn \l__zmm_node_opts_clist { #1 } }
+  }
+\cs_generate_variant:Nn \zmindmap_node_add_opt:n { V, e }
+
+% Open extension API: register custom node keys dynamically
+\cs_new_protected:Npn \zmindmap_register_node_key:nn #1#2
+  { \keys_define:nn { ztikz / mindmap / node } { #1 .code:n = { #2 } } }
+\NewDocumentCommand \zdefinemindmapnodekey { m m }
+  { \zmindmap_register_node_key:nn { #1 } { #2 } }
+
+\keys_define:nn { ztikz / mindmap / node }
+  {
+    level      .int_set:N = \l__zmm_node_level_int,
+    id         .str_set:N = \l__zmm_node_id_str,
+    name       .str_set:N = \l__zmm_node_id_str,
+    label      .str_set:N = \l__zmm_node_label_str,
+    anchor     .str_set:N = \l__zmm_node_anchor_str,
+    target     .str_set:N = \l__zmm_node_anchor_str,
+    link       .str_set:N = \l__zmm_node_link_str,
+    href       .str_set:N = \l__zmm_node_href_str,
+    style      .code:n    =
+      {
+        \prop_get:NnNTF \g__zmm_node_styles_prop { #1 } \l__zmm_tmp_tl
+          { \zmindmap_node_add_opt:V \l__zmm_tmp_tl }
+          { \zmindmap_node_add_opt:n { #1 } }
+      },
+    color      .code:n    = { \zmindmap_node_add_opt:n { draw = #1 } },
+    fill       .code:n    = { \zmindmap_node_add_opt:n { fill = #1 } },
+    text-color .code:n    = { \zmindmap_node_add_opt:n { text = #1 } },
+    width      .code:n    = { \zmindmap_node_add_opt:n { text~width = #1 } },
+    align      .code:n    = { \zmindmap_node_add_opt:n { align = #1 } },
+    edge       .code:n    = { \zmindmap_node_add_opt:n { edge = { #1 } } },
+    edge-label .code:n    =
+      {
+        \zmindmap_node_add_opt:n
+          { edge~label = { node[midway, font=\scriptsize, fill=white, inner~sep=1.5pt]{ #1 } } }
+      },
+    tikz       .code:n    = { \zmindmap_node_add_opt:n { #1 } },
+    forest     .code:n    = { \zmindmap_node_add_opt:n { #1 } },
+    unknown    .code:n    =
+      {
+        \tl_if_blank:nTF { #1 }
+          { \zmindmap_node_add_opt:e { \l_keys_key_str } }
+          { \zmindmap_node_add_opt:e { \l_keys_key_str = { \exp_not:n { #1 } } } }
+      },
+  }
+
+% Cross-branch link options (ztikz/mindmap/link)
+\tl_new:N    \l__zmm_link_label_tl
+\tl_new:N    \l__zmm_link_lpos_tl
+\clist_new:N \l__zmm_link_opts_clist
+
+\keys_define:nn { ztikz / mindmap / link }
+  {
+    label     .tl_set:N = \l__zmm_link_label_tl,
+    label-pos .tl_set:N = \l__zmm_link_lpos_tl,
+    unknown   .code:n   =
+      {
+        \tl_if_blank:nTF { #1 }
+          { \clist_put_right:Ne \l__zmm_link_opts_clist { \l_keys_key_str } }
+          { \clist_put_right:Ne \l__zmm_link_opts_clist { \l_keys_key_str = { \exp_not:n { #1 } } } }
+      },
+  }
+
+% Canonical IR storage (tree decoupled from rendering backend)
+\int_new:N  \l__zmm_count_int
+\prop_new:N \l__zmm_ir_level_prop
+\prop_new:N \l__zmm_ir_parent_prop
+\prop_new:N \l__zmm_ir_text_prop
+\prop_new:N \l__zmm_ir_opts_prop
+\prop_new:N \l__zmm_ir_id_prop
+\seq_new:N  \l__zmm_stack_id_seq
+\seq_new:N  \l__zmm_stack_lv_seq
+\seq_new:N  \l__zmm_links_seq
+\tl_new:N   \g_zmindmap_last_forest_tl
+
+\cs_new_protected:Npn \__zmm_ir_reset:
+  {
+    \int_step_inline:nn { \l__zmm_count_int }
+      { \seq_if_exist:cT { l__zmm_ch_##1_seq } { \seq_clear:c { l__zmm_ch_##1_seq } } }
+    \seq_if_exist:cT { l__zmm_ch_0_seq } { \seq_clear:c { l__zmm_ch_0_seq } }
+    \int_zero:N  \l__zmm_count_int
+    \prop_clear:N \l__zmm_ir_level_prop
+    \prop_clear:N \l__zmm_ir_parent_prop
+    \prop_clear:N \l__zmm_ir_text_prop
+    \prop_clear:N \l__zmm_ir_opts_prop
+    \prop_clear:N \l__zmm_ir_id_prop
+    \seq_clear:N  \l__zmm_stack_id_seq
+    \seq_clear:N  \l__zmm_stack_lv_seq
+    \seq_clear:N  \l__zmm_links_seq
+  }
+
+\cs_new_protected:Npn \__zmm_seq_ensure_and_push:nn #1#2
+  {
+    \seq_if_exist:cF { l__zmm_ch_#1_seq } { \seq_new:c { l__zmm_ch_#1_seq } }
+    \seq_put_right:cn { l__zmm_ch_#1_seq } { #2 }
+  }
+\cs_generate_variant:Nn \__zmm_seq_ensure_and_push:nn { ee }
+
+% Pop stack until top level < #1, then attach new node to top (or 0).
+\int_new:N \l__zmm_parent_int
+\bool_new:N \l__zmm_popping_bool
+\tl_new:N  \l__zmm_pop_tl
+\cs_new_protected:Npn \__zmm_ir_add_node:nnn #1#2#3
+  {
+    % #1 = level (int), #2 = raw kv, #3 = raw text tl
+    \int_incr:N \l__zmm_count_int
+    \int_set:Nn \l__zmm_node_level_int { #1 }
+    \str_clear:N   \l__zmm_node_id_str
+    \str_clear:N   \l__zmm_node_label_str
+    \str_clear:N   \l__zmm_node_anchor_str
+    \str_clear:N   \l__zmm_node_link_str
+    \str_clear:N   \l__zmm_node_href_str
+    \clist_clear:N \l__zmm_node_opts_clist
+    \tl_if_blank:nF { #2 }
+      { \keys_set:nn { ztikz / mindmap / node } { #2 } }
+    \str_if_empty:NF \l__zmm_node_id_str
+      { \clist_put_left:Ne \l__zmm_node_opts_clist { name = \l__zmm_node_id_str } }
+
+    % Build wrapped visible content (hyperlink / href / anchor / label)
+    \tl_set:Nn \l__zmm_tmp_tl { #3 }
+    \tl_trim_spaces:N \l__zmm_tmp_tl
+    \str_if_empty:NF \l__zmm_node_link_str
+      {
+        \tl_set:Ne \l__zmm_tmp_tl
+          {
+            \exp_not:N \ifdefined \exp_not:N \hyperlink
+              \exp_not:N \hyperlink { \l__zmm_node_link_str } { \exp_not:V \l__zmm_tmp_tl }
+            \exp_not:N \else
+              \exp_not:V \l__zmm_tmp_tl
+            \exp_not:N \fi
+          }
+      }
+    \str_if_empty:NF \l__zmm_node_href_str
+      {
+        \tl_set:Ne \l__zmm_tmp_tl
+          {
+            \exp_not:N \ifdefined \exp_not:N \href
+              \exp_not:N \href { \l__zmm_node_href_str } { \exp_not:V \l__zmm_tmp_tl }
+            \exp_not:N \else
+              \exp_not:V \l__zmm_tmp_tl
+            \exp_not:N \fi
+          }
+      }
+    \str_if_empty:NF \l__zmm_node_anchor_str
+      {
+        \tl_put_left:Ne \l__zmm_tmp_tl
+          {
+            \exp_not:N \ifdefined \exp_not:N \hypertarget
+              \exp_not:N \hypertarget { \l__zmm_node_anchor_str } {}
+            \exp_not:N \fi
+          }
+      }
+    \str_if_empty:NF \l__zmm_node_label_str
+      {
+        \tl_put_right:Ne \l__zmm_tmp_tl
+          { \exp_not:N \label { \l__zmm_node_label_str } }
+      }
+
+    % Stack unwinding for parent resolution
+    \bool_set_true:N \l__zmm_popping_bool
+    \bool_while_do:Nn \l__zmm_popping_bool
+      {
+        \seq_if_empty:NTF \l__zmm_stack_lv_seq
+          { \bool_set_false:N \l__zmm_popping_bool }
+          {
+            \int_compare:nNnTF { \seq_item:Nn \l__zmm_stack_lv_seq { -1 } } < { \l__zmm_node_level_int }
+              { \bool_set_false:N \l__zmm_popping_bool }
+              {
+                \seq_pop_right:NN \l__zmm_stack_lv_seq \l__zmm_pop_tl
+                \seq_pop_right:NN \l__zmm_stack_id_seq \l__zmm_pop_tl
+              }
+          }
+      }
+    \seq_if_empty:NTF \l__zmm_stack_id_seq
+      { \int_zero:N \l__zmm_parent_int }
+      { \int_set:Nn \l__zmm_parent_int { \seq_item:Nn \l__zmm_stack_id_seq { -1 } } }
+
+    \prop_put:Nee \l__zmm_ir_level_prop  { \int_use:N \l__zmm_count_int } { \int_use:N \l__zmm_node_level_int }
+    \prop_put:Nee \l__zmm_ir_parent_prop { \int_use:N \l__zmm_count_int } { \int_use:N \l__zmm_parent_int }
+    \prop_put:Nee \l__zmm_ir_text_prop   { \int_use:N \l__zmm_count_int } { \exp_not:V \l__zmm_tmp_tl }
+    \prop_put:Nee \l__zmm_ir_opts_prop   { \int_use:N \l__zmm_count_int } { \exp_not:V \l__zmm_node_opts_clist }
+    \prop_put:Nee \l__zmm_ir_id_prop     { \int_use:N \l__zmm_count_int } { \l__zmm_node_id_str }
+
+    \__zmm_seq_ensure_and_push:ee { \int_use:N \l__zmm_parent_int } { \int_use:N \l__zmm_count_int }
+    \seq_put_right:Ne \l__zmm_stack_id_seq { \int_use:N \l__zmm_count_int }
+    \seq_put_right:Ne \l__zmm_stack_lv_seq { \int_use:N \l__zmm_node_level_int }
+  }
+\cs_generate_variant:Nn \__zmm_ir_add_node:nnn { nVV }
+
+\cs_new_protected:Npn \__zmm_ir_add_link:nnn #1#2#3
+  {
+    \tl_clear:N    \l__zmm_link_label_tl
+    \tl_set:Nn     \l__zmm_link_lpos_tl { midway, above, font=\scriptsize }
+    \clist_clear:N \l__zmm_link_opts_clist
+    \tl_if_blank:nF { #1 }
+      { \keys_set:nn { ztikz / mindmap / link } { #1 } }
+    \tl_if_empty:NTF \l__zmm_link_label_tl
+      {
+        \seq_put_right:Ne \l__zmm_links_seq
+          {
+            \exp_not:N \draw [ \exp_not:V \l__zmm_link_opts_clist ]
+              ( \tl_to_str:n { #2 } )~to~( \tl_to_str:n { #3 } );
+          }
+      }
+      {
+        \seq_put_right:Ne \l__zmm_links_seq
+          {
+            \exp_not:N \draw [ \exp_not:V \l__zmm_link_opts_clist ]
+              ( \tl_to_str:n { #2 } )~to~
+              node [ \exp_not:V \l__zmm_link_lpos_tl ] { \exp_not:V \l__zmm_link_label_tl }~
+              ( \tl_to_str:n { #3 } );
+          }
+      }
+  }
+
+% Layer 1: Bracket-free Scheme A top-level scanner (\0..\6, \zbranch, \zmindmaplink)
+\quark_new:N \q__zmm_stop
+\bool_new:N  \l__zmm_open_bool
+\int_new:N   \l__zmm_cur_lv_int
+\tl_new:N    \l__zmm_cur_kv_tl
+\tl_new:N    \l__zmm_cur_text_tl
+
+% Sentinel commands used only for meaning comparison inside zmindmap body
+\cs_new_protected:Npn \__zmm_cmd_zero:   { __zmm_0 }
+\cs_new_protected:Npn \__zmm_cmd_one:    { __zmm_1 }
+\cs_new_protected:Npn \__zmm_cmd_two:    { __zmm_2 }
+\cs_new_protected:Npn \__zmm_cmd_three:  { __zmm_3 }
+\cs_new_protected:Npn \__zmm_cmd_four:   { __zmm_4 }
+\cs_new_protected:Npn \__zmm_cmd_five:   { __zmm_5 }
+\cs_new_protected:Npn \__zmm_cmd_six:    { __zmm_6 }
+\cs_new_protected:Npn \zbranch           { __zmm_branch }
+\cs_new_protected:Npn \zmindmaplink      { __zmm_link }
+
+\cs_new_protected:Npn \__zmm_flush_cur:
+  {
+    \bool_if:NT \l__zmm_open_bool
+      {
+        \__zmm_ir_add_node:nVV
+          { \l__zmm_cur_lv_int } \l__zmm_cur_kv_tl \l__zmm_cur_text_tl
+        \bool_set_false:N \l__zmm_open_bool
+        \tl_clear:N \l__zmm_cur_kv_tl
+        \tl_clear:N \l__zmm_cur_text_tl
+      }
+  }
+
+\cs_new_protected:Npn \__zmm_start_level:nn #1#2
+  {
+    \__zmm_flush_cur:
+    \int_set:Nn \l__zmm_cur_lv_int { #1 }
+    \tl_set:Nn  \l__zmm_cur_kv_tl  { #2 }
+    \tl_clear:N \l__zmm_cur_text_tl
+    \bool_set_true:N \l__zmm_open_bool
+    \__zmm_scan_next:
+  }
+
+\NewDocumentCommand \__zmm_consume_lv:n { m !O{} }
+  { \__zmm_start_level:nn { #1 } { #2 } }
+
+\NewDocumentCommand \__zmm_consume_branch: { O{} }
+  {
+    \__zmm_flush_cur:
+    % Default level for \zbranch if omitted: parent level + 1 (or 1)
+    \seq_if_empty:NTF \l__zmm_stack_lv_seq
+      { \int_set:Nn \l__zmm_node_level_int { 1 } }
+      { \int_set:Nn \l__zmm_node_level_int { \seq_item:Nn \l__zmm_stack_lv_seq { -1 } + 1 } }
+    \keys_set:nn { ztikz / mindmap / node } { #1 }
+    \int_set_eq:NN \l__zmm_cur_lv_int \l__zmm_node_level_int
+    \tl_set:Nn  \l__zmm_cur_kv_tl  { #1 }
+    \tl_clear:N \l__zmm_cur_text_tl
+    \bool_set_true:N \l__zmm_open_bool
+    \__zmm_scan_next:
+  }
+
+\NewDocumentCommand \__zmm_consume_link: { O{} m m }
+  {
+    \__zmm_flush_cur:
+    \__zmm_ir_add_link:nnn { #1 } { #2 } { #3 }
+    \__zmm_scan_next:
+  }
+
+\cs_new_protected:Npn \__zmm_grab_group:n #1
+  {
+    \bool_if:NT \l__zmm_open_bool
+      { \tl_put_right:Nn \l__zmm_cur_text_tl { { #1 } } }
+    \__zmm_scan_next:
+  }
+
+\cs_new_protected:Npn \__zmm_grab_token:N #1
+  {
+    \bool_if:NT \l__zmm_open_bool
+      { \tl_put_right:Nn \l__zmm_cur_text_tl { #1 } }
+    \__zmm_scan_next:
+  }
+
+\cs_new_protected:Npn \__zmm_grab_space:
+  {
+    \bool_if:NT \l__zmm_open_bool
+      { \tl_put_right:NV \l__zmm_cur_text_tl \c_space_tl }
+    \__zmm_scan_next:
+  }
+
+\cs_new_protected:Npn \__zmm_dispatch_token:N #1
+  {
+    \token_case_meaning:NnF #1
+      {
+        \q__zmm_stop      { \__zmm_flush_cur: }
+        \__zmm_cmd_zero:  { \__zmm_consume_lv:n { 0 } }
+        \__zmm_cmd_one:   { \__zmm_consume_lv:n { 1 } }
+        \__zmm_cmd_two:   { \__zmm_consume_lv:n { 2 } }
+        \__zmm_cmd_three: { \__zmm_consume_lv:n { 3 } }
+        \__zmm_cmd_four:  { \__zmm_consume_lv:n { 4 } }
+        \__zmm_cmd_five:  { \__zmm_consume_lv:n { 5 } }
+        \__zmm_cmd_six:   { \__zmm_consume_lv:n { 6 } }
+        \zbranch          { \__zmm_consume_branch: }
+        \zmindmaplink     { \__zmm_consume_link: }
+      }
+      { \__zmm_grab_token:N #1 }
+  }
+
+\cs_new_protected:Npn \__zmm_scan_next:
+  {
+    \peek_meaning_remove:NTF \c_space_token
+      { \__zmm_grab_space: }
+      {
+        \peek_catcode:NTF \c_group_begin_token
+          { \__zmm_grab_group:n }
+          { \__zmm_dispatch_token:N }
+      }
+  }
+
+\cs_new_protected:Npn \__zmm_parse_body_live:n #1
+  {
+    \bool_set_false:N \l__zmm_open_bool
+    \tl_clear:N \l__zmm_cur_kv_tl
+    \tl_clear:N \l__zmm_cur_text_tl
+    \cs_set_eq:cN { 0 } \__zmm_cmd_zero:
+    \cs_set_eq:cN { 1 } \__zmm_cmd_one:
+    \cs_set_eq:cN { 2 } \__zmm_cmd_two:
+    \cs_set_eq:cN { 3 } \__zmm_cmd_three:
+    \cs_set_eq:cN { 4 } \__zmm_cmd_four:
+    \cs_set_eq:cN { 5 } \__zmm_cmd_five:
+    \cs_set_eq:cN { 6 } \__zmm_cmd_six:
+    \__zmm_scan_next: #1 \q__zmm_stop
+  }
+
+% Layer 2: IR -> forest bracket tree serializer
+\tl_new:N \l__zmm_out_tl
+\tl_new:N \l__zmm_for_tree_tl
+\tl_new:N \l__zmm_level_styles_out_tl
+
+\cs_new_protected:Npn \__zmm_emit_level_style:nn #1#2
+  {
+    \tl_put_right:Nn \l__zmm_level_styles_out_tl
+      { ,~where~level={#1}{#2}{} }
+  }
+\cs_new_protected:Npn \__zmm_emit_level_style_flag:n #1 { }
+
+\cs_new_protected:Npn \__zmm_serialize_subtree:nN #1#2
+  {
+    \tl_put_right:Nn #2 { [ }
+    \tl_put_right:Ne #2 { { \prop_item:Nn \l__zmm_ir_text_prop { #1 } } }
+    \tl_set:Ne \l__zmm_tmp_tl { \prop_item:Nn \l__zmm_ir_opts_prop { #1 } }
+    \tl_if_empty:NF \l__zmm_tmp_tl
+      { \tl_put_right:Ne #2 { ,~ \exp_not:V \l__zmm_tmp_tl } }
+    \seq_if_exist:cT { l__zmm_ch_#1_seq }
+      {
+        \seq_map_inline:cn { l__zmm_ch_#1_seq }
+          { \__zmm_serialize_subtree:nN { ##1 } #2 }
+      }
+    \tl_put_right:Nn #2 { ] }
+  }
+
+\cs_new_protected:Npn \zmindmap_ir_serialize:N #1
+  {
+    \tl_clear:N #1
+    \tl_clear:N \l__zmm_for_tree_tl
+    \str_case:Vn \l__zmm_grow_str
+      {
+        { east }   { \tl_put_right:Nn \l__zmm_for_tree_tl { grow'=0,~anchor=west,~parent~anchor=east,~child~anchor=west } }
+        { west }   { \tl_put_right:Nn \l__zmm_for_tree_tl { grow'=180,~anchor=east,~parent~anchor=west,~child~anchor=east } }
+        { south }  { \tl_put_right:Nn \l__zmm_for_tree_tl { grow'=270,~anchor=north,~parent~anchor=south,~child~anchor=north } }
+        { north }  { \tl_put_right:Nn \l__zmm_for_tree_tl { grow'=90,~anchor=south,~parent~anchor=north,~child~anchor=south } }
+        { radial } { \tl_put_right:Nn \l__zmm_for_tree_tl { grow'=0,~calign=center } }
+      }
+    \tl_put_right:Ne \l__zmm_for_tree_tl
+      {
+        ,~l~sep=\dim_use:N \l__zmm_level_sep_dim,
+        ~s~sep=\dim_use:N \l__zmm_sibling_sep_dim
+      }
+    \str_case:Vn \l__zmm_edge_type_str
+      {
+        { forked } { }
+        { curved }
+          {
+            \dim_set:Nn \l__zmm_ctrl_dim { \l__zmm_level_sep_dim / 2 }
+            \str_case:Vn \l__zmm_grow_str
+              {
+                { east }   { \tl_put_right:Ne \l__zmm_for_tree_tl { ,~edge~path'={(!u.parent~anchor)~..~controls~+(\dim_use:N \l__zmm_ctrl_dim,0)~and~+(-\dim_use:N \l__zmm_ctrl_dim,0)~..~(.child~anchor)} } }
+                { west }   { \tl_put_right:Ne \l__zmm_for_tree_tl { ,~edge~path'={(!u.parent~anchor)~..~controls~+(-\dim_use:N \l__zmm_ctrl_dim,0)~and~+(\dim_use:N \l__zmm_ctrl_dim,0)~..~(.child~anchor)} } }
+                { south }  { \tl_put_right:Ne \l__zmm_for_tree_tl { ,~edge~path'={(!u.parent~anchor)~..~controls~+(0,-\dim_use:N \l__zmm_ctrl_dim)~and~+(0,\dim_use:N \l__zmm_ctrl_dim)~..~(.child~anchor)} } }
+                { north }  { \tl_put_right:Ne \l__zmm_for_tree_tl { ,~edge~path'={(!u.parent~anchor)~..~controls~+(0,\dim_use:N \l__zmm_ctrl_dim)~and~+(0,-\dim_use:N \l__zmm_ctrl_dim)~..~(.child~anchor)} } }
+                { radial } { \tl_put_right:Ne \l__zmm_for_tree_tl { ,~edge~path'={(!u.parent~anchor)~..~controls~+(\dim_use:N \l__zmm_ctrl_dim,0)~and~+(-\dim_use:N \l__zmm_ctrl_dim,0)~..~(.child~anchor)} } }
+              }
+          }
+        { straight } { }
+      }
+    \tl_if_empty:NF \l__zmm_node_style_tl
+      { \tl_put_right:Ne \l__zmm_for_tree_tl { ,~ \exp_not:V \l__zmm_node_style_tl } }
+    \tl_put_right:Ne #1 { for~tree={ \exp_not:V \l__zmm_for_tree_tl } }
+
+    % Forked edges (forest edges library preamble key)
+    \str_if_eq:VnT \l__zmm_edge_type_str { forked }
+      { \tl_put_right:Nn #1 { ,~forked~edges } }
+
+    % Level styles
+    \tl_if_empty:NF \l__zmm_level_style_tl
+      {
+        \tl_clear:N \l__zmm_level_styles_out_tl
+        \exp_args:NNNV \keyval_parse:NNn
+          \__zmm_emit_level_style_flag:n
+          \__zmm_emit_level_style:nn
+          \l__zmm_level_style_tl
+        \tl_put_right:NV #1 \l__zmm_level_styles_out_tl
+      }
+
+    % Raw forest-opts passthrough
+    \tl_if_empty:NF \l__zmm_forest_opts_tl
+      { \tl_put_right:Ne #1 { ,~ \exp_not:V \l__zmm_forest_opts_tl } }
+
+    % Tree body: single root if ch_0 has 1 item and it's level 0; else wrap in root/phantom
+    \seq_if_exist:cTF { l__zmm_ch_0_seq }
+      {
+        \bool_if:nTF
+          {
+            \int_compare_p:nNn { \seq_count:c { l__zmm_ch_0_seq } } = { 1 }
+            && \int_compare_p:nNn
+                 { \prop_item:Ne \l__zmm_ir_level_prop { \seq_item:cn { l__zmm_ch_0_seq } { 1 } } }
+                 = { 0 }
+          }
+          {
+            \exp_args:Ne \__zmm_serialize_subtree:nN
+              { \seq_item:cn { l__zmm_ch_0_seq } { 1 } } #1
+          }
+          {
+            \tl_if_empty:NTF \l__zmm_root_tl
+              { \tl_put_right:Nn #1 { [,~phantom } }
+              { \tl_put_right:Ne #1 { [ { \exp_not:V \l__zmm_root_tl } } }
+            \seq_map_inline:cn { l__zmm_ch_0_seq }
+              { \__zmm_serialize_subtree:nN { ##1 } #1 }
+            \tl_put_right:Nn #1 { ] }
+          }
+      }
+      {
+        \tl_put_right:Ne #1 { [ { \exp_not:V \l__zmm_root_tl } ] }
+      }
+
+    % Cross-branch links: native forest syntax places TikZ \draw after the root closing ']'
+    \seq_if_empty:NF \l__zmm_links_seq
+      {
+        \seq_map_inline:Nn \l__zmm_links_seq
+          { \tl_put_right:Nn #1 { ~ ##1 } }
+      }
+  }
+
+% Layer 3: Public environment zmindmap
+\cs_new_protected:Npn \__zmm_init_defaults:
+  {
+    \tl_clear:N  \l__zmm_root_tl
+    \str_set:Nn  \l__zmm_grow_str { east }
+    \str_set:Nn  \l__zmm_edge_type_str { forked }
+    \dim_set:Nn  \l__zmm_level_sep_dim { 10mm }
+    \dim_set:Nn  \l__zmm_sibling_sep_dim { 3mm }
+    \tl_set:Nn   \l__zmm_node_style_tl { rounded~corners=3pt, draw=black!55, fill=white, inner~sep=4pt }
+    \tl_clear:N  \l__zmm_level_style_tl
+    \tl_clear:N  \l__zmm_forest_opts_tl
+    \bool_set_false:N \l__zmm_dry_run_bool
+  }
+
+\cs_new_protected:Npn \__zmm_run_forest:n #1
+  { \begin{forest} #1 \end{forest} }
+
+\cs_new_protected:Npn \__zmm_emit_forest:N #1
+  {
+    \tl_gset_eq:NN \g_zmindmap_last_forest_tl #1
+    \bool_if:NF \l__zmm_dry_run_bool
+      {
+        \bool_if:NTF \g__zmm_forest_loaded_bool
+          { \exp_args:NV \__zmm_run_forest:n #1 }
+          { \msg_error:nn { ztikz } { mindmap-no-forest } }
+      }
+  }
+
+\NewDocumentEnvironment { zmindmap } { O{} +b }
+  {
+    \group_begin:
+      \__zmm_init_defaults:
+      \__zmm_ir_reset:
+      \keys_set:nn { ztikz / mindmap } { #1 }
+      \__zmm_parse_body_live:n { #2 }
+      \zmindmap_ir_serialize:N \l__zmm_out_tl
+      \__zmm_emit_forest:N \l__zmm_out_tl
+    \group_end:
+  }
+  { }
+
+% Optional decoupled TOC adapter: \zmindmapfromtoc
+\prop_const_from_keyval:Nn \c__zmm_toc_rank_prop
+  {
+    part          = 1,
+    chapter       = 2,
+    section       = 3,
+    subsection    = 4,
+    subsubsection = 5,
+    paragraph     = 6,
+    subparagraph  = 7,
+  }
+\seq_new:N \l__zmm_toc_raw_seq
+\int_new:N \l__zmm_toc_min_rank_int
+
+\cs_new_protected:Npn \__zmm_toc_strip_numberline:nN #1#2
+  {
+    \tl_set:Nn #2 { #1 }
+    \tl_if_head_eq_meaning:nNT { #1 } \numberline
+      { \__zmm_toc_do_strip:wN #1 \q_stop #2 }
+  }
+\cs_new_protected:Npn \__zmm_toc_do_strip:wN #1#2#3 \q_stop #4
+  { \tl_set:Nn #4 { #3 } }
+
+\cs_new_protected:Npn \__zmm_toc_collect_line:nnnn #1#2#3#4
+  {
+    \prop_get:NnNT \c__zmm_toc_rank_prop { #1 } \l__zmm_tmp_tl
+      {
+        \int_compare:nNnT { \l__zmm_tmp_tl } < { \l__zmm_toc_min_rank_int }
+          { \int_set:Nn \l__zmm_toc_min_rank_int { \l__zmm_tmp_tl } }
+        \__zmm_toc_strip_numberline:nN { #2 } \l__zmm_cur_text_tl
+        \seq_put_right:Ne \l__zmm_toc_raw_seq
+          { { \l__zmm_tmp_tl } { \exp_not:V \l__zmm_cur_text_tl } { \tl_to_str:n { #4 } } }
+      }
+  }
+
+\cs_new_protected:Npn \__zmm_toc_feed_entry:nnn #1#2#3
+  {
+    \int_set:Nn \l__zmm_cur_lv_int { #1 - \l__zmm_toc_min_rank_int + 1 }
+    \tl_if_blank:nTF { #3 }
+      { \tl_clear:N \l__zmm_cur_kv_tl }
+      { \tl_set:Ne \l__zmm_cur_kv_tl { link = { #3 } } }
+    \tl_set:Nn \l__zmm_cur_text_tl { #2 }
+    \__zmm_ir_add_node:nVV { \l__zmm_cur_lv_int } \l__zmm_cur_kv_tl \l__zmm_cur_text_tl
+  }
+
+\cs_new_protected:Npn \zmindmap_from_toc_file:nnn #1#2#3
+  {
+    % #1 = mindmap opts, #2 = root title, #3 = toc file path
+    \group_begin:
+      \__zmm_init_defaults:
+      \__zmm_ir_reset:
+      \tl_set:Nn \l__zmm_root_tl { #2 }
+      \keys_set:nn { ztikz / mindmap } { #1 }
+      \seq_clear:N \l__zmm_toc_raw_seq
+      \int_set:Nn \l__zmm_toc_min_rank_int { 99 }
+      \file_if_exist:nT { #3 }
+        {
+          \group_begin:
+            \cs_set_protected:Npn \contentsline ##1##2##3##4
+              { \__zmm_toc_collect_line:nnnn { ##1 } { ##2 } { ##3 } { ##4 } }
+            \file_input:n { #3 }
+            \seq_gset_eq:NN \g__zmm_toc_transfer_seq \l__zmm_toc_raw_seq
+            \int_gset_eq:NN \g__zmm_toc_min_transfer_int \l__zmm_toc_min_rank_int
+          \group_end:
+          \int_set_eq:NN \l__zmm_toc_min_rank_int \g__zmm_toc_min_transfer_int
+          \seq_map_inline:Nn \g__zmm_toc_transfer_seq
+            { \__zmm_toc_feed_entry:nnn ##1 }
+        }
+      \zmindmap_ir_serialize:N \l__zmm_out_tl
+      \__zmm_emit_forest:N \l__zmm_out_tl
+    \group_end:
+  }
+\seq_new:N \g__zmm_toc_transfer_seq
+\int_new:N \g__zmm_toc_min_transfer_int
+
+\NewDocumentCommand \zmindmapfromtoc { O{} m }
+  { \zmindmap_from_toc_file:nnn { #1 } { #2 } { \c_sys_jobname_str .toc } }

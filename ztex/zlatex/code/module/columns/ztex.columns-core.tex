@@ -1,0 +1,627 @@
+% This is file 'ztex.columns-core.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { columns } { core }
+  { 2026/12/10 } { Native~multi-column~output~engine }
+
+\int_step_inline:nn { 10 } { \box_new:c { g__zcol_col_#1_box } }
+\box_new:N \g__zcol_partial_page_box
+\box_new:N \l__zcol_title_box
+\box_new:N \l__zcol_capture_box
+\box_new:N \g__zcol_capture_box
+\box_new:N \l__zcol_sentinel_box
+\newtoks \g__zcol_saved_output_toks
+\hook_new:n { ztex / columns / enter }
+\int_new:N \l__zcol_count_int
+\dim_new:N \l__zcol_total_width_dim
+\dim_new:N \l__zcol_colwidth_dim
+\dim_new:N \l__zcol_capacity_dim
+\dim_new:N \l__zcol_avail_dim
+\bool_new:N \l__zcol_star_bool
+\bool_new:N \l__zcol_boxed_bool
+\bool_new:N \g__zcol_exit_boxed_bool
+\box_new:N \l__zcol_boxed_body_box
+\box_new:N \l__zcol_boxed_trial_box
+\box_new:N \l__zcol_boxed_tmp_box
+\dim_new:N \l__zcol_boxed_lo_dim
+\dim_new:N \l__zcol_boxed_hi_dim
+\dim_new:N \l__zcol_boxed_mid_dim
+\dim_new:N \g__zcol_boxed_lua_hi_dim
+\bool_new:N \l__zcol_collected_bool
+\bool_new:N \g__zcol_end_bool
+\bool_new:N \g__zcol_end_requested_bool
+\bool_new:N \g__zcol_pending_bool
+\bool_new:N \l__zcol_boundary_bool
+\tl_new:N \g__zcol_pending_tl
+\skip_new:N \g__zcol_before_skip
+\skip_new:N \g__zcol_after_skip
+\skip_new:N \g__zcol_exit_after_skip
+\dim_new:N \g__zcol_exit_post_space_dim
+
+\cs_new_protected:Npn \__zcol_row_output: { \__zcol_assemble_row: }
+\cs_new_protected:Npn \__zcol_outer_capacity: { }
+
+\cs_new_protected:Npn \__zcol_guard_entry:
+  {
+    \bool_if:NT \l_ztex_columns_active_bool
+      { \zlog_fatal:nnn { columns } { context } { nested~zcolumns } }
+    \zbox_if_multicol:T
+      { \zlog_fatal:nnn { columns } { context } { zcolumns~inside~multicols } }
+    \bool_if:nT
+      {
+        !\l__zcol_frame_active_bool
+        && \str_if_eq_p:Vn \l__zframe_state_str { collecting }
+        && \l__zframe_breakable_bool
+      }
+      {
+        \zlog_fatal:nnn { columns } { context }
+          { zcolumns~inside~breakable~zframed }
+      }
+  }
+
+\cs_new_protected:Npn \zcolumns_begin:nnn #1#2#3
+  {
+    \par
+    \__zcol_guard_entry:
+    \keys_set:nn { ztex / columns } { #1 }
+    \__zcol_set_count:n { #2 }
+    \bool_set:Nn \l__zcol_star_bool { #3 }
+    \dim_set:Nn \l__zcol_total_width_dim { \linewidth }
+    \mode_if_inner:TF
+      { \__zcol_boxed_begin: }
+      {
+        \bool_set_false:N \l__zcol_boxed_bool
+        \addvspace { \l__zcol_before_skip }
+        \__zcol_prepare_prefix:
+        \__zcol_enter_collection:
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_set_count:n #1
+  {
+    \int_set:Nn \l__zcol_count_int { #1 }
+    \bool_if:nT
+      {
+        \int_compare_p:nNn { \l__zcol_count_int } < { 1 }
+        || \int_compare_p:nNn { \l__zcol_count_int } > { 10 }
+      }
+      {
+        \zlog_error:nnn { columns } { invalid-count } { #1 }
+        \int_set:Nn \l__zcol_count_int
+          { \int_max:nn { 1 } { \int_min:nn { 10 } { \l__zcol_count_int } } }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_prepare_prefix:
+  {
+    \box_gclear:N \g__zcol_partial_page_box
+    \__zcol_build_title_box:
+    \bool_if:nTF
+      {
+        \dim_compare_p:nNn { \pagetotal } > { 0pt }
+        || !\box_if_empty_p:N \footins
+      }
+      {
+        \group_begin:
+          \output = { \__zcol_capture_prefix: }
+          \penalty -10001 \relax
+        \group_end:
+      }
+      {
+        \box_if_empty:NF \l__zcol_title_box
+          {
+            \box_gset_eq:NN \g__zcol_partial_page_box \l__zcol_title_box
+            \dim_gsub:Nn \@colroom
+              { \box_ht_plus_dp:N \g__zcol_partial_page_box }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_build_title_box:
+  {
+    \box_clear:N \l__zcol_title_box
+    \tl_if_empty:NF \l__zcol_title_tl
+      {
+        \vbox_set:Nn \l__zcol_title_box
+          {
+            \hsize = \l__zcol_total_width_dim
+            \linewidth = \hsize
+            \l__zcol_title_tl \par
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_capture_prefix:
+  {
+    \__zcol_pending_footnotes:
+    \vbox_gset:Nn \g__zcol_partial_page_box
+      { \vbox_unpack_drop:N \@cclv }
+    \dim_compare:nNnT
+      { \box_ht_plus_dp:N \g__zcol_partial_page_box } = { 0pt }
+      { \box_gclear:N \g__zcol_partial_page_box }
+    \__zcol_check_pre_space:
+    \box_if_empty:NF \l__zcol_title_box
+      {
+        \vbox_gset:Nn \g__zcol_partial_page_box
+          {
+            \vbox_unpack_drop:N \g__zcol_partial_page_box
+            \vbox_unpack_drop:N \l__zcol_title_box
+          }
+      }
+    \dim_gsub:Nn \@colroom { \box_ht_plus_dp:N \g__zcol_partial_page_box }
+  }
+
+\cs_new_protected:Npn \__zcol_check_pre_space:
+  {
+    \dim_set:Nn \l__zcol_avail_dim
+      {
+        \@colroom
+        - \box_ht_plus_dp:N \g__zcol_partial_page_box
+        - \box_ht_plus_dp:N \g__zcol_page_pending_box
+      }
+    \box_if_empty:NF \g__zcol_page_pending_box
+      { \dim_sub:Nn \l__zcol_avail_dim { \skip\footins } }
+    \bool_if:nT
+      {
+        !\box_if_empty_p:N \g__zcol_partial_page_box
+        && \dim_compare_p:nNn { \l__zcol_avail_dim }
+             < { \l__zcol_pre_space_dim + \box_ht_plus_dp:N \l__zcol_title_box }
+      }
+      { \__zcol_ship_prefix_page: }
+  }
+
+\cs_new_protected:Npn \__zcol_ship_prefix_page:
+  {
+    \box_if_empty:NF \g__zcol_page_pending_box
+      {
+        \box_gset_eq:NN \footins \g__zcol_page_pending_box
+        \box_gclear:N \g__zcol_page_pending_box
+      }
+    \setbox\@cclv \vbox { \vbox_unpack_drop:N \g__zcol_partial_page_box }
+    \@makecol \@outputpage
+    \__zcol_reset_page_state:
+  }
+
+\cs_new_protected:Npn \__zcol_reset_page_state:
+  {
+    \global\@colroom = \@colht
+    \global\@mparbottom = 0pt
+    \global\@textfloatsheight = 0pt
+    \@startcolumn
+    \@whilesw \if@fcolmade \fi
+      { \@outputpage \global\@colroom = \@colht \@startcolumn }
+  }
+
+\cs_new_protected:Npn \__zcol_setup_col_dims:
+  {
+    \dim_set:Nn \l__zcol_colwidth_dim
+      {
+        (\l__zcol_total_width_dim
+          - \l__zcol_sep_dim * (\l__zcol_count_int - 1))
+        / \l__zcol_count_int
+      }
+    \hsize = \l__zcol_colwidth_dim
+    \linewidth = \hsize
+    \columnwidth = \hsize
+    \columnsep = \l__zcol_sep_dim
+  }
+
+\cs_new_protected:Npn \__zcol_enter_collection:
+  {
+    \seq_if_empty:NF \g__zcol_records_seq
+      { \zlog_fatal:nn { columns } { stalled } }
+    \__zcol_setup_col_dims:
+    \bool_set_true:N \l_ztex_columns_active_bool
+    \bool_set_true:N \l__zframe_columns_active_bool
+    \int_set_eq:NN \l__zframe_columns_count_int \l__zcol_count_int
+    \bool_gset_false:N \g__zcol_end_bool
+    \bool_gset_false:N \g__zcol_end_requested_bool
+    \bool_gset_false:N \g__zcol_pending_bool
+    \dim_set:Nn \l__zcol_topskip_dim { \topskip }
+    \__zcol_page_prepare:
+    \__zcol_init_col_marks:
+    \topskip = 0pt
+    \tex_savingvdiscards:D = 1 \scan_stop:
+    \__zcol_set_collection_vsize:
+    \global\g__zcol_saved_output_toks = \output
+    \output = { \__zcol_output: }
+    \__zcol_bind_footnote:
+    \hook_use:n { ztex / columns / enter }
+    \ignorespaces
+  }
+
+\cs_new_protected:Npn \__zcol_bind_footnote:
+  {
+    \RenewDocumentCommand \footnote { o +m }
+      { \__zcol_ordinary_note:nn { ##1 } { ##2 } }
+  }
+
+\cs_new_protected:Npn \__zcol_set_collection_vsize:
+  {
+    \dim_set:Nn \l__zcol_avail_dim
+      { \dim_max:nn { 1pt } { \@colroom } }
+    \dim_gset:Nn \vsize
+      { \dim_min:nn { 0.5\c_max_dim } { \l__zcol_avail_dim * \l__zcol_count_int } }
+  }
+
+\cs_new_protected:Npn \zcolumns_end:
+  {
+    \par
+    \skip_gset_eq:NN \g__zcol_exit_after_skip \l__zcol_after_skip
+    \dim_gset_eq:NN \g__zcol_exit_post_space_dim \l__zcol_post_space_dim
+    \bool_gset_eq:NN \g__zcol_exit_boxed_bool \l__zcol_boxed_bool
+    \bool_if:NTF \l__zcol_boxed_bool
+      { \__zcol_boxed_end: }
+      {
+        \bool_gset_true:N \g__zcol_end_requested_bool
+        \__zcol_boundary:
+        \__zcol_page_end:
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_after_exit:
+  {
+    \bool_if:NF \g__zcol_exit_boxed_bool
+      {
+        \box_if_empty:NF \footins
+          { \insert\footins { \vbox_unpack_drop:N \footins } }
+        \dim_compare:nNnTF { \pagegoal } = { \maxdimen }
+          { \global\vsize = \@colroom }
+          {
+            \dim_compare:nNnT
+              { \pagegoal - \pagetotal } < { \g__zcol_exit_post_space_dim }
+              { \newpage }
+          }
+        \addvspace { \g__zcol_exit_after_skip }
+      }
+    \prevdepth = 0pt
+  }
+
+\cs_new_protected:Npn \__zcol_boxed_begin:
+  {
+    \bool_set_true:N \l__zcol_boxed_bool
+    \__zcol_build_title_box:
+    \dim_set:Nn \l__zcol_colwidth_dim
+      {
+        (\l__zcol_total_width_dim
+          - \l__zcol_sep_dim * (\l__zcol_count_int - 1))
+        / \l__zcol_count_int
+      }
+    \bool_set_true:N \l_ztex_columns_active_bool
+    \vbox_set:Nw \l__zcol_boxed_body_box
+      \hsize = \l__zcol_colwidth_dim
+      \linewidth = \hsize
+      \columnwidth = \hsize
+      \columnsep = \l__zcol_sep_dim
+      \ignorespaces
+  }
+
+\cs_new_protected:Npn \__zcol_boxed_end:
+  {
+    \vbox_set_end:
+    \box_if_empty:NF \l__zcol_title_box
+      { \box_use_drop:N \l__zcol_title_box \nointerlineskip }
+    \box_if_empty:NF \l__zcol_boxed_body_box
+      {
+        \__zcol_boxed_find_height:
+        \__zcol_boxed_commit:n { \l__zcol_boxed_hi_dim }
+        \__zcol_assemble_row:
+        \sys_if_engine_luatex:T { \lua_now:n { ztex_columns.emit_hoisted() } }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_boxed_find_height:
+  {
+    \sys_if_engine_luatex:TF
+      { \__zcol_boxed_find_height_lua: }
+      { \__zcol_boxed_find_height_tex: }
+  }
+
+\cs_new_protected:Npn \__zcol_boxed_find_height_lua:
+  {
+    \dim_set:Nn \l__zcol_boxed_hi_dim
+      { \box_ht_plus_dp:N \l__zcol_boxed_body_box + \baselineskip }
+    \dim_set:Nn \l__zcol_boxed_mid_dim
+      { \box_ht_plus_dp:N \l__zcol_boxed_body_box / \l__zcol_count_int }
+    \group_begin:
+      \vbadness = 10000 \vfuzz = \maxdimen
+      \splittopskip = \topskip \splitmaxdepth = \maxdepth
+      \dim_gset:Nn \g__zcol_boxed_lua_hi_dim
+        {
+          \lua_now:e
+            {
+              tex.sprint(ztex_columns.balance_boxed(
+                \int_use:N \l__zcol_boxed_body_box,
+                \int_use:N \l__zcol_boxed_trial_box,
+                \int_use:N \l__zcol_count_int,
+                \int_eval:n { \l__zcol_boxed_mid_dim },
+                \int_eval:n { \l__zcol_boxed_hi_dim }))
+            }
+          sp
+        }
+    \group_end:
+    \dim_set_eq:NN \l__zcol_boxed_hi_dim \g__zcol_boxed_lua_hi_dim
+  }
+
+\cs_new_protected:Npn \__zcol_boxed_find_height_tex:
+  {
+    \dim_set:Nn \l__zcol_boxed_hi_dim
+      { \box_ht_plus_dp:N \l__zcol_boxed_body_box + \baselineskip }
+    \dim_set:Nn \l__zcol_boxed_mid_dim
+      { \box_ht_plus_dp:N \l__zcol_boxed_body_box / \l__zcol_count_int }
+    \__zcol_boxed_trial:n { \l__zcol_boxed_mid_dim }
+    \box_if_empty:NTF \l__zcol_boxed_trial_box
+      {
+        \dim_zero:N \l__zcol_boxed_lo_dim
+        \dim_set_eq:NN \l__zcol_boxed_hi_dim \l__zcol_boxed_mid_dim
+      }
+      { \dim_set_eq:NN \l__zcol_boxed_lo_dim \l__zcol_boxed_mid_dim }
+    \bool_while_do:nn
+      {
+        \dim_compare_p:nNn
+          { \l__zcol_boxed_hi_dim - \l__zcol_boxed_lo_dim } > { 1pt }
+      }
+      {
+        \dim_set:Nn \l__zcol_boxed_mid_dim
+          { (\l__zcol_boxed_lo_dim + \l__zcol_boxed_hi_dim) / 2 }
+        \__zcol_boxed_trial:n { \l__zcol_boxed_mid_dim }
+        \box_if_empty:NTF \l__zcol_boxed_trial_box
+          { \dim_set_eq:NN \l__zcol_boxed_hi_dim \l__zcol_boxed_mid_dim }
+          { \dim_set_eq:NN \l__zcol_boxed_lo_dim \l__zcol_boxed_mid_dim }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_boxed_trial:n #1
+  {
+    \group_begin:
+      \vbadness = 10000 \vfuzz = \maxdimen
+      \splittopskip = \topskip \splitmaxdepth = \maxdepth
+      \box_set_eq:NN \l__zcol_boxed_trial_box \l__zcol_boxed_body_box
+      \int_step_inline:nn { \l__zcol_count_int }
+        {
+          \box_if_empty:NF \l__zcol_boxed_trial_box
+            {
+              \setbox \l__zcol_boxed_tmp_box =
+                \vsplit \l__zcol_boxed_trial_box to #1
+            }
+        }
+      \box_gset_eq:NN \g__zcol_capture_box \l__zcol_boxed_trial_box
+    \group_end:
+    \box_set_eq:NN \l__zcol_boxed_trial_box \g__zcol_capture_box
+  }
+
+\cs_new_protected:Npn \__zcol_boxed_commit:n #1
+  {
+    \prop_gclear:N \g__zcol_col_nonempty_prop
+    \dim_set:Nn \l__zcol_height_dim { #1 }
+    \group_begin:
+      \vbadness = 10000 \vfuzz = \maxdimen
+      \splittopskip = \topskip \splitmaxdepth = \maxdepth
+      \int_step_inline:nn { \l__zcol_count_int }
+        {
+          \box_if_empty:NTF \l__zcol_boxed_body_box
+            { \vbox_gset_to_ht:cnn { g__zcol_col_##1_box } { #1 } { \vfil } }
+            {
+              \prop_gput:Nnn \g__zcol_col_nonempty_prop { ##1 } { 1 }
+              \setbox \l__zcol_boxed_tmp_box =
+                \vsplit \l__zcol_boxed_body_box to #1
+              \vbox_gset_to_ht:cnn { g__zcol_col_##1_box } { #1 }
+                { \vbox_unpack_drop:N \l__zcol_boxed_tmp_box \vfil }
+            }
+        }
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__zcol_boundary:
+  { \par \nointerlineskip \hbox { } \penalty -10007 \relax }
+
+\cs_new_eq:NN \__zcol_native_frame_begin:nn \zbox_frame_begin:nn
+\cs_new_eq:NN \__zcol_native_frame_end: \zbox_frame_end:
+
+\cs_set_protected:Npn \zbox_frame_begin:nn #1#2
+  {
+    \par
+    \bool_if:nTF { \l_ztex_columns_active_bool && !\mode_if_inner_p: }
+      {
+        \group_begin:
+          \__zframe_defaults:
+          \keys_set:nn { ztex / box / frame } { #1 }
+          \bool_if:NTF \l__zframe_breakable_bool
+            { \group_end: \__zcol_frame_begin:nn { #1 } { #2 } }
+            { \group_end: \__zcol_frame_atomic_begin:nn { #1 } { #2 } }
+      }
+      { \__zcol_frame_atomic_begin:nn { #1 } { #2 } }
+  }
+
+\cs_new_protected:Npn \__zcol_frame_atomic_begin:nn #1#2
+  {
+    \__zcol_native_frame_begin:nn { #1 } { #2 }
+    \bool_set_false:N \l__zcol_collected_bool
+  }
+
+\cs_new_protected:Npn \__zcol_frame_begin:nn #1#2
+  {
+    \__zframe_deferred_begin:nn { #1 } { #2 }
+    \bool_set_true:N \l__zcol_collected_bool
+    \cs_set_protected:Npn \zcolumnbreak
+      { \zlog_error:nnn { columns } { context } { zcolumnbreak~inside~a~frame } }
+  }
+
+\cs_set_protected:Npn \zbox_frame_end:
+  {
+    \bool_if:NTF \l__zcol_collected_bool
+      {
+        \__zframe_deferred_end:N \g__zcol_pending_tl
+        \bool_gset_true:N \g__zcol_pending_bool
+        \__zcol_boundary:
+        \nointerlineskip
+      }
+      { \__zcol_native_frame_end: }
+  }
+
+\cs_new_protected:Npn \__zcol_capture:
+  {
+    \bool_set:Nn \l__zcol_boundary_bool
+      { \int_compare_p:nNn { \outputpenalty } = { -10007 } }
+    \bool_if:nT { \l__zcol_boundary_bool && \g__zcol_end_requested_bool }
+      { \bool_gset_true:N \g__zcol_end_bool }
+    \vbox_set:Nn \l__zcol_capture_box
+      {
+        \tex_pagediscards:D
+        \vbox_unpack_drop:N \@cclv
+        \int_compare:nNnT { \outputpenalty } = { -10007 }
+          { \box_set_to_last:N \l__zcol_sentinel_box }
+      }
+    \__zcol_capture_pending_frame:
+    \int_compare:nNnT { \outputpenalty } = { -10005 }
+      { \__zcol_record:n { break } }
+  }
+
+\cs_new_protected:Npn \__zcol_capture_pending_frame:
+  {
+    \bool_if:nT { \l__zcol_boundary_bool && \g__zcol_pending_bool }
+      {
+        \group_begin:
+          \prop_get:NVN \g__zframe_deferred_view_prop
+            \g__zcol_pending_tl \l__zframe_deferred_view_tl
+          \globalcolorsfalse
+          \l__zframe_deferred_view_tl
+          \skip_gset:Nn \g__zcol_before_skip { \l__zframe_before_tl }
+          \skip_gset:Nn \g__zcol_after_skip { \l__zframe_after_tl }
+        \group_end:
+        \vbox_set:Nn \l__zcol_capture_box
+          {
+            \vbox_unpack_drop:N \l__zcol_capture_box
+            \addvspace { \g__zcol_before_skip }
+          }
+      }
+    \__zcol_append_box:N \l__zcol_capture_box
+    \bool_if:nT { \l__zcol_boundary_bool && \g__zcol_pending_bool }
+      {
+        \__zcol_append_frame:n { \g__zcol_pending_tl }
+        \vbox_set:Nn \l__zcol_capture_box { \vskip \g__zcol_after_skip }
+        \__zcol_append_box:N \l__zcol_capture_box
+        \bool_gset_false:N \g__zcol_pending_bool
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_output:
+  {
+    \int_compare:nNnT { \outputpenalty } < { -10000 }
+      {
+        \bool_lazy_and:nnT
+          { !\int_compare_p:nNn { \outputpenalty } = { -10007 } }
+          { !\int_compare_p:nNn { \outputpenalty } = { -10005 } }
+          { \zlog_error:nnn { columns } { context } { this~output~penalty } }
+      }
+    \box_if_empty:NF \footins
+      { \zlog_error:nnn { columns } { context } { unowned~page~insertions } }
+    \__zcol_capture:
+    \__zcol_drain:
+  }
+
+\cs_new_protected:Npn \__zcol_drain:
+  {
+    \dim_set:Nn \l__zcol_capacity_dim { \@colroom }
+    \__zcol_outer_capacity:
+    \__zcol_page_select:
+    \bool_if:NF \l__zcol_page_valid_bool
+      { \zlog_fatal:nn { columns } { page-space } }
+    \__zcol_page_progress:
+    \seq_if_empty:NTF \l__zcol_work_seq
+      { \__zcol_drain_empty: }
+      {
+        \__zcol_page_commit:
+        \__zcol_commit:
+        \__zcol_ship_full:
+        \__zcol_drain:
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_drain_empty:
+  {
+    \bool_if:nTF
+      { \g__zcol_end_bool && \box_if_empty_p:N \l__zcol_page_tail_box }
+      { \__zcol_finish: }
+      {
+        \bool_if:NTF \g__zcol_end_bool
+          {
+            \__zcol_page_commit:
+            \__zcol_commit:
+            \__zcol_ship_full:
+            \__zcol_drain:
+          }
+          { \__zcol_wait: }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_wait:
+  {
+    \int_compare:nNnTF { \outputpenalty } = { -10000 }
+      { \__zcol_page_commit: \__zcol_commit: \__zcol_ship_full: }
+      {
+        \global\vsize = \dim_max:nn { 1pt } { \l__zcol_free_dim }
+        \__zcol_cancel:
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_finish:
+  {
+    \bool_set_false:N \l__zcol_balancing_bool
+    \bool_set_false:N \l__zcol_final_ragged_bool
+    \bool_if:NF \l__zcol_star_bool { \__zcol_balance: }
+    \__zcol_page_commit:
+    \__zcol_commit:
+    \bool_set_true:N \l__zcol_allow_oversize_bool
+    \dim_gadd:Nn \@colroom { \box_ht_plus_dp:N \g__zcol_partial_page_box }
+    \global\output = \g__zcol_saved_output_toks
+    \global\vsize = \@colroom
+    \__zcol_handle_tail_marks:
+    \__zcol_collect_marks:
+    \vbox_unpack_drop:N \g__zcol_partial_page_box
+    \__zcol_row_output:
+    \__zcol_reinsert_marks:
+    \penalty 0 \relax
+  }
+
+\cs_new_protected:Npn \__zcol_ship_full:
+  {
+    \boxmaxdepth = \maxdimen
+    \__zcol_handle_full_marks:
+    \__zcol_collect_marks:
+    \setbox\@cclv \vbox
+      {
+        \vbox_unpack_drop:N \g__zcol_partial_page_box
+        \__zcol_row_output:
+        \__zcol_reinsert_marks:
+      }
+    \@makecol \@outputpage
+    \__zcol_reset_page_state:
+    \__zcol_set_collection_vsize:
+  }
+
+\NewDocumentCommand \zcolumnbreak { }
+  {
+    \bool_if:NT \l_ztex_columns_active_bool
+      { \par \penalty -10005 \relax }
+  }
+
+\NewDocumentEnvironment { zcolumns } { O{} m }
+  { \zcolumns_begin:nnn { #1 } { #2 } { \c_false_bool } }
+  { \zcolumns_end: \aftergroup \__zcol_after_exit: }
+
+\NewDocumentEnvironment { zcolumns* } { O{} m }
+  { \zcolumns_begin:nnn { #1 } { #2 } { \c_true_bool } }
+  { \zcolumns_end: \aftergroup \__zcol_after_exit: }

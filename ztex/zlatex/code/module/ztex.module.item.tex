@@ -1,8 +1,503 @@
-\ProvidesExplFile{ztex.module.item.tex}
-  {2025/07/05}{\ztex@versi@n}
-  {item~module~for~ztex}
+% This is file 'ztex.module.item.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_module:nnn { item } { 2026/12/02 }
+  { Declarative~list~engine~and~relative-unit~list~geometry }
+\ztex_require_deps:n
+  {
+    module = { log, font },
+  }
 
+% Neutral relative-unit list margins and penalties (no article.cls).
+\cs_new_protected:Npn \__zitem_init_margins:
+  {
+    \legacy_if:nTF { @twocolumn }
+      {
+        \dim_set:Nn \leftmargini  { 2em }
+        \dim_set:Nn \leftmarginv  { .5em }
+        \dim_set:Nn \leftmarginvi { .5em }
+      }
+      {
+        \dim_set:Nn \leftmargini  { 2.5em }
+        \dim_set:Nn \leftmarginv  { 1em }
+        \dim_set:Nn \leftmarginvi { 1em }
+      }
+    \dim_set:Nn \leftmargin    { \leftmargini }
+    \dim_set:Nn \leftmarginii  { 2.2em }
+    \dim_set:Nn \leftmarginiii { 1.87em }
+    \dim_set:Nn \leftmarginiv  { 1.7em }
+    \dim_set:Nn \labelsep      { .5em }
+    \dim_set:Nn \labelwidth    { \leftmargini - \labelsep }
+    \dim_set:Nn \tabbingsep    { \labelsep }
+    \cs_if_exist:NT \mathindent
+      { \skip_set:Nn \mathindent { \leftmargini } }
+  }
 
-%%%%%     item module for ztex     %%%%%
-\renewcommand{\labelitemii}{\(\circ\)}
-\renewcommand{\labelitemiii}{\(\diamond\)}
+\__zitem_init_margins:
+\@beginparpenalty -\@lowpenalty
+\@endparpenalty   -\@lowpenalty
+\@itempenalty     -\@lowpenalty
+
+% Size-independent relative-unit vertical spacing for LaTeX2e \@list*.
+\skip_gset:Nn \partopsep
+  { .25\baselineskip plus .1\baselineskip minus .1\baselineskip }
+
+\cs_gset_protected:Npn \@listI
+  {
+    \dim_set:Nn  \leftmargin { \leftmargini }
+    \skip_set:Nn \parsep
+      { .35\baselineskip plus .15\baselineskip minus .1\baselineskip }
+    \skip_set:Nn \topsep
+      { .65\baselineskip plus .2\baselineskip minus .3\baselineskip }
+    \skip_set:Nn \itemsep
+      { .35\baselineskip plus .15\baselineskip minus .1\baselineskip }
+  }
+\cs_gset_protected:Npn \__zitem_small_listi:
+  {
+    \dim_set:Nn  \leftmargin { \leftmargini }
+    \skip_set:Nn \parsep
+      { .2\baselineskip plus .1\baselineskip minus .1\baselineskip }
+    \skip_set:Nn \topsep
+      { .4\baselineskip plus .15\baselineskip minus .15\baselineskip }
+    \skip_set:Nn \itemsep { \parsep }
+  }
+\cs_gset_protected:Npn \__zitem_footnote_listi:
+  {
+    \dim_set:Nn  \leftmargin { \leftmargini }
+    \skip_set:Nn \parsep
+      { .2\baselineskip plus .1\baselineskip minus .1\baselineskip }
+    \skip_set:Nn \topsep
+      { .3\baselineskip plus .1\baselineskip minus .1\baselineskip }
+    \skip_set:Nn \itemsep { \parsep }
+  }
+\cs_gset_protected:Npn \@listii
+  {
+    \dim_set:Nn  \leftmargin { \leftmarginii }
+    \skip_set:Nn \parsep
+      { .2\baselineskip plus .1\baselineskip minus .1\baselineskip }
+    \skip_set:Nn \topsep
+      { .35\baselineskip plus .15\baselineskip minus .1\baselineskip }
+    \skip_set:Nn \itemsep { \parsep }
+  }
+\cs_gset_protected:Npn \@listiii
+  {
+    \dim_set:Nn  \leftmargin { \leftmarginiii }
+    \skip_set:Nn \topsep
+      { .2\baselineskip plus .1\baselineskip minus .1\baselineskip }
+    \skip_set:Nn \parsep  { \z@ }
+    \skip_set:Nn \itemsep { \topsep }
+  }
+\cs_gset_protected:Npn \@listiv  { \dim_set:Nn \leftmargin { \leftmarginiv } }
+\cs_gset_protected:Npn \@listv   { \dim_set:Nn \leftmargin { \leftmarginv } }
+\cs_gset_protected:Npn \@listvi  { \dim_set:Nn \leftmargin { \leftmarginvi } }
+
+\zfont_register_listi_callbacks:NN
+  \__zitem_small_listi: \__zitem_footnote_listi:
+\cs_gset_eq:NN \@listi \@listI
+\@listi
+
+% Declarative ConTeXt-style itemize registry and active state.
+\prop_new:N \g__zitem_parent_prop
+\tl_new:N   \l__zitem_symbol_tl
+\tl_new:N   \l__zitem_left_tl
+\tl_new:N   \l__zitem_right_tl
+\tl_new:N   \l__zitem_stopper_tl
+\tl_new:N   \l__zitem_counter_tl
+\int_new:N  \l__zitem_start_int
+\bool_new:N \l__zitem_continue_bool
+\tl_new:N   \l__zitem_margin_tl
+\tl_new:N   \l__zitem_width_tl
+\tl_new:N   \l__zitem_distance_tl
+\tl_new:N   \l__zitem_itemindent_tl
+\tl_new:N   \l__zitem_textindent_tl
+\tl_new:N   \l__zitem_align_tl
+\tl_new:N   \l__zitem_before_tl
+\tl_new:N   \l__zitem_after_tl
+\tl_new:N   \l__zitem_inbetween_tl
+\bool_new:N \l__zitem_packed_bool
+\bool_new:N \l__zitem_joinedup_bool
+\tl_new:N   \l__zitem_style_tl
+\tl_new:N   \l__zitem_color_tl
+\tl_new:N   \l__zitem_headstyle_tl
+\tl_new:N   \l__zitem_headcolor_tl
+\tl_new:N   \l__zitem_active_ctr_tl
+\int_new:N  \l__zitem_active_level_int
+\box_new:N  \l__zitem_tmp_box
+
+\ztex_keys_define:nn { item / active }
+  {
+    symbol     .tl_set:N   = \l__zitem_symbol_tl,
+    left       .tl_set:N   = \l__zitem_left_tl,
+    right      .tl_set:N   = \l__zitem_right_tl,
+    stopper    .tl_set:N   = \l__zitem_stopper_tl,
+    counter    .tl_set:N   = \l__zitem_counter_tl,
+    start      .int_set:N  = \l__zitem_start_int,
+    continue   .bool_set:N = \l__zitem_continue_bool,
+    continue   .default:n  = true,
+    margin     .tl_set:N   = \l__zitem_margin_tl,
+    width      .tl_set:N   = \l__zitem_width_tl,
+    distance   .tl_set:N   = \l__zitem_distance_tl,
+    itemindent .tl_set:N   = \l__zitem_itemindent_tl,
+    textindent .tl_set:N   = \l__zitem_textindent_tl,
+    align      .tl_set:N   = \l__zitem_align_tl,
+    before     .tl_set:N   = \l__zitem_before_tl,
+    after      .tl_set:N   = \l__zitem_after_tl,
+    inbetween  .tl_set:N   = \l__zitem_inbetween_tl,
+    packed     .bool_set:N = \l__zitem_packed_bool,
+    packed     .default:n  = true,
+    joinedup   .bool_set:N = \l__zitem_joinedup_bool,
+    joinedup   .default:n  = true,
+    style      .tl_set:N   = \l__zitem_style_tl,
+    color      .tl_set:N   = \l__zitem_color_tl,
+    headstyle  .tl_set:N   = \l__zitem_headstyle_tl,
+    headcolor  .tl_set:N   = \l__zitem_headcolor_tl,
+  }
+
+\cs_new_protected:Npn \__zitem_reset_active:
+  {
+    \tl_clear:N  \l__zitem_symbol_tl
+    \tl_clear:N  \l__zitem_left_tl
+    \tl_clear:N  \l__zitem_right_tl
+    \tl_clear:N  \l__zitem_stopper_tl
+    \tl_clear:N  \l__zitem_counter_tl
+    \int_set:Nn  \l__zitem_start_int { 1 }
+    \bool_set_false:N \l__zitem_continue_bool
+    \tl_set:Nn   \l__zitem_margin_tl { standard }
+    \tl_clear:N  \l__zitem_width_tl
+    \tl_clear:N  \l__zitem_distance_tl
+    \tl_clear:N  \l__zitem_itemindent_tl
+    \tl_clear:N  \l__zitem_textindent_tl
+    \tl_set:Nn   \l__zitem_align_tl { right }
+    \tl_clear:N  \l__zitem_before_tl
+    \tl_clear:N  \l__zitem_after_tl
+    \tl_clear:N  \l__zitem_inbetween_tl
+    \bool_set_false:N \l__zitem_packed_bool
+    \bool_set_false:N \l__zitem_joinedup_bool
+    \tl_clear:N  \l__zitem_style_tl
+    \tl_clear:N  \l__zitem_color_tl
+    \tl_clear:N  \l__zitem_headstyle_tl
+    \tl_clear:N  \l__zitem_headcolor_tl
+    \tl_clear:N  \l__zitem_active_ctr_tl
+  }
+
+\cs_new_protected:Npn \__zitem_store_kv:nnn #1#2#3
+  {
+    \tl_if_exist:cF { l__zitem_kv_ #1 _ #2 _tl }
+      { \tl_new:c { l__zitem_kv_ #1 _ #2 _tl } }
+    \tl_if_empty:cF { l__zitem_kv_ #1 _ #2 _tl }
+      { \tl_put_right:cn { l__zitem_kv_ #1 _ #2 _tl } { , } }
+    \tl_put_right:cn { l__zitem_kv_ #1 _ #2 _tl } { #3 }
+  }
+
+\cs_new_protected:Npn \__zitem_apply_stored:nn #1#2
+  {
+    \tl_if_exist:cT { l__zitem_kv_ #1 _ #2 _tl }
+      {
+        \exp_args:Nnv \ztex_keys_set:nn { item / active }
+          { l__zitem_kv_ #1 _ #2 _tl }
+      }
+  }
+
+\cs_new_protected:Npn \__zitem_apply_color:n #1
+  {
+    \cs_if_exist:NT \color
+      { \use:e { \exp_not:N \color { #1 } } }
+  }
+\cs_generate_variant:Nn \__zitem_apply_color:n { V }
+
+\cs_new:Npn \__zitem_level_roman:n #1
+  {
+    \int_case:nnF { #1 }
+      { { 1 } { i } { 2 } { ii } { 3 } { iii } { 4 } { iv } }
+      { iv }
+  }
+
+\prg_new_conditional:Npnn \__zitem_is_converter:n #1 { p, T, F, TF }
+  {
+    \str_case:nnF { #1 }
+      {
+        { n } { \prg_return_true: }
+        { a } { \prg_return_true: }
+        { A } { \prg_return_true: }
+        { r } { \prg_return_true: }
+        { R } { \prg_return_true: }
+      }
+      { \prg_return_false: }
+  }
+\prg_generate_conditional_variant:Nnn \__zitem_is_converter:n { V } { T, F, TF }
+
+\cs_new_protected:Npn \__zitem_resolve_counter:nn #1#2
+  {
+    \tl_if_empty:NTF \l__zitem_counter_tl
+      {
+        \__zitem_is_converter:VT \l__zitem_symbol_tl
+          {
+            \tl_set:Ne \l__zitem_active_ctr_tl
+              { zitem@ #1 @ \__zitem_level_roman:n { #2 } }
+            \cs_if_exist:cF { c@ \l__zitem_active_ctr_tl }
+              { \exp_args:NV \newcounter \l__zitem_active_ctr_tl }
+          }
+      }
+      {
+        \tl_set:Ne \l__zitem_active_ctr_tl
+          { \l__zitem_counter_tl \__zitem_level_roman:n { #2 } }
+        \cs_if_exist:cF { c@ \l__zitem_active_ctr_tl }
+          { \exp_args:NV \newcounter \l__zitem_active_ctr_tl }
+      }
+  }
+
+\cs_new_protected:Npn \__zitem_format_num:
+  {
+    \str_case:VnF \l__zitem_symbol_tl
+      {
+        { n } { \arabic { \l__zitem_active_ctr_tl } }
+        { a } { \alph   { \l__zitem_active_ctr_tl } }
+        { A } { \Alph   { \l__zitem_active_ctr_tl } }
+        { r } { \roman  { \l__zitem_active_ctr_tl } }
+        { R } { \Roman  { \l__zitem_active_ctr_tl } }
+      }
+      { \tl_use:N \l__zitem_symbol_tl }
+  }
+
+\cs_new_protected:Npn \__zitem_build_default_label:N #1
+  {
+    \str_if_eq:VnTF \l__zitem_symbol_tl { none }
+      { \tl_clear:N #1 }
+      {
+        \__zitem_is_converter:VTF \l__zitem_symbol_tl
+          {
+            \tl_set:Nn #1
+              {
+                \l__zitem_left_tl
+                \__zitem_format_num:
+                \l__zitem_right_tl
+                \l__zitem_stopper_tl
+              }
+          }
+          {
+            \tl_set:Nn #1
+              {
+                \l__zitem_left_tl
+                \l__zitem_symbol_tl
+                \l__zitem_right_tl
+                \l__zitem_stopper_tl
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zitem_format_head:n #1
+  {
+    \group_begin:
+      \tl_use:N \l__zitem_headstyle_tl
+      \tl_if_empty:NF \l__zitem_headcolor_tl
+        { \__zitem_apply_color:V \l__zitem_headcolor_tl }
+      #1
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__zitem_apply_makelabel:
+  {
+    \str_case:VnF \l__zitem_align_tl
+      {
+        { left }
+          {
+            \cs_set_protected:Npn \makelabel ##1
+              {
+                \dim_compare:nNnTF { \labelwidth } = { \z@ }
+                  { \hspace \labelsep \__zitem_format_head:n { ##1 } }
+                  { \__zitem_format_head:n { ##1 } \hfil }
+              }
+          }
+        { nextline }
+          {
+            \cs_set_protected:Npn \makelabel ##1
+              {
+                \hbox_set:Nn \l__zitem_tmp_box
+                  { \__zitem_format_head:n { ##1 } }
+                \dim_compare:nNnTF
+                  { \box_wd:N \l__zitem_tmp_box } > { \labelwidth }
+                  {
+                    \parbox [ b ] { \linewidth }
+                      {
+                        \raggedright
+                        \leavevmode \box_use:N \l__zitem_tmp_box
+                        \newline \mbox { }
+                      }
+                  }
+                  { \box_use:N \l__zitem_tmp_box \hfil }
+              }
+          }
+      }
+      {
+        \cs_set_protected:Npn \makelabel ##1
+          { \hss \llap { \__zitem_format_head:n { ##1 } } }
+      }
+  }
+
+\cs_new_protected:Npn \__zitem_apply_geometry:
+  {
+    \str_case:VnF \l__zitem_margin_tl
+      {
+        { standard } { }
+        { yes }      { }
+        { no }       { \dim_set:Nn \leftmargin { \z@ } }
+      }
+      { \dim_set:Nn \leftmargin { \l__zitem_margin_tl } }
+    \tl_if_empty:NF \l__zitem_distance_tl
+      { \dim_set:Nn \labelsep { \l__zitem_distance_tl } }
+    \tl_if_empty:NTF \l__zitem_width_tl
+      { \dim_set:Nn \labelwidth { \leftmargin - \labelsep } }
+      { \dim_set:Nn \labelwidth { \l__zitem_width_tl } }
+    \tl_if_empty:NF \l__zitem_itemindent_tl
+      { \dim_set:Nn \itemindent { \l__zitem_itemindent_tl } }
+    \tl_if_empty:NF \l__zitem_textindent_tl
+      { \dim_set:Nn \listparindent { \l__zitem_textindent_tl } }
+    \tl_if_empty:NF \l__zitem_before_tl
+      { \skip_set:Nn \topsep { \l__zitem_before_tl } }
+    \tl_if_empty:NF \l__zitem_inbetween_tl
+      {
+        \skip_set:Nn \itemsep { \l__zitem_inbetween_tl }
+        \skip_set:Nn \parsep  { \z@ }
+      }
+    \bool_if:NT \l__zitem_packed_bool
+      {
+        \skip_set:Nn \itemsep { \z@ }
+        \skip_set:Nn \parsep  { \z@ }
+      }
+    \bool_if:NT \l__zitem_joinedup_bool
+      {
+        \skip_set:Nn \topsep    { \z@ }
+        \skip_set:Nn \partopsep { \z@ }
+      }
+  }
+
+\cs_new_protected:Npn \__zitem_begin:nn #1#2
+  {
+    \int_incr:c { l__zitem_depth_ #1 _int }
+    \int_set:Nn \l__zitem_active_level_int
+      { \int_min:nn { \int_use:c { l__zitem_depth_ #1 _int } } { 4 } }
+    \__zitem_reset_active:
+    \__zitem_apply_stored:nn { each } { each }
+    \exp_args:Nne \__zitem_apply_stored:nn { each }
+      { \int_use:N \l__zitem_active_level_int }
+    \prop_get:NnNT \g__zitem_parent_prop { #1 } \l_tmpa_tl
+      {
+        \tl_if_empty:NF \l_tmpa_tl
+          {
+            \exp_args:NV \__zitem_apply_stored:nn \l_tmpa_tl { each }
+            \exp_args:NVe \__zitem_apply_stored:nn \l_tmpa_tl
+              { \int_use:N \l__zitem_active_level_int }
+          }
+      }
+    \__zitem_apply_stored:nn { #1 } { each }
+    \exp_args:Nne \__zitem_apply_stored:nn { #1 }
+      { \int_use:N \l__zitem_active_level_int }
+    \tl_if_blank:nF { #2 }
+      { \ztex_keys_set:nn { item / active } { #2 } }
+    \exp_args:Nne \__zitem_resolve_counter:nn { #1 }
+      { \int_use:N \l__zitem_active_level_int }
+    \__zitem_build_default_label:N \l_tmpb_tl
+    \exp_args:NV \list \l_tmpb_tl
+      {
+        \tl_if_empty:NF \l__zitem_active_ctr_tl
+          {
+            \exp_args:NV \usecounter \l__zitem_active_ctr_tl
+            \bool_if:NTF \l__zitem_continue_bool
+              {
+                \int_if_exist:cT
+                  { g__zitem_last_ #1 _ \int_use:N \l__zitem_active_level_int _int }
+                  {
+                    \setcounter { \l__zitem_active_ctr_tl }
+                      {
+                        \int_use:c
+                          { g__zitem_last_ #1 _ \int_use:N \l__zitem_active_level_int _int }
+                      }
+                  }
+              }
+              {
+                \int_compare:nNnF { \l__zitem_start_int } = { 1 }
+                  {
+                    \setcounter { \l__zitem_active_ctr_tl }
+                      { \int_eval:n { \l__zitem_start_int - 1 } }
+                  }
+              }
+          }
+        \__zitem_apply_geometry:
+        \__zitem_apply_makelabel:
+      }
+    \tl_use:N \l__zitem_style_tl
+    \tl_if_empty:NF \l__zitem_color_tl
+      { \__zitem_apply_color:V \l__zitem_color_tl }
+  }
+
+\cs_new_protected:Npn \__zitem_end:n #1
+  {
+    \tl_if_empty:NF \l__zitem_active_ctr_tl
+      {
+        \int_if_exist:cF
+          { g__zitem_last_ #1 _ \int_use:N \l__zitem_active_level_int _int }
+          {
+            \int_new:c
+              { g__zitem_last_ #1 _ \int_use:N \l__zitem_active_level_int _int }
+          }
+        \int_gset:cn
+          { g__zitem_last_ #1 _ \int_use:N \l__zitem_active_level_int _int }
+          { \value { \l__zitem_active_ctr_tl } }
+      }
+    \endlist
+    \tl_if_empty:NF \l__zitem_after_tl
+      {
+        \bool_if:NF \l__zitem_joinedup_bool
+          {
+            \skip_set:Nn \l_tmpa_skip { \l__zitem_after_tl }
+            \skip_sub:Nn \l_tmpa_skip { \topsep }
+            \dim_compare:nNnF { \l_tmpa_skip } = { \z@ }
+              { \vspace { \l_tmpa_skip } }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \zitem_define:nnn #1#2#3
+  {
+    \int_if_exist:cF { l__zitem_depth_ #1 _int }
+      { \int_new:c { l__zitem_depth_ #1 _int } }
+    \clist_map_inline:nn { 1, 2, 3, 4 }
+      {
+        \int_if_exist:cF { g__zitem_last_ #1 _ ##1 _int }
+          { \int_new:c { g__zitem_last_ #1 _ ##1 _int } }
+      }
+    \prop_gput:Nnn \g__zitem_parent_prop { #1 } { #2 }
+    \tl_if_blank:nF { #3 }
+      { \__zitem_store_kv:nnn { #1 } { each } { #3 } }
+    \DeclareDocumentEnvironment { #1 } { O{} }
+      { \__zitem_begin:nn { #1 } { ##1 } }
+      { \__zitem_end:n { #1 } }
+  }
+
+\cs_new_protected:Npn \zitem_setup:nnn #1#2#3
+  {
+    \clist_map_inline:nn { #1 }
+      {
+        \clist_map_inline:nn { #2 }
+          { \__zitem_store_kv:nnn { ##1 } { ####1 } { #3 } }
+      }
+  }
+
+\NewDocumentCommand \zdefineitemize { m O{} m }
+  { \zitem_define:nnn { #1 } { #2 } { #3 } }
+
+\NewDocumentCommand \zsetupitemize { O{each} O{each} m }
+  { \zitem_setup:nnn { #1 } { #2 } { #3 } }

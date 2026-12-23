@@ -1,0 +1,296 @@
+% This is file 'ztex.sect-toc-hooks.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { sect } { toc-hooks }
+  { 2026/11/19 } { toc~hooks~for~sect }
+% add hooks to tocline
+% toc group hook parser implement
+\seq_new:N \g__ztoc_gparser_curstack_seq
+\seq_gclear:N \g__ztoc_gparser_curstack_seq
+\tl_new:N \l__ztoc_gparser_prev_tl
+\tl_new:N \g__ztoc_gparser_begin_hook_tl
+\seq_new:N \g__ztoc_group_hooks_seq
+\seq_gclear:N \g__ztoc_group_hooks_seq
+\prop_new:N \g__ztoc_next_table_hooks_prop
+\prop_new:N \l__ztoc_table_hooks_prop
+\tl_new:N \l__ztoc_hook_scope_tl
+\tl_new:N \l__ztoc_hook_name_tl
+\tl_new:N \l__ztoc_hook_code_tl
+\ztex_keys_define:nn {ztoc/hook}
+  {
+    scope .choice:,
+    scope / next-match .code:n =
+      {\tl_set:Nn \l__ztoc_hook_scope_tl {next-match}},
+    scope / next-table .code:n =
+      {\tl_set:Nn \l__ztoc_hook_scope_tl {next-table}},
+  }
+\cs_new_protected:Npn \__ztoc_next_table_hook_use:n #1
+  {
+    \exp_args:NNe \prop_pop:NnNT \l__ztoc_table_hooks_prop {#1} \l__ztoc_hook_code_tl
+      {
+        % Consume before execution, so recursive tables cannot replay it.
+        \tl_use:N \l__ztoc_hook_code_tl
+      }
+  }
+\bool_new:N \l_ztoc_show_hooks_bool
+\bool_set_false:N \l_ztoc_show_hooks_bool
+\cs_new_protected:Npn \ztoc_group_hook_add:n #1 
+  {% #1:clist; #2:bool(true to insert end hook manually)
+    \str_case:enF { \clist_item:en {#1}{-1} }
+      {
+        { before }{
+            \__ztoc_group_hook_safe_new:ne
+              { \c_true_bool }{ #1 }
+            \exp_args:Ne \hook_use:n {#1} 
+          }
+        { begin }{
+            \__ztoc_group_hook_safe_new:ne
+              { \c_true_bool }{ #1 }
+            \exp_args:Ne \hook_use:n {#1}
+          }
+        { end }{
+            \__ztoc_group_hook_safe_new:ne
+              { \c_false_bool }{ #1 }
+            \exp_args:Ne \hook_use:n {#1}
+          }
+        { after }{
+            \__ztoc_group_hook_safe_new:ne
+              { \c_false_bool }{ #1 }
+            \exp_args:Ne \hook_use:n {#1}
+          }
+      }{ \relax }
+    \__ztoc_next_table_hook_use:n {#1}
+    \bool_if:NT \l_ztoc_show_hooks_bool
+      { \rlap{\(\langle \texttt{#1} \rangle\)}\par }
+  }
+\cs_new:Npn \__ztoc_group_hook_safe_new:nn #1#2
+  {
+    \seq_if_in:NnF \g__ztoc_group_hooks_seq { #2 }
+      {
+        \bool_if:nTF { #1 }
+          { \hook_new:n { #2 } }
+          { \hook_new_reversed:n { #2 } }
+        \seq_gput_right:Ne \g__ztoc_group_hooks_seq {#2}
+      }
+  }
+\cs_generate_variant:Nn \__ztoc_group_hook_safe_new:nn 
+  { ne }
+% group hook aux functions:
+\cs_new:Npn \__ztoc_gparser_var_setup:n #1
+  {
+    \bool_if_exist:cF { g__toc_#1_in_bool }
+      { \bool_new:c { g__toc_#1_in_bool } } 
+    \bool_gset_false:c { g__toc_#1_in_bool }
+    \int_if_exist:cF { g__toc_group_#1_int }
+      { \int_new:c { g__toc_group_#1_int } }
+    \int_set:cn { g__toc_group_#1_int }{ 0 }
+  }
+\exp_args:Ne \clist_map_inline:nn 
+  { \g_zsect_level_clist, \g_ztoc_special_level_clist }
+  {
+    \__ztoc_gparser_var_setup:n { #1 }
+  }
+\cs_new:Npn \__ztoc_reset_toc_group_int:
+  {
+    \exp_args:Ne \clist_map_inline:nn
+      {\g_zsect_level_clist,\g_ztoc_special_level_clist}
+      {
+        \__ztoc_context_assign:NN \int_set:cn \int_gset:cn
+          { g__toc_group_##1_int }
+          { 0 }
+      }
+  }
+\cs_new:Npn \__ztoc_step_toc_group_int:n #1 
+  {
+    \__ztoc_context_assign:NN \int_incr:c \int_gincr:c
+      { g__toc_group_#1_int }
+    \__ztoc_reset_class_below_int:nn { #1 }{0}
+  }
+\cs_new:Npn \__ztoc_use_toc_group_int:n #1 
+  {
+    \int_use:c { g__toc_group_#1_int }
+  }
+\cs_generate_variant:Nn \__ztoc_use_toc_group_int:n { e }
+\cs_new:Npn \__ztoc_reset_class_below_int:nn #1#2 
+  {
+    \ztoc_get_class_level:Nn \ztoc@tmplevel@int 
+      { #1 }
+    \prop_map_inline:Nn \g_zsect_level_prop
+      {
+        \int_compare:nNnT { ##2 } > { \ztoc@tmplevel@int }
+          { 
+            \__ztoc_context_assign:NN \int_set:cn \int_gset:cn
+              { g__toc_group_##1_int }{ #2 }
+          }
+      }
+  }
+
+
+% toc ignore interface setup (space-insensitive, without expanding user macros)
+\bool_new:N \l__ztoc_ignore_match_bool
+\str_new:N \l__ztoc_ignore_name_str
+\str_new:N \l__ztoc_ignore_title_str
+\cs_new_protected:Npn \__ztoc_ignore_match_clist:Nn #1#2
+  {
+    \bool_if:NF \l__ztoc_ignore_match_bool
+      {
+        \clist_map_inline:Nn #1
+          {
+            \__ztoc_norm_if_eq:nnT { #2 } { ##1 }
+              {
+                \bool_set_true:N \l__ztoc_ignore_match_bool
+                \clist_map_break:
+              }
+          }
+      }
+  }
+\cs_new_protected:Npn \__ztoc_ignore_match_name:n #1
+  {
+    \bool_if:NF \l__ztoc_ignore_match_bool
+      {
+        % Expand only the field selector, never the user's name/title macros.
+        \str_set:Ne \l__ztoc_ignore_name_str
+          { \exp_args:No \__ztoc_norm_str:n { \use_i:nn #1 } }
+        \clist_map_inline:Nn \l__ztoc_ignore_name_clist
+          {
+            \exp_args:NNe \str_if_in:NnT \l__ztoc_ignore_name_str
+              { \__ztoc_norm_str:n { ##1 } }
+              {
+                \bool_set_true:N \l__ztoc_ignore_match_bool
+                \clist_map_break:
+              }
+          }
+      }
+  }
+\cs_new_protected:Npn \__ztoc_ignore_match_title:n #1
+  {
+    \bool_if:NF \l__ztoc_ignore_match_bool
+      {
+        % Keep unset sentinel check before normalization; explicit empty or
+        % whitespace-only filters normalize to "" and match every title.
+        \tl_if_eq:NnF \l__ztoc_ignore_text_tl { \s__ztoc_ignore_empty_mark }
+          {
+            \str_set:Ne \l__ztoc_ignore_title_str
+              { \exp_args:No \__ztoc_norm_str:n { \use_ii:nn #1 } }
+            \exp_args:NNe \str_if_in:NnT \l__ztoc_ignore_title_str
+              { \__ztoc_norm_str:V \l__ztoc_ignore_text_tl }
+              { \bool_set_true:N \l__ztoc_ignore_match_bool }
+          }
+      }
+  }
+\prg_new_protected_conditional:Npnn \__ztoc_if_ignored:nnn #1#2#3 { F }
+  {
+    % Combine every condition with OR before applying negate. This predicate
+    % never typesets: list order, duplicates and overlapping matches must not
+    % affect how many times a line is rendered.
+    \bool_set_eq:NN \l__ztoc_ignore_match_bool \l__ztoc_ignore_bool
+    \__ztoc_ignore_match_clist:Nn \ztoc@ignore@level { #1 }
+    % #3 is the original page field, without hyperlink/formatting wrappers.
+    \__ztoc_ignore_match_clist:Nn \l__ztoc_ignore_page_clist { #3 }
+    \__ztoc_ignore_match_name:n { #2 }
+    \__ztoc_ignore_match_title:n { #2 }
+    \bool_if:NT \l__ztoc_ignore_negate_bool
+      { \bool_set_inverse:N \l__ztoc_ignore_match_bool }
+    \bool_if:NTF \l__ztoc_ignore_match_bool
+      { \prg_return_true: } { \prg_return_false: }
+  }
+\cs_set_protected:Npn \__ztoc_dotted_tocline:nnn #1#2#3
+  {
+    % A local root remains in the traversal, metadata and group hooks.
+    % This rendering gate is independent of ignore.negate; standalone lines
+    % inside a root hook/code are not themselves selected local roots.
+    \bool_if:nF
+      {\l__ztoc_local_root_bool && \l__ztoc_no_parent_bool
+        && !\l__ztoc_standalone_bool}
+      {
+        \__ztoc_if_ignored:nnnF {#1}{#2}{#3}
+          { \__ztoc_dotted_tocline_raw:nnn {#1}{#2}{#3} }
+      }
+  }
+
+
+% commands to get class level, including types:
+%     Type 1: 'chapter', 'section' etc
+%     Type 2: 'figure',  'table' etc (current private)
+% NOTE: anytime when 'special toc class' maybe included,
+%       replace '\prop_item:Nn \g_zsect_level_prop {#1}'
+%       by '\ztoc_get_class_level_expandable:n {#1}'
+\prop_new:N \g__ztoc_foreign_level_prop
+\int_new:N \g__ztoc_foreign_level_int
+\cs_new_protected:Npn \__ztoc_register_foreign_class:n #1
+  {
+    \tl_if_blank:nF {#1}
+      {
+        \bool_lazy_any:nF
+          {
+            { \prop_if_in_p:Nn \g_zsect_level_prop {#1} }
+            { \prop_if_in_p:Nn \g_ztoc_special_level_prop {#1} }
+            { \prop_if_in_p:Nn \g__ztoc_foreign_level_prop {#1} }
+          }
+          {
+            \int_gincr:N \g__ztoc_foreign_level_int
+            \prop_gput:Nne \g__ztoc_foreign_level_prop {#1}
+              { \int_use:N \g__ztoc_foreign_level_int }
+            \int_if_exist:cF { g__toc_filter_#1_int }
+              { \int_new:c { g__toc_filter_#1_int } }
+            \int_if_exist:cF { g__toc_group_#1_int }
+              { \int_new:c { g__toc_group_#1_int } }
+            \cs_if_exist:cF { l@#1 }
+              { \ztoc_lcmd_setup:ee {#1} { \int_use:N \g__ztoc_foreign_level_int } }
+          }
+      }
+  }
+\cs_generate_variant:Nn \__ztoc_register_foreign_class:n { e }
+\cs_new_protected:Npn \__ztoc_register_foreign_from_seq:N #1
+  {
+    \seq_map_inline:Nn #1
+      { \__ztoc_register_foreign_class:e { \ztoc_row_class:n {##1} } }
+  }
+\cs_new:Npn \ztoc_get_class_level_expandable:n #1
+  {
+    \prop_if_in:NnTF \g_zsect_level_prop { #1 }
+      {
+        \prop_item:Nn \g_zsect_level_prop {#1}
+      }
+      {
+        \prop_if_in:NnTF \g_ztoc_special_level_prop { #1 }
+          { \prop_item:Nn \g_ztoc_special_level_prop {#1} }
+          { \prop_item:Nn \g__ztoc_foreign_level_prop {#1} }
+      }
+  }
+\zlog_define:nnn { sect } { toc-invalid-class }
+  { '#1'~is~not~a~valid~toc~class~for~ztex~(empty~if~blank). }
+\cs_new_protected:Npn \ztoc_get_class_level:Nn #1#2
+  {
+    % An invalid lookup must not reuse a previous successful result.
+    \tl_clear:N #1
+    \tl_set:Ne #1 { \ztoc_get_class_level_expandable:n {#2} }
+    \bool_lazy_any:nT
+      {
+        { !(\cs_if_exist_p:N #1) }
+        { \tl_if_empty_p:N #1 }
+      }
+      { \zlog_error:nnn { sect } { toc-invalid-class } { #2 } }
+  }
+\cs_generate_variant:Nn \ztoc_get_class_level:Nn 
+  { No, Ne }
+\cs_generate_variant:Nn \ztoc_get_class_level_expandable:n 
+  { o,  e }
+
+
+% inner components of toc below
+\hook_new_pair:nn
+  { ztoc/tocline/begin }
+  { ztoc/tocline/end }

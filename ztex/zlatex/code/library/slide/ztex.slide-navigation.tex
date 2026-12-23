@@ -1,0 +1,519 @@
+% This is file 'ztex.slide-navigation.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { slide } { navigation }
+  { 2026/11/27 } { slide~navigation~sublibrary }
+% Read-only navigation views over protected heading data and physical pages.
+% Auxiliary labels are purified text, not executable copies of heading code.
+\prop_new:N \g__zslide_nav_live_prop
+\prop_new:N \g__zslide_nav_old_prop
+\seq_new:N \g__zslide_nav_live_nodes_seq
+\seq_new:N \g__zslide_nav_old_nodes_seq
+\seq_new:N \g__zslide_nav_live_pages_seq
+\seq_new:N \g__zslide_nav_old_pages_seq
+\prop_new:N \g__zslide_nav_levels_prop
+\clist_map_inline:nn {part,chapter,section,subsection,subsubsection}
+  {\prop_gput:Nnn \g__zslide_nav_levels_prop {#1}{0}}
+\prop_const_from_keyval:Nn \c__zslide_nav_levels_prop
+  {part=0,chapter=1,section=2,subsection=3,subsubsection=4}
+\int_new:N \g__zslide_nav_id_int
+\int_new:N \l__zslide_nav_parent_int
+\tl_new:N \l__zslide_nav_raw_tl
+\tl_new:N \l__zslide_nav_label_tl
+\str_new:N \l__zslide_nav_encoded_str
+\cs_new_protected:Npn \__zslide_nav_encode:
+  {\sys_if_engine_pdftex:TF
+    {\exp_args:NNV \str_set_convert:Nnnn \l__zslide_nav_encoded_str \l__zslide_nav_label_tl {utf8}{utf8/hex}}
+    {\exp_args:NNV \str_set_convert:Nnnn \l__zslide_nav_encoded_str \l__zslide_nav_label_tl {}{utf8/hex}}}
+\cs_new_protected:Npn \__zslide_nav_decode:n #1
+  {\sys_if_engine_pdftex:TF
+    {\str_set_convert:Nnnn \l__zslide_nav_encoded_str {#1}{utf8/hex}{utf8}}
+    {\str_set_convert:Nnnn \l__zslide_nav_encoded_str {#1}{utf8/hex}{}}
+   \tl_set:NV \l__zslide_nav_label_tl \l__zslide_nav_encoded_str}
+\seq_new:N \g__zslide_nav_live_records_seq
+\seq_new:N \g__zslide_nav_old_records_seq
+\tl_new:N \g__zslide_nav_next_label_tl
+\bool_new:N \g__zslide_nav_next_label_bool
+\bool_new:N \g__zslide_nav_read_aux_bool
+\bool_gset_true:N \g__zslide_nav_read_aux_bool
+\bool_new:N \g__zslide_nav_aux_version_bool
+\mark_new_class:n {zslide-context}
+\hook_new_with_args:nn {zslide/navigation/node}{3}
+\hook_new_with_args:nn {zslide/output/context}{2}
+\NewDocumentCommand \zslidenavlabel {m}
+  {\tl_gset:Nn \g__zslide_nav_next_label_tl {#1}\bool_gset_true:N \g__zslide_nav_next_label_bool}
+\cs_new_protected:Npn \zslideNavVersion #1
+  {\bool_if:NT \g__zslide_nav_read_aux_bool
+    {\bool_gset:Nn \g__zslide_nav_aux_version_bool {\int_compare_p:nNn {#1}={3}}}}
+\cs_new_protected:Npn \zslideNavNode #1#2#3#4#5#6
+  {\bool_if:nT {\g__zslide_nav_read_aux_bool && \g__zslide_nav_aux_version_bool}
+    {\seq_gput_right:Nn \g__zslide_nav_old_nodes_seq {#1}
+     \__zslide_nav_decode:n {#4}
+     \__zslide_nav_store:NeeeVee \g__zslide_nav_old_prop {#1}{#2}{#3}\l__zslide_nav_label_tl {#5}{#6}
+     \seq_gput_right:Ne \g__zslide_nav_old_records_seq {\tl_to_str:n {{#1}{#2}{#3}{#4}{#5}{#6}}}}}
+\cs_new_protected:Npn \zslideNavPage #1#2#3#4#5#6
+  {\bool_if:nT {\g__zslide_nav_read_aux_bool && \g__zslide_nav_aux_version_bool}
+    {\seq_gput_right:Nn \g__zslide_nav_old_pages_seq {{#1}{#2}{#3}{#4}{#5}{#6}}}}
+\cs_new_protected:Npn \__zslide_nav_store:Nnnnnnn #1#2#3#4#5#6#7
+  {\prop_gput:Nnn #1 {#2/parent}{#3}\prop_gput:Nnn #1 {#2/kind}{#4}
+   \prop_gput:Nnn #1 {#2/label}{#5}\prop_gput:Nnn #1 {#2/target}{#6}
+   \prop_gput:Nnn #1 {#2/scope}{#7}}
+\cs_generate_variant:Nn \__zslide_nav_store:Nnnnnnn {NeeeVee}
+\cs_new:Npn \__zslide_nav_level:n #1 {\prop_item:Nn \g__zslide_nav_levels_prop {#1}}
+\tl_new:N \l__zslide_nav_slot_tl
+\cs_new_protected:Npn \__zslide_nav_capture:nn #1#2
+  {\tl_set:Ne \l__zslide_nav_slot_tl { \__zslide_role_slot:n {#1} }
+   \tl_if_empty:NF \l__zslide_nav_slot_tl
+     { \exp_args:NV \__zslide_nav_capture_slot:nn \l__zslide_nav_slot_tl {#2} }}
+\cs_new_protected:Npn \__zslide_nav_capture_slot:nn #1#2
+  {\prop_if_in:NnT \c__zslide_nav_levels_prop {#1}
+    {
+      \int_gincr:N \g__zslide_nav_id_int
+      \int_zero:N \l__zslide_nav_parent_int
+      \str_case:nn {#1}
+        {{chapter}{\int_set:Nn \l__zslide_nav_parent_int {\__zslide_nav_level:n {part}}}
+         {section}{\int_set:Nn \l__zslide_nav_parent_int
+           {\int_max:nn {\__zslide_nav_level:n {part}}{\__zslide_nav_level:n {chapter}}}}
+         {subsection}{\int_set:Nn \l__zslide_nav_parent_int {\__zslide_nav_level:n {section}}}
+         {subsubsection}{\int_set:Nn \l__zslide_nav_parent_int {\__zslide_nav_level:n {subsection}}}}
+      \prop_map_inline:Nn \c__zslide_nav_levels_prop
+        {\int_compare:nNnT {##2}>{\prop_item:Nn \c__zslide_nav_levels_prop {#1}}
+          {\prop_gput:Nnn \g__zslide_nav_levels_prop {##1}{0}}}
+      \prop_gput:Nne \g__zslide_nav_levels_prop {#1}{\int_use:N \g__zslide_nav_id_int}
+      \bool_if:NTF \g__zslide_nav_next_label_bool
+        {\tl_set_eq:NN \l__zslide_nav_raw_tl \g__zslide_nav_next_label_tl
+         \bool_gset_false:N \g__zslide_nav_next_label_bool}
+        {\tl_set:No \l__zslide_nav_raw_tl {\zsectocname}
+         \tl_if_blank:VT \l__zslide_nav_raw_tl {\tl_set:Nn \l__zslide_nav_raw_tl {#2}}}
+      \tl_set:Ne \l__zslide_nav_label_tl {\exp_args:NV \text_purify:n \l__zslide_nav_raw_tl}
+      % Navigation is plain text. Detokenize before encoding so math/control
+      % tokens cannot acquire executable meanings after auxiliary input.
+      \tl_set:Ne \l__zslide_nav_label_tl {\tl_to_str:V \l__zslide_nav_label_tl}
+      \__zslide_nav_encode:
+      \seq_gput_right:Ne \g__zslide_nav_live_records_seq
+        {\tl_to_str:e {{\int_use:N \g__zslide_nav_id_int}{\int_use:N \l__zslide_nav_parent_int}{#1}
+         {\str_use:N \l__zslide_nav_encoded_str}{zslide.node.\int_use:N \g__zslide_nav_id_int}
+         {\__zslide_nav_level:n {part}}}}
+      \seq_gput_right:Ne \g__zslide_nav_live_nodes_seq {\int_use:N \g__zslide_nav_id_int}
+      \__zslide_nav_store:NeeeVee \g__zslide_nav_live_prop
+        {\int_use:N \g__zslide_nav_id_int}{\int_use:N \l__zslide_nav_parent_int}{#1}
+        \l__zslide_nav_label_tl {zslide.node.\int_use:N \g__zslide_nav_id_int}
+        {\__zslide_nav_level:n {part}}
+      \prop_gput:Nen \g__zslide_nav_live_prop {\int_use:N \g__zslide_nav_id_int/raw-title}{#2}
+      \zpdf_hyper_if_active:T
+        {\zref_destination:e {zslide.node.\int_use:N \g__zslide_nav_id_int}}
+      \if@filesw
+        \iow_now:Ne \@auxout
+          {\token_to_str:N \zslideNavNode
+            {\int_use:N \g__zslide_nav_id_int}{\int_use:N \l__zslide_nav_parent_int}{#1}
+            {\str_use:N \l__zslide_nav_encoded_str}
+            {zslide.node.\int_use:N \g__zslide_nav_id_int}{\__zslide_nav_level:n {part}}}
+      \fi
+      \exp_args:Nne \mark_insert:nn {zslide-context}
+        {{\__zslide_nav_level:n {part}}{\__zslide_nav_level:n {chapter}}
+         {\__zslide_nav_level:n {section}}{\__zslide_nav_level:n {subsection}}
+         {\__zslide_nav_level:n {subsubsection}}{\int_use:N \g__zslide_group_int}}
+      \group_begin:
+      \UseHookWithArguments{zslide/navigation/node}{3}
+        {\int_use:N \g__zslide_nav_id_int}{#1}{#2}
+      \group_end:
+    }}
+\bool_new:N \l__zslide_nav_captured_bool
+\hook_gput_code_with_args:nnn {cmd/zsect_mark_insert:nn/after}{zslide/navigation}
+  {\cs_if_exist:NT \zsecclass
+    {\str_if_eq:eeT {#1}{\zsecclass}
+      {\bool_if:NF \l__zslide_nav_captured_bool
+        {\bool_set_true:N \l__zslide_nav_captured_bool
+         \exp_args:Nno \__zslide_nav_capture:nn {#1}{\zsecname}}}}}
+\prop_new:N \l__zslide_context_prop
+\bool_new:N \l__zslide_output_bool
+\cs_new:Npn \__zslide_kind:
+  {\bool_if:NTF \g__zslide_cover_bool {cover}
+    {\bool_if:NTF \g__zslide_divider_bool {divider}{body}}}
+\cs_new:Npn \__zslide_context_resolve:n #1
+  {\prop_if_in:NnTF \g__zslide_role_slot_prop {#1}
+    {\__zslide_role_slot:n {#1}}{#1}}
+\NewExpandableDocumentCommand \zslidecontext {m}
+  {\bool_if:NTF \l__zslide_output_bool
+    {\prop_item:Ne \l__zslide_context_prop {\__zslide_context_resolve:n {#1}}}
+    {\str_case:nnF {#1}
+      {{kind}{\__zslide_kind:}{absolute-page}{\int_eval:n {\ReadonlyShipoutCounter+1}}
+       {group}{\int_use:N \g__zslide_group_int}}
+      {\exp_args:Ne \__zslide_nav_level:n {\__zslide_context_resolve:n {#1}}}}}
+\cs_new_protected:Npn \__zslide_context_unpack:nnnnnn #1#2#3#4#5#6
+  {\prop_gput:Nnn \l__zslide_context_prop {part}{#1}
+   \prop_gput:Nnn \l__zslide_context_prop {chapter}{#2}
+   \prop_gput:Nnn \l__zslide_context_prop {section}{#3}
+   \prop_gput:Nnn \l__zslide_context_prop {subsection}{#4}
+   \prop_gput:Nnn \l__zslide_context_prop {subsubsection}{#5}
+   \prop_gput:Nnn \l__zslide_context_prop {group}{#6}}
+\cs_new_protected:Npn \__zslide_context_prepare:n #1
+  {
+    \prop_gclear:N \l__zslide_context_prop
+    \tl_set:Ne \l_tmpa_tl {\LastMark{zslide-context}}
+    \tl_if_empty:NTF \l_tmpa_tl
+      {\__zslide_context_unpack:nnnnnn {0}{0}{0}{0}{0}{0}}
+      {\exp_after:wN \__zslide_context_unpack:nnnnnn \l_tmpa_tl}
+    \prop_gput:Nne \l__zslide_context_prop {kind}{\__zslide_kind:}
+    \prop_gput:Nne \l__zslide_context_prop {absolute-page}{#1}
+    \prop_gput:Nne \l__zslide_context_prop {content-index}
+      {\int_eval:n {\g__zslide_content_int+1}}
+    \prop_gput:Nne \l__zslide_context_prop {frame-index}
+      {\int_use:N \g__ztex_slide_framecnt_int}
+    \bool_gset_true:N \l__zslide_output_bool
+    \group_begin:
+      \UseHookWithArguments{zslide/output/context}{2}{\zslidecontext{kind}}{#1}
+    \group_end:
+  }
+\cs_new_protected:Npn \__zslide_context_commit:
+  {
+    \bool_if:NF \g__zslide_cover_bool
+      {\seq_gput_right:Ne \g__zslide_nav_live_pages_seq
+        {{\zslidecontext{absolute-page}}{\zslidecontext{group}}{\zslidecontext{section}}
+         {\zslidecontext{subsection}}{\g__zpage_output_target_tl}{\zslidecontext{part}}}
+       \if@filesw
+         \iow_now:Ne \@auxout
+           {\token_to_str:N \zslideNavPage
+             {\zslidecontext{absolute-page}}{\zslidecontext{group}}{\zslidecontext{section}}
+             {\zslidecontext{subsection}}{\g__zpage_output_target_tl}{\zslidecontext{part}}}
+       \fi}
+    \__zslide_count_commit:
+    \bool_gset_false:N \l__zslide_output_bool
+    \bool_gset_false:N \g__zslide_divider_bool
+  }
+\AddToHookWithArguments{ztex/page/output/prepare}[zslide/context]
+  {\__zslide_context_prepare:n {#1}}
+\AddToHook{ztex/page/output/commit}[zslide/context]{\__zslide_context_commit:}
+\AddToHook{begindocument}[zslide/navigation]
+  {\bool_gset_false:N \g__zslide_nav_read_aux_bool
+   \if@filesw \iow_now:Nn \@auxout {\zslideNavVersion{3}}\fi}
+\zlog_define:nnn { slide } { slide-navigation-rerun }
+  {Slide~navigation~data~changed.~Rerun~LaTeX~to~update~the~navigation.}
+\AddToHook{enddocument/afterlastpage}[zslide/navigation]
+  {\if@filesw
+    \bool_lazy_and:nnF
+      {\tl_if_eq_p:NN \g__zslide_nav_live_records_seq \g__zslide_nav_old_records_seq}
+      {\tl_if_eq_p:NN \g__zslide_nav_live_pages_seq \g__zslide_nav_old_pages_seq}
+      {\zlog_warn:nn { slide } { slide-navigation-rerun }}
+   \fi}
+% Iterators group every item, so nested views restore the parent item.
+\clist_map_inline:nn {before,after}
+  {\hook_new_with_args:nn {zslide/navigation/item/#1}{3}}
+\tl_new:N \l__zslide_nav_view_tl
+\prop_new:N \l__zslide_nav_item_prop
+\tl_new:N \l__zslide_nav_code_tl
+\tl_new:N \l__zslide_nav_node_tl
+\zlog_define:nnn { slide } { slide-navigation-view }{Unknown~slide~navigation~view~'#1'.}
+\NewExpandableDocumentCommand \zslidenavitem {m}{\prop_item:Nn \l__zslide_nav_item_prop {#1}}
+\cs_new:Npn \__zslide_nav_item:nn #1#2
+  {\prop_if_in:NeTF \g__zslide_nav_live_prop {#1/#2}
+    {\prop_item:Ne \g__zslide_nav_live_prop {#1/#2}}
+    {\prop_item:Ne \g__zslide_nav_old_prop {#1/#2}}}
+\cs_new_protected:Npn \__zslide_nav_node:nn #1#2
+  {\group_begin:
+   \prop_clear:N \l__zslide_nav_item_prop
+   \prop_put:Nnn \l__zslide_nav_item_prop {id}{#1}
+   \clist_map_inline:nn {parent,kind,label,target,scope,raw-title}
+     {\prop_get:NeNTF \g__zslide_nav_live_prop {#1/##1}\l_tmpa_tl
+       {\prop_put:NnV \l__zslide_nav_item_prop {##1}\l_tmpa_tl}
+       {\prop_get:NeNT \g__zslide_nav_old_prop {#1/##1}\l_tmpa_tl
+         {\prop_put:NnV \l__zslide_nav_item_prop {##1}\l_tmpa_tl}}}
+   \prop_put:Nnn \l__zslide_nav_item_prop {state}{other}
+   \clist_map_inline:nn {part,chapter,section,subsection,subsubsection}
+     {\int_compare:nNnT {#1}={\zslidecontext{##1}}
+       {\prop_put:Nnn \l__zslide_nav_item_prop {state}{ancestor}}}
+   \int_compare:nNnT {#1}={\int_max:nn {\zslidecontext{part}}{\int_max:nn {\zslidecontext{chapter}}
+     {\int_max:nn {\zslidecontext{section}}{\int_max:nn {\zslidecontext{subsection}}{\zslidecontext{subsubsection}}}}}}
+     {\prop_put:Nnn \l__zslide_nav_item_prop {state}{current}}
+   \UseHookWithArguments{zslide/navigation/item/before}{3}{\l__zslide_nav_view_tl}{#1}{\zslidenavitem{state}}
+   #2
+   \UseHookWithArguments{zslide/navigation/item/after}{3}{\l__zslide_nav_view_tl}{#1}{\zslidenavitem{state}}
+   \group_end:}
+\cs_new_protected:Npn \__zslide_nav_page:nnnnnnn #1#2#3#4#5#6#7
+  {\group_begin:
+   \prop_clear:N \l__zslide_nav_item_prop
+   \prop_put:Nnn \l__zslide_nav_item_prop {id}{#1}
+   \prop_put:Nnn \l__zslide_nav_item_prop {absolute-page}{#1}
+   \prop_put:Nnn \l__zslide_nav_item_prop {group}{#2}
+   \prop_put:Nnn \l__zslide_nav_item_prop {section}{#3}
+   \prop_put:Nnn \l__zslide_nav_item_prop {subsection}{#4}
+   \prop_put:Nnn \l__zslide_nav_item_prop {target}{#5}
+   \prop_put:Nnn \l__zslide_nav_item_prop {scope}{#6}
+   \prop_put:Nnx \l__zslide_nav_item_prop {state}
+     {\int_compare:nNnTF {#1}={\zslidecontext{absolute-page}}{current}{other}}
+   \UseHookWithArguments{zslide/navigation/item/before}{3}{pages}{#1}{\zslidenavitem{state}}
+   #7
+   \UseHookWithArguments{zslide/navigation/item/after}{3}{pages}{#1}{\zslidenavitem{state}}
+   \group_end:}
+\NewDocumentCommand \zslidenavmap {m +m}
+  {\group_begin:\tl_set:Nn \l__zslide_nav_view_tl {#1}
+   \str_case:nnF {#1}
+     {{path}{\clist_map_inline:nn {part,chapter,section,subsection,subsubsection}
+        {\tl_set:Ne \l__zslide_nav_node_tl {\zslidecontext{##1}}
+         \int_compare:nNnT {\l__zslide_nav_node_tl}>{0}
+           {\exp_args:NV \__zslide_nav_node:nn \l__zslide_nav_node_tl {#2}}}}
+      {structure}{\seq_if_empty:NTF \g__zslide_nav_old_nodes_seq
+        {\seq_map_inline:Nn \g__zslide_nav_live_nodes_seq {\__zslide_nav_node:nn {##1}{#2}}}
+        {\seq_map_inline:Nn \g__zslide_nav_old_nodes_seq {\__zslide_nav_node:nn {##1}{#2}}}}
+      {pages}{\seq_if_empty:NTF \g__zslide_nav_old_pages_seq
+        {\seq_map_inline:Nn \g__zslide_nav_live_pages_seq {\__zslide_nav_page:nnnnnnn ##1{#2}}}
+        {\seq_map_inline:Nn \g__zslide_nav_old_pages_seq {\__zslide_nav_page:nnnnnnn ##1{#2}}}}}
+     {\zlog_error:nnn { slide } { slide-navigation-view }{#1}}
+   \group_end:}
+\tl_new:N \l__zslide_nav_visibility_tl
+\bool_new:N \l__zslide_nav_compress_bool
+\bool_new:N \l__zslide_nav_subsection_bool
+\bool_new:N \l__zslide_nav_tree_hooks_bool
+\tl_new:N \l__zslide_nav_footline_tl
+\tl_new:N \l__zslide_nav_page_number_tl
+\ztex_keys_define:nn { slide/navigation }
+  {reset .code:n = {\tl_set:Nn \l__zslide_nav_visibility_tl {all}
+     \bool_set_false:N \l__zslide_nav_compress_bool\bool_set_false:N \l__zslide_nav_subsection_bool
+     \bool_set_true:N \l__zslide_nav_tree_hooks_bool\tl_set:Nn \l__zslide_nav_footline_tl {empty}
+     \tl_set:Nn \l__zslide_nav_page_number_tl {none}},
+   reset .value_forbidden:n = true,
+   visibility .choices:nn = {all,current-section,sections}
+     {\tl_set_eq:NN \l__zslide_nav_visibility_tl \l_keys_choice_tl},
+   compress .bool_set:N = \l__zslide_nav_compress_bool,
+   subsection .bool_set:N = \l__zslide_nav_subsection_bool,
+   tree-hooks .bool_set:N = \l__zslide_nav_tree_hooks_bool,
+   footline .choices:nn = {empty,authorinstitute,authortitle,institutetitle,authorinstitutetitle}
+     {\tl_set_eq:NN \l__zslide_nav_footline_tl \l_keys_choice_tl},
+   page-number .choices:nn = {none,current,total}
+     {\tl_set_eq:NN \l__zslide_nav_page_number_tl \l_keys_choice_tl}}
+\NewDocumentCommand \zslidenavigationset {m}{\keys_set:nn {ztex/slide/navigation}{#1}}
+\@onlypreamble\zslidenavigationset
+\zslidenavigationset{reset}
+\ztex_keys_define:nn { slide }
+  {navigation .code:n = {\zslidenavigationset{#1}}}
+\ztex_keys_define:nn { slide/structure }
+  {navigation .code:n = {\zslidenavigationset{#1}}}
+% Short document metadata is semantic, not tied to physical status slots.
+\tl_new:N \l__zslide_short_title_tl
+\tl_new:N \l__zslide_short_author_tl
+\tl_new:N \l__zslide_short_institute_tl
+\tl_new:N \l__zslide_logo_tl
+\ztex_keys_define:nn { slide/doc }
+  {short-title .tl_set:N = \l__zslide_short_title_tl,
+   short-author .tl_set:N = \l__zslide_short_author_tl,
+   short-institute .tl_set:N = \l__zslide_short_institute_tl,
+   logo .tl_set:N = \l__zslide_logo_tl}
+\NewExpandableDocumentCommand \zslidemetadata {m}
+  {\str_case:nnF {#1}
+    {{title}{\tl_if_blank:VTF \l__zslide_short_title_tl {\zslidetitle}{\tl_use:N \l__zslide_short_title_tl}}
+     {author}{\tl_if_blank:VTF \l__zslide_short_author_tl {\zslideauthor}{\tl_use:N \l__zslide_short_author_tl}}
+     {institute}{\tl_if_blank:VTF \l__zslide_short_institute_tl
+       {\tl_use:N \l__ztex_slide_doc_institute_tl}{\tl_use:N \l__zslide_short_institute_tl}}}
+    {}}
+% Shared renderers consume the views; themes select them without reparsing aux.
+\box_new:N \l__zslide_nav_box
+\box_new:N \l__zslide_nav_label_box
+\dim_new:N \l__zslide_nav_width_dim
+\dim_new:N \l__zslide_nav_height_dim
+\dim_new:N \l__zslide_nav_path_width_dim
+\dim_new:N \l__zslide_nav_padding_dim
+\dim_new:N \l__zslide_nav_subheight_dim
+\seq_new:N \l__zslide_nav_sections_seq
+\tl_new:N \l__zslide_nav_section_tl
+\int_new:N \l__zslide_nav_last_sub_int
+\cs_new_protected:Npn \__zslide_nav_link:nn #1#2
+  {\zpdf_hyper_if_active:TF {\hyperlink{#1}{#2}}{#2}}
+\cs_new_protected:Npn \__zslide_nav_fit:nn #1#2
+  {\hbox_set:Nn \l__zslide_nav_label_box {#2}
+   \dim_compare:nNnT {\box_wd:N \l__zslide_nav_label_box}>{#1}
+     {\box_resize_to_wd:Nn \l__zslide_nav_label_box {#1}}
+   \box_use:N \l__zslide_nav_label_box}
+\cs_new_protected:Npn \__zslide_nav_box_fit:n #1
+  {\dim_compare:nNnT {\box_ht:N \l__zslide_nav_box+\box_dp:N \l__zslide_nav_box}>{#1}
+    {\box_resize_to_ht_plus_dp:Nn \l__zslide_nav_box {#1}}}
+\cs_new_protected:Npn \__zslide_nav_path_row:n #1
+  {\tl_set:Ne \l_tmpa_tl {\zslidecontext{#1}}
+   \int_compare:nNnT {\l_tmpa_tl}>{0}
+     {\__zslide_nav_link:nn {\__zslide_nav_item:nn {\l_tmpa_tl}{target}}
+       {\__zslide_nav_fit:nn {\l__zslide_nav_path_width_dim}
+         {\__zslide_nav_item:nn {\l_tmpa_tl}{label}}}}}
+% Measure only the decorative branch, then fit the label in the remainder.
+\cs_new_protected:Npn \__zslide_nav_branch:n #1
+ {\hbox_set:Nn \l__zslide_nav_label_box
+   {\int_compare:nNnT {#1}={3}{\kern\zslidelayout{headline-inset}}
+    \bool_if:NT \l__zslide_nav_tree_hooks_bool
+     {\rule[-.2ex]{.3pt}{1.5ex}\rule{.16cm}{.3pt}\kern2pt}}
+  \dim_set:Nn \l__zslide_nav_path_width_dim
+   {\dim_max:nn {1pt}{\l__zslide_nav_width_dim-\box_wd:N \l__zslide_nav_label_box}}
+  \box_use:N \l__zslide_nav_label_box}
+\cs_new_protected:Npn \__zslide_nav_tree:
+  {\group_begin:
+   \scriptsize\sffamily
+   \dim_set:Nn \l__zslide_nav_width_dim
+     {\dim_max:nn {1pt}{\paperwidth-(\zslidelayout{headline-inset})*2}}
+   \dim_set:Nn \l__zslide_nav_height_dim {(\zslidelayout{headline-height})/3}
+   \int_step_inline:nn {3}
+     {\put(0,-\dim_eval:n {\l__zslide_nav_height_dim*##1})
+       {\textcolor{\zslidecolor{headline/bg}}
+         {\rule{\paperwidth}{\l__zslide_nav_height_dim}}}
+      \put(\zslidelayout{headline-inset},-\dim_eval:n {\l__zslide_nav_height_dim*(2*##1-1)/2})
+       {\raisebox{-.5\height}{\color{\zslidecolor{headline/fg}}
+        \int_case:nn {##1}
+          {{1}{\__zslide_nav_fit:nn {\l__zslide_nav_width_dim}{\zslidemetadata{title}}}
+           {2}{\__zslide_nav_branch:n {2}
+              \int_compare:nNnTF {\zslidecontext{section}}>{0}
+                {\__zslide_nav_path_row:n {section}}
+                {\int_compare:nNnTF {\zslidecontext{chapter}}>{0}
+                  {\__zslide_nav_path_row:n {chapter}}{\__zslide_nav_path_row:n {part}}}}
+           {3}{\__zslide_nav_branch:n {3}
+              \__zslide_nav_path_row:n {subsection}}}}}}
+   \put(0,-\zslidelayout{headline-height})
+     {\textcolor{\zslidecolor{accent/fg}}{\rule{\paperwidth}{.3pt}}}
+   \group_end:}
+\zslidecomponentnew{headline/tree}{\__zslide_nav_tree:}
+\cs_new_protected:Npn \__zslide_nav_structure_entry:
+  {\int_compare:nNnT {\zslidenavitem{scope}}={\zslidecontext{part}}
+    {\bool_set_true:N \l_tmpa_bool
+     \str_case_e:nn {\zslidenavitem{kind}}
+       {{subsection}{\str_case:Vn \l__zslide_nav_visibility_tl
+          {{sections}{\bool_set_false:N \l_tmpa_bool}
+           {current-section}{\int_compare:nNnF {\zslidenavitem{parent}}={\zslidecontext{section}}
+             {\bool_set_false:N \l_tmpa_bool}}}}
+        {subsubsection}{\bool_set_false:N \l_tmpa_bool}}
+     \bool_if:NT \l_tmpa_bool
+       {\par\noindent
+        \str_case_e:nn {\zslidenavitem{kind}}
+          {{part}{\bfseries}{chapter}{\bfseries}{section}{\vspace{.15em}}{subsection}{\hspace*{.12cm}}}
+        \str_if_eq:eeTF {\zslidenavitem{state}}{other}
+          {\color{\zslidecolor{sidebar/fg}!55!\zslidecolor{sidebar/bg}}}
+          {\color{\zslidecolor{sidebar/fg}}\bfseries}
+        \__zslide_nav_link:nn {\zslidenavitem{target}}{\zslidenavitem{label}}\par}}}
+\cs_new_protected:Npn \__zslide_nav_sidebar:
+  {\dim_compare:nNnT {\zslidelayout{sidebar-width}}>{0pt}
+    {\put(\zslidelayout{sidebar-x},-\dim_eval:n {\paperheight-\zslidelayout{footline-height}})
+      {\textcolor{\zslidecolor{sidebar/bg}}
+        {\rule{\zslidelayout{sidebar-width}}{\zslidelayout{sidebar-height}}}}
+     \vbox_set:Nn \l__zslide_nav_box
+       {\hsize=\dim_max:nn {1pt}{\zslidelayout{sidebar-width}-(\zslidelayout{sidebar-padding})*2}
+        \parindent=0pt\raggedright\scriptsize\sffamily\color{\zslidecolor{sidebar/fg}}
+        {\bfseries\zslidemetadata{title}\par}\smallskip
+        {\zslidemetadata{author}\par}\medskip
+        \zslidenavmap{structure}{\__zslide_nav_structure_entry:}}
+     \__zslide_nav_box_fit:n {\dim_max:nn {1pt}{\zslidelayout{sidebar-height}-(\zslidelayout{sidebar-padding})*2}}
+     \put(\dim_eval:n {\zslidelayout{sidebar-x}+\zslidelayout{sidebar-padding}},-\dim_eval:n {\zslidelayout{top-height}+\zslidelayout{sidebar-padding}})
+       {\raisebox{-\height}{\box_use:N \l__zslide_nav_box}}}}
+\zslidecomponentnew{sidebar/structure}{\__zslide_nav_sidebar:}
+\box_new:N \g__zslide_logo_box
+\ztex_commit_hook_gput:nn { layout-page } {\hbox_gset:Nn \g__zslide_logo_box {\tl_use:N \l__zslide_logo_tl}}
+\zslidecomponentnew{logo/corner}
+  {\bool_lazy_and:nnT
+    {\dim_compare_p:nNn {\zslidelayout{sidebar-width}}>{0pt}}
+    {\dim_compare_p:nNn {\zslidelayout{top-height}}>{0pt}}
+    {\put(\zslidelayout{sidebar-x},-\zslidelayout{top-height})
+       {\textcolor{\zslidecolor{logo/bg}}
+         {\rule{\zslidelayout{sidebar-width}}{\zslidelayout{top-height}}}}
+     \hbox_set:Nn \l__zslide_nav_box {\box_use:N \g__zslide_logo_box}
+     \dim_compare:nNnT {\box_wd:N \l__zslide_nav_box}>{\dim_max:nn {1pt}{\zslidelayout{sidebar-width}-(\zslidelayout{logo-padding})*2}}
+       {\box_resize_to_wd:Nn \l__zslide_nav_box {\dim_max:nn {1pt}{\zslidelayout{sidebar-width}-(\zslidelayout{logo-padding})*2}}}
+     \__zslide_nav_box_fit:n {\dim_max:nn {1pt}{\zslidelayout{top-height}-(\zslidelayout{logo-padding})*2}}
+     \put(\dim_eval:n {\zslidelayout{sidebar-x}+(\zslidelayout{sidebar-width})/2},
+       -\dim_eval:n {(\zslidelayout{top-height})/2})
+       {\makebox(0,0){\color{\zslidecolor{logo/fg}}\box_use:N \l__zslide_nav_box}}}}
+\cs_new_protected:Npn \__zslide_nav_mini_page:nnnnnn #1#2#3#4#5#6
+  {\int_compare:nNnT {#3}={\l__zslide_nav_section_tl}
+    {\bool_if:NF \l__zslide_nav_compress_bool
+      {\int_compare:nNnT {\l__zslide_nav_last_sub_int}>{-1}
+        {\int_compare:nNnF {#4}={\l__zslide_nav_last_sub_int}{\par\noindent}}}
+     \int_set:Nn \l__zslide_nav_last_sub_int {#4}
+     \group_begin:
+     \UseHookWithArguments{zslide/navigation/item/before}{3}{pages}{#1}
+       {\int_compare:nNnTF {#1}={\zslidecontext{absolute-page}}{current}{other}}
+     \__zslide_nav_link:nn {#5}
+       {\int_compare:nNnTF {#1}={\zslidecontext{absolute-page}}
+         {\textcolor{\zslidecolor{navigation/fg}}{\(\bullet\)}}
+         {\textcolor{\zslidecolor{navigation-inactive/fg}}{\(\circ\)}}}\kern1pt
+     \UseHookWithArguments{zslide/navigation/item/after}{3}{pages}{#1}
+       {\int_compare:nNnTF {#1}={\zslidecontext{absolute-page}}{current}{other}}
+     \group_end:}}
+\cs_new_protected:Npn \__zslide_nav_mini_column:n #1
+  {\group_begin:
+   \tl_set:Nn \l__zslide_nav_section_tl {#1}
+   \vtop{\hsize=\l__zslide_nav_width_dim\parindent=0pt\centering\scriptsize\sffamily
+     \color{\zslidecolor{navigation/fg}}
+     \__zslide_nav_link:nn {\__zslide_nav_item:nn {#1}{target}}
+       {\__zslide_nav_fit:nn {\l__zslide_nav_width_dim}{\__zslide_nav_item:nn {#1}{label}}}\par
+     \int_set:Nn \l__zslide_nav_last_sub_int {-1}
+     \seq_if_empty:NTF \g__zslide_nav_old_pages_seq
+       {\seq_map_inline:Nn \g__zslide_nav_live_pages_seq {\__zslide_nav_mini_page:nnnnnn ##1}}
+       {\seq_map_inline:Nn \g__zslide_nav_old_pages_seq {\__zslide_nav_mini_page:nnnnnn ##1}}\par}
+   \group_end:}
+\cs_new_protected:Npn \__zslide_nav_miniframes:
+  {\group_begin:
+   \scriptsize\sffamily
+   \dim_compare:nNnT {\zslidelayout{headline-height}}>{0pt}
+    {\dim_set:Nn \l__zslide_nav_path_width_dim
+       {\dim_max:nn {1pt}{\paperwidth-(\zslidelayout{headline-inset})*2}}
+     \dim_set:Nn \l__zslide_nav_padding_dim
+       {\dim_min:nn {\zslidelayout{headline-padding}}{(\zslidelayout{headline-height})/2}}
+     \dim_zero:N \l__zslide_nav_subheight_dim
+     \bool_if:NT \l__zslide_nav_subsection_bool
+       {\dim_set:Nn \l__zslide_nav_subheight_dim
+         {\dim_min:nn {\baselineskip}
+           {\zslidelayout{headline-height}-\l__zslide_nav_padding_dim*2}}}
+     \seq_if_empty:NTF \g__zslide_nav_old_nodes_seq
+       {\seq_set_eq:NN \l__zslide_nav_sections_seq \g__zslide_nav_live_nodes_seq}
+       {\seq_set_eq:NN \l__zslide_nav_sections_seq \g__zslide_nav_old_nodes_seq}
+     \seq_set_filter:NNn \l__zslide_nav_sections_seq \l__zslide_nav_sections_seq
+       {\str_if_eq_p:ee {\__zslide_nav_item:nn {##1}{kind}}{section}
+        && \int_compare_p:nNn {\__zslide_nav_item:nn {##1}{scope}}={\zslidecontext{part}}}
+     \seq_if_empty:NF \l__zslide_nav_sections_seq
+       {\dim_set:Nn \l__zslide_nav_width_dim
+          {\l__zslide_nav_path_width_dim/\seq_count:N \l__zslide_nav_sections_seq}
+        \hbox_set:Nn \l__zslide_nav_box
+          {\seq_map_inline:Nn \l__zslide_nav_sections_seq {\__zslide_nav_mini_column:n {##1}}}
+        \dim_set:Nn \l__zslide_nav_height_dim
+          {\zslidelayout{headline-height}-\l__zslide_nav_padding_dim*2-\l__zslide_nav_subheight_dim}
+        \__zslide_nav_box_fit:n {\dim_max:nn {1pt}{\l__zslide_nav_height_dim}}
+        \put(\zslidelayout{headline-inset},-\l__zslide_nav_padding_dim)
+          {\raisebox{-\height}{\box_use:N \l__zslide_nav_box}}}
+     \dim_compare:nNnT {\l__zslide_nav_subheight_dim}>{0pt}
+       {\hbox_set:Nn \l__zslide_nav_box
+          {\color{\zslidecolor{navigation/fg}}\__zslide_nav_path_row:n {subsection}}
+        \__zslide_nav_box_fit:n {\l__zslide_nav_subheight_dim}
+        \put(\zslidelayout{headline-inset},-\dim_eval:n
+          {\zslidelayout{headline-height}-\l__zslide_nav_padding_dim-\l__zslide_nav_subheight_dim/2})
+          {\makebox(0,0)[l]{\box_use:N \l__zslide_nav_box}}}}
+   \group_end:}
+\zslidecomponentnew{headline/miniframes}{\__zslide_nav_miniframes:}
+\cs_new_protected:Npn \__zslide_nav_page_number:
+  {\str_case:Vn \l__zslide_nav_page_number_tl
+    {{current}{\zslidepagenumber[format=current]}{total}{\zslidepagenumber}}}
+\cs_new_protected:Npn \__zslide_nav_footline:
+  {\dim_compare:nNnT {\zslidelayout{footline-height}}>{0pt}
+    {\vbox_set:Nn \l__zslide_nav_box
+       {\hsize=\dim_eval:n {\dim_max:nn {1pt}{\paperwidth-(\zslidelayout{footline-inset})*2}}\scriptsize\sffamily\parindent=0pt
+        \color{\zslidecolor{footline/fg}}
+        \str_case:Vn \l__zslide_nav_footline_tl
+          {{authorinstitute}{{\zslidemetadata{author}}\hfill{\zslidemetadata{institute}}}
+           {authortitle}{{\zslidemetadata{title}}\hfill{\zslidemetadata{author}}}
+           {institutetitle}{{\zslidemetadata{title}}\hfill{\zslidemetadata{institute}}}
+           {authorinstitutetitle}{{\zslidemetadata{author}}\hfill{\zslidemetadata{institute}}\par
+             {\zslidemetadata{title}}}}
+        \hfill\__zslide_nav_page_number:\par}
+     \__zslide_nav_box_fit:n {\dim_max:nn {1pt}{\zslidelayout{footline-height}}}
+     \put(0,-\paperheight){\textcolor{\zslidecolor{footline/bg}}
+       {\rule{\paperwidth}{\zslidelayout{footline-height}}}}
+     \put(\zslidelayout{footline-inset},-\dim_eval:n {\paperheight-(\zslidelayout{footline-height})/2})
+       {\raisebox{-.5\height}{\box_use:N \l__zslide_nav_box}}}}
+\zslidecomponentnew{footline/metadata}{\__zslide_nav_footline:}
+\NewDocumentCommand \zslidenavigation {m}
+  {\group_begin:\str_case:nnF {#1}
+    {{path}{\__zslide_nav_tree:}{structure}{\__zslide_nav_sidebar:}{pages}{\__zslide_nav_miniframes:}}
+    {\zlog_error:nnn { slide } { slide-navigation-view }{#1}}\group_end:}

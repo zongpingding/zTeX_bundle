@@ -1,0 +1,182 @@
+% This is file 'ztex.slide-colors.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { slide } { colors }
+  { 2026/11/27 } { slide~colors~sublibrary }
+% Shared semantic color resources. Input by slide with expl3 syntax active.
+% Structure, typography, metadata and geometry are deliberately not color keys.
+\prop_new:N \l__zslide_colors_prop
+\prop_new:N \g__zslide_color_parents_prop
+\clist_const:Nn \c__zslide_color_roles_clist
+  {normal,accent,frametitle,headline,head-left,head-right,
+   footline,foot-left,foot-center,foot-right,titlepage,divider,
+   sidebar,navigation,navigation-inactive,progress,logo,
+   block-title,block-body,alerted-title,alerted-body,example-title,example-body}
+\clist_map_inline:Nn \c__zslide_color_roles_clist
+  {
+    \ztex_keys_define:nn { slide/colors }
+      {
+        #1 .meta:nn = {ztex/slide/colors/#1}{##1},
+        #1/fg .code:n = {\prop_put:Nnn \l__zslide_colors_prop {#1/fg}{##1}},
+        #1/bg .code:n = {\prop_put:Nnn \l__zslide_colors_prop {#1/bg}{##1}}
+      }
+    \prop_gput:Nnn \g__zslide_color_parents_prop {#1/fg}{normal/fg}
+    \prop_gput:Nnn \g__zslide_color_parents_prop {#1/bg}{normal/bg}
+  }
+\clist_map_inline:nn {head-left,head-right}
+  {\prop_gput:Nnn \g__zslide_color_parents_prop {#1/fg}{headline/fg}
+   \prop_gput:Nnn \g__zslide_color_parents_prop {#1/bg}{headline/bg}}
+\clist_map_inline:nn {foot-left,foot-center,foot-right}
+  {\prop_gput:Nnn \g__zslide_color_parents_prop {#1/fg}{footline/fg}
+   \prop_gput:Nnn \g__zslide_color_parents_prop {#1/bg}{footline/bg}}
+\clist_map_inline:nn {frametitle,divider,navigation,block-title}
+  {\prop_gput:Nnn \g__zslide_color_parents_prop {#1/fg}{accent/fg}}
+\prop_gput:Nnn \g__zslide_color_parents_prop {progress/fg}{accent/fg}
+\prop_gput:Nnn \g__zslide_color_parents_prop {navigation-inactive/fg}{navigation/fg}
+\prop_gput:Nnn \g__zslide_color_parents_prop {navigation-inactive/bg}{navigation/bg}
+\prop_gput:Nnn \g__zslide_color_parents_prop {sidebar/bg}{accent/fg}
+\prop_gremove:Nn \g__zslide_color_parents_prop {normal/fg}
+\prop_gremove:Nn \g__zslide_color_parents_prop {normal/bg}
+\zlog_define:nnn { slide } { slide-color-role }
+  {Unknown~slide~color~role~'#1'.}
+\cs_new:Npn \__zslide_color_get:n #1
+  {
+    \prop_if_in:NnTF \l__zslide_colors_prop {#1}
+      {\prop_item:Nn \l__zslide_colors_prop {#1}}
+      {\prop_if_in:NnTF \g__zslide_color_parents_prop {#1}
+        {\exp_args:Ne \__zslide_color_get:n
+          {\prop_item:Nn \g__zslide_color_parents_prop {#1}}}
+        {\msg_expandable_error:nnn {ztex}{slide-color-role}{#1}}}
+  }
+\NewExpandableDocumentCommand \zslidecolor {m}
+  {\exp_args:Ne \__zslide_color_get:n {#1}}
+% Base values are copied on each palette selection; components are then
+% applied in order. Parent links are a fixed acyclic graph, not user code.
+\definecolor{zslide@title@color}{HTML}{d9d9d9}
+\prop_const_from_keyval:Nn \c__zslide_colors_base_prop
+  {normal/fg=black,normal/bg=white,accent/fg=zslideDefaultAccent,
+   titlepage/bg=zslide@title@color,
+   alerted-title/fg=red,example-title/fg=green!50!black}
+\prop_set_eq:NN \l__zslide_colors_prop \c__zslide_colors_base_prop
+\clist_map_inline:nn {doc_bgcolor,doc_textcolor,sec_bg,sec_fg,
+  UL_bg,UL_fg,UR_bg,UR_fg,BL_bg,BL_fg,BC_bg,BC_fg,BR_bg,BR_fg}
+  {\tl_if_exist:cF {l__ztex_slide_#1_tl}{\tl_new:c {l__ztex_slide_#1_tl}}}
+\cs_new_protected:Npn \__zslide_colors_sync:
+  {
+    \tl_set:Ne \l__ztex_slide_doc_bgcolor_tl {\zslidecolor{normal/bg}}
+    \tl_set:Ne \l__ztex_slide_doc_textcolor_tl {\zslidecolor{normal/fg}}
+    \tl_set:Ne \l__ztex_slide_sec_bg_tl {\zslidecolor{frametitle/bg}}
+    \tl_set:Ne \l__ztex_slide_sec_fg_tl {\zslidecolor{frametitle/fg}}
+    \clist_map_inline:nn {UL/head-left,UR/head-right,BL/foot-left,
+      BC/foot-center,BR/foot-right}
+      {\__zslide_colors_slot:w ##1\q_stop}
+    \bool_if:NT \g__zslide_doc_ready_bool
+      {\zslide_set_doc_text_color:n {\l__ztex_slide_doc_textcolor_tl}}
+  }
+\cs_new_protected:Npn \__zslide_colors_slot:w #1/#2\q_stop
+  {\tl_set:ce {l__ztex_slide_#1_fg_tl}{\zslidecolor{#2/fg}}
+   \tl_set:ce {l__ztex_slide_#1_bg_tl}{\zslidecolor{#2/bg}}}
+\bool_new:N \l__zslide_color_explicit_bool
+\clist_new:N \g__zslide_all_colorthemes_clist
+\seq_new:N \g__zslide_colortheme_loading_seq
+\str_new:N \g__zslide_colortheme_current_str
+\tl_new:N \l__zslide_colortheme_name_tl
+\tl_new:N \l__zslide_colortheme_code_tl
+\clist_new:N \l__zslide_colortheme_names_clist
+\bool_new:N \l__zslide_colortheme_valid_bool
+\zlog_define:nnn { slide } { slide-colortheme-empty }
+  {A~slide~color~theme~name~must~not~be~empty.}
+\zlog_define:nnn { slide } { slide-colortheme-missing }
+  {Slide~color~theme~'#1'~is~not~registered;~the~current~colors~are~unchanged.}
+\zlog_define:nnn { slide } { slide-colortheme-file-missing }
+  {Slide~color~file~'ztex.slide-colortheme.#1.tex'~was~not~found.}
+\zlog_define:nnn { slide } { slide-colortheme-file-invalid }
+  {Slide~color~file~'#1'~did~not~register~the~requested~color~theme.}
+\zlog_define:nnn { slide } { slide-colortheme-cycle }
+  {Circular~slide~color~theme~dependency~at~'#1'.}
+\NewDocumentCommand \zdefineslidecolortheme {mm}
+  {
+    \tl_set:Ne \l__zslide_colortheme_name_tl {\tl_to_str:e {#1}}
+    \tl_trim_spaces:N \l__zslide_colortheme_name_tl
+    \tl_if_empty:NTF \l__zslide_colortheme_name_tl
+      {\zlog_error:nn { slide } { slide-colortheme-empty }}
+      {
+        \keys_precompile:nnN {ztex/slide/colors}{#2}\l__zslide_colortheme_code_tl
+        \tl_if_exist:cF {g__zslide_colortheme_\l__zslide_colortheme_name_tl _tl}
+          {\tl_new:c {g__zslide_colortheme_\l__zslide_colortheme_name_tl _tl}}
+        \tl_gput_right:cV {g__zslide_colortheme_\l__zslide_colortheme_name_tl _tl}
+          \l__zslide_colortheme_code_tl
+        \clist_if_in:NVF \g__zslide_all_colorthemes_clist \l__zslide_colortheme_name_tl
+          {\clist_gput_right:NV \g__zslide_all_colorthemes_clist
+            \l__zslide_colortheme_name_tl}
+      }
+  }
+\NewDocumentCommand \zslidecolorthemeload {m}
+  {\__zslide_resource_load:nnnn {colortheme}{#1}{}
+    {\zlog_error:nnn { slide } { slide-colortheme-file-missing }{#1}}}
+\cs_new_protected:Npn \__zslide_colortheme_use:nn #1#2
+  {
+    \clist_set:Ne \l__zslide_colortheme_names_clist {#1}
+    \bool_set_true:N \l__zslide_colortheme_valid_bool
+    \clist_if_empty:NT \l__zslide_colortheme_names_clist
+      {\bool_set_false:N \l__zslide_colortheme_valid_bool
+       \zlog_error:nn { slide } { slide-colortheme-empty }}
+    % Resolve every file first: a missing component must not reset colors.
+    \clist_map_inline:Nn \l__zslide_colortheme_names_clist
+      {\__zslide_resource_load:nnnn {colortheme}{##1}{}
+        {\bool_set_false:N \l__zslide_colortheme_valid_bool
+         \zlog_error:nnn { slide } { slide-colortheme-missing }{##1}}}
+    \bool_if:NT \l__zslide_colortheme_valid_bool
+      {
+        \prop_set_eq:NN \l__zslide_colors_prop \c__zslide_colors_base_prop
+        \clist_map_inline:Nn \l__zslide_colortheme_names_clist
+          {\tl_use:c {g__zslide_colortheme_##1_tl}}
+        \IfNoValueF{#2}{\keys_set:nn {ztex/slide/colors}{#2}}
+        \str_set:Ne \g__zslide_colortheme_current_str
+          {\clist_use:Nn \l__zslide_colortheme_names_clist {,}}
+        \__zslide_colors_sync:
+      }
+  }
+\NewDocumentCommand \zsetupslidecolortheme {om}
+  {\__zslide_colortheme_use:nn {#2}{#1}
+   \bool_if:NT \l__zslide_colortheme_valid_bool
+     {\bool_set_true:N \l__zslide_color_explicit_bool}}
+\NewDocumentCommand \zsetupslidecolor {m}
+  {\keys_set:nn {ztex/slide/colors}{#1}
+   \bool_set_true:N \l__zslide_color_explicit_bool
+   \__zslide_colors_sync:}
+\@onlypreamble\zdefineslidecolortheme
+\@onlypreamble\zslidecolorthemeload
+\@onlypreamble\zsetupslidecolortheme
+% Structure registration accepts no color keys. Metadata remains in the
+% general \zsetupslide namespace; theme declarations control only structure.
+\ztex_keys_define:nn { slide/structure }
+  {
+    default-colortheme .code:n =
+      {\bool_if:NF \l__zslide_color_explicit_bool
+        {\__zslide_colortheme_use:nn {#1}{}}},
+    template .meta:nn = {ztex/slide/template}{#1},
+    doc .meta:nn = {ztex/slide/structure/doc}{#1},
+    doc/text-style .meta:nn = {ztex/slide}{doc/text-style={#1}},
+    sec .meta:nn = {ztex/slide/structure/sec}{#1},
+    sec/prefix .meta:nn = {ztex/slide}{sec/prefix={#1}},
+    sec/suffix .meta:nn = {ztex/slide}{sec/suffix={#1}}
+  }
+\clist_map_inline:nn {UL,UR,BL,BC,BR}
+  {\ztex_keys_define:nn { slide/structure }
+    {#1 .meta:nn = {ztex/slide/structure/#1}{##1},
+     #1/text .meta:nn = {ztex/slide}{#1/text={##1}}}}
+\zslidecolorthemeload{Default}
+\__zslide_colortheme_use:nn {Default}{}

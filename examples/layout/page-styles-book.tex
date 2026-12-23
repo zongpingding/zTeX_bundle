@@ -1,0 +1,63 @@
+\documentclass{zbook}
+\zsetuplang{cn}
+\zsetuplayout{sides=twoside}
+\zsetuplayout{open=right}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper={170mm,230mm},inner=22mm,outer=32mm,top=19mm,bottom=23mm,
+  include-head-foot,head-height=60pt,head-sep=7mm,foot-skip=13mm,
+  margin-note-width=22mm,margin-note-sep=4mm}
+\definecolor{PageAccent}{HTML}{245B78}
+\zdefinepagestyle{reader}{head-inner-width=31mm,head-gap=5mm,
+  head-format={\small\sffamily\color{PageAccent}},
+  foot-format={\small\sffamily\color{gray}},
+  head-rule-width=.5pt,head-rule-color=PageAccent,
+  head-extend-outer={\zpagecontext{margin-note-width}+\zpagecontext{margin-note-sep}}}
+\zpageihead[reader]{zTeX 原生页式}
+\zpageohead[reader]{\ztexleftmark\quad\(\Rightarrow\)\quad\ztexrightmark}
+\zpageifoot*[reader]{页式与内外语义}
+\zpageofoot*[reader]{\thepage}
+\zdefinelayer{float-note}{phase=page-foreground,page-kind=float-only,
+  region=text,at=north,anchor=north,yshift=6mm,
+  contents={\small\color{PageAccent}此提示层仅在浮动体专页执行}}
+\zsetuppagestyle{reader}{layers={float-note}}
+\newcommand\ReadingText{%
+  页眉与横线共用本页计算出的矩形。短字段使用固定宽度，长导航使用剩余空间并自动换行；
+  奇数页内侧在左，偶数页内侧在右。源码只描述内外语义，不需要分别写左右位置。
+  \par\medskip
+  层内容按本页有效页式排版一次；页眉页脚仍从内核原生入口输出，正文高度不会因为装饰改变。
+  每个字段的颜色、字体和对齐均局部生效。正文保持正常字体与颜色。
+}
+\begin{document}
+\pagestyle{reader}
+\section{长章节导航：内侧短字段与外侧剩余宽度的协作，而不是三个无限宽盒子叠在一起}
+\subsection{第一页的正文}
+\ReadingText
+\marginpar{横线延伸覆盖正文、边注间隔与外侧边注。}
+\clearpage
+\subsection{偶数页上的内外位置互换}
+\ReadingText
+\marginpar{偶数页边注在外侧，也就是左边。}
+\clearpage
+\chapter{普通页式与 plain 配对}
+\ReadingText
+本章首页使用 plain.reader：无页眉及横线，保留同族页脚。
+接下来的显式 cleardoublepage 会产生一个 empty 补白页，随后回到奇数页。
+\cleardoublepage
+\section{补白之后恢复普通页式}
+\ReadingText
+\zlayoutpush{inner=17mm,outer=27mm,top=18mm,bottom=22mm,include-head-foot,
+  head-height=60pt,head-sep=6mm,foot-skip=12mm,margin-note-width=18mm,margin-note-sep=3mm}
+\section{临时改变版心：横线与导航宽度随当前页面更新}
+\ReadingText
+\marginpar{新边注宽度。}
+\zlayoutpop
+\section{逐层恢复布局之后}
+\ReadingText
+\clearpage
+\begin{figure}[p]
+  \centering
+  \fbox{\parbox[c][36mm][c]{60mm}{\centering 浮动体专页示意}}
+  \caption{原生页式与仅浮动页层的组合}
+\end{figure}
+\clearpage
+\end{document}

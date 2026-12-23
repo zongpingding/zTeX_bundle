@@ -1,0 +1,79 @@
+\documentclass{zbook}
+\zsetuplang{cn}
+\zsetuplayout{sides=twoside}
+\usepackage{tikz}
+\zsetuplayout{paper={170mm,230mm},inner=21mm,outer=36mm,top=30mm,bottom=30mm,
+  head-height=16pt,head-sep=8mm,foot-skip=13mm,margin-note-width=25mm,margin-note-sep=4mm}
+\definecolor{LayerBlue}{HTML}{245B78}
+\definecolor{LayerOrange}{HTML}{BD622D}
+\newcommand\RegionPanel[2]{%
+  \begin{tikzpicture}[x=1pt,y=1pt]
+    \path[fill=#1!6,draw=#1!55,line width=.4pt]
+      (0,0) rectangle (\zlayerwidth,-\zlayerheight);
+    \node[anchor=north west,text=#1,font=\sffamily\scriptsize,inner sep=3pt]
+      at (0,0) {#2};
+  \end{tikzpicture}%
+}
+\zdefinelayer{layout-outline}{region=layout,contents=\RegionPanel{gray}{layout}}
+\zdefinelayer{text-outline}{region=text,contents=\RegionPanel{LayerBlue}{text}}
+\zdefinelayer{header-outline}{region=header,contents=\RegionPanel{LayerOrange}{header}}
+\zdefinelayer{footer-outline}{region=footer,contents=\RegionPanel{LayerOrange}{footer}}
+\zdefinelayer{inner-outline}{region=inner-margin,contents=\RegionPanel{gray}{inner}}
+\zdefinelayer{outer-outline}{region=outer-margin,contents=\RegionPanel{LayerOrange}{outer}}
+\zdefinelayer{note-outline}{region=marginpar,contents=\RegionPanel{LayerBlue}{marginpar}}
+\zdefinelayer{odd-label}{region=outer-margin,phase=page-foreground,parity=odd,
+  at=south,anchor=south,contents={\color{LayerOrange}\sffamily\small 奇数页}}
+\zdefinelayer{even-label}{region=outer-margin,phase=page-foreground,parity=even,
+  at=south,anchor=south,contents={\color{LayerOrange}\sffamily\small 偶数页}}
+\zdefinelayerregion{badge-strip}{region=text,x=0pt,y=\zlayerheight-21mm,height=16mm}
+\zdefinelayer{badge}{region=badge-strip,phase=page-foreground,at=center,anchor=center,
+  contents={\colorbox{LayerBlue!12}{\sffamily\small
+    自定义区域 · 页式 \zlayercontext{style} · 第 \zlayercontext{page-label} 页}}}
+\zdefinelayer{float-label}{region=text,phase=page-foreground,page-kind=float-only,
+  at=north,anchor=north,yshift=8mm,
+  contents={\color{LayerOrange}\bfseries 这一层仅在浮动体专页执行}}
+\zdefinelayerlist{guide}{layout-outline,inner-outline,outer-outline,note-outline,
+  text-outline,header-outline,footer-outline,odd-label,even-label,badge,float-label}
+\zdefinelayerlist{quiet}{}
+\zpagelayers{guide}
+\newcommand\PageText[1]{%
+  \section*{#1}
+  这份示例使用同一组层定义。区域尺寸在本页上下文建立后求值，
+  内容排版一次并缓存，输出时只交接已经生成的盒子。
+  \par\medskip
+  浅蓝色矩形是正文区；橙色矩形是页眉、页脚或装订外侧；
+  边注区随实际边注方向变化，不等同于外侧页边。
+  默认页眉页脚仍由原页式绘制，层本身不预留空间。
+}
+\begin{document}
+\pagestyle{plain}
+\PageText{1. 奇数页：装订侧在左}
+\marginpar{实际边注。}
+\clearpage
+\PageText{2. 偶数页：装订侧在右}
+\marginpar{实际边注。}
+\clearpage
+\reversemarginpar
+\thispagestyle{empty}
+\PageText{3. 反向边注与单页页式}
+\marginpar{反向边注。}
+\clearpage
+\normalmarginpar
+\zlayoutpush{inner=16mm,outer=25mm,top=24mm,bottom=27mm,
+  head-height=16pt,head-sep=7mm,foot-skip=12mm,margin-note-width=18mm,margin-note-sep=3mm}
+\PageText{4. 临时版心：区域跟随更新}
+\clearpage
+\zlayoutpop
+\zthispagelayers{quiet}
+\PageText{5. 仅本页停用这些层}
+\clearpage
+\begin{figure}[p]
+  \centering
+  \begin{tikzpicture}[scale=1.2]
+    \draw[LayerBlue,very thick] (0,0) circle (1.3);
+    \draw[LayerOrange,very thick] (-1.6,0)--(1.6,0) (0,-1.6)--(0,1.6);
+  \end{tikzpicture}
+  \caption{浮动体专页的条件层}
+\end{figure}
+\clearpage
+\end{document}

@@ -1,0 +1,284 @@
+% This is file 'ztex.box-frame-export.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-export }
+  { 2026/11/15 } { Explicit~opaque-box~record~handoff }
+% Capturing metadata never makes it visible to the page builder. The user
+% supplies the actual placement separately; one handle can be adopted once.
+\int_new:N \g__zframe_export_int
+\int_new:N \g__zframe_export_label_int
+\prop_new:N \g__zframe_export_box_prop
+\prop_new:N \g__zframe_export_notes_prop
+\prop_new:N \g__zframe_export_owner_prop
+\seq_new:N \g__zframe_export_free_seq
+\tl_new:N \l__zframe_export_handle_tl
+\tl_new:N \l__zframe_export_box_tl
+\tl_new:N \l__zframe_export_notes_tl
+\tl_new:N \l__zframe_export_context_tl
+\tl_new:N \l__zframe_export_first_tl
+\tl_new:N \l__zframe_export_last_tl
+\tl_new:N \l__zframe_export_parent_tl
+\tl_new:N \l__zframe_export_prefix_tl
+\bool_new:N \l__zframe_export_capture_bool
+\box_new:N \l__zframe_export_mark_box
+\zlog_define:nnn { box } { frame-export }
+  { Invalid~opaque-box~handoff:~#1. }
+
+\cs_new_protected:Npn \__zframe_export_require:
+  {
+    \bool_if:NF \l__zframe_export_capture_bool
+      {\zlog_fatal:nnn { box } { frame-export }{no~active~capture}}
+  }
+
+\cs_new_protected:Npn \zbox_frame_export_begin:n #1
+  {
+    \group_begin:
+      \tl_set:Ne \l__zframe_export_handle_tl {\tl_to_str:n{#1}}
+      \prop_if_in:NVTF \g__zframe_export_box_prop \l__zframe_export_handle_tl
+        {\zlog_fatal:nnn { box } { frame-export }{handle~already~captured}}
+        {
+          \seq_if_empty:NTF \g__zframe_export_free_seq
+            {
+              \int_gincr:N \g__zframe_export_int
+              \tl_set:Ne \l__zframe_export_box_tl
+                {g__zframe_export_\int_use:N\g__zframe_export_int _box}
+              \box_new:c {\l__zframe_export_box_tl}
+            }
+            {\seq_gpop_left:NN\g__zframe_export_free_seq\l__zframe_export_box_tl}
+          \prop_gput:NVV \g__zframe_export_box_prop
+            \l__zframe_export_handle_tl \l__zframe_export_box_tl
+          \prop_gput:NVn \g__zframe_export_notes_prop \l__zframe_export_handle_tl {}
+          \prop_gput:NVx \g__zframe_export_owner_prop
+            \l__zframe_export_handle_tl {\int_use:N\l__zframe_id_int}
+        }
+      \prop_get:NVN\g__zframe_export_box_prop
+        \l__zframe_export_handle_tl\l__zframe_export_box_tl
+      \bool_set_true:N \l__zframe_export_capture_bool
+      \bool_if:NT \l__zframe_columns_active_bool
+        {
+          \str_if_eq:VnF \l__zframe_state_str {collecting}
+            {
+              \str_set:Nn\l__zframe_note_placement_str{page}
+              \dim_set_eq:NN\l__zframe_page_width_dim
+                \l__zframe_columns_page_width_dim
+              \str_set:Nn\l__zframe_footnotes_str{keep}
+            }
+        }
+  }
+\cs_new_protected:Npn \zbox_frame_export_end: {\group_end:}
+
+% Native InsertMark performs its normal protected expansion here, once.
+% Store the resulting nodes, not a delayed call with live local macros.
+\cs_new_protected:Npn \zbox_frame_export_mark:nn #1#2
+  {
+    \__zframe_export_require:
+    \vbox_set:Nn \l__zframe_export_mark_box {\InsertMark{#1}{#2}}
+    \vbox_gset:cn {\l__zframe_export_box_tl}
+      {\vbox_unpack:c{\l__zframe_export_box_tl}
+       \vbox_unpack_drop:N\l__zframe_export_mark_box}
+  }
+
+% Label writes and their targets remain INSIDE the opaque object's nodes.
+% No eager page number or copied write is exported to the parent frame.
+\cs_new_protected:Npn \zbox_frame_export_label:n #1
+  {
+    \__zframe_export_require:
+    \group_begin:
+      \cs_if_exist:NT \hypertarget
+        {
+          \int_gincr:N \g__zframe_export_label_int
+          \tl_set:Ne \@currentHref
+            {ztex.frame.box.label.\int_use:N\g__zframe_export_label_int}
+          \exp_args:NV \hypertarget \@currentHref {}
+        }
+      \label{#1}
+    \group_end:
+  }
+
+% The marker is printed at capture, but the note argument is kept as tokens
+% and typeset once at explicit adoption. Freeze its numeric/reference/color
+% context; do not freeze a physical page or a source queue ordinal.
+\cs_new_protected:Npn \zbox_frame_export_note:nn #1#2
+  {
+    \__zframe_export_require:
+    \bool_if:nF
+      {\str_if_eq_p:Vn\l__zframe_state_str{collecting} || \l__zframe_columns_active_bool}
+      {\zlog_fatal:nnn { box } { frame-export }{note~needs~a~frame~or~column~host}}
+    \str_if_eq:VnF \l__zframe_footnotes_str {discard}
+      {
+        \str_if_eq:VnT \l__zframe_footnotes_str {error}
+          {\zlog_fatal:nnn { box } { frame-export }{footnotes=error}}
+        \__zframe_export_note_capture:nn {#1}{#2}
+      }
+  }
+\cs_new_protected:Npn \__zframe_export_note_capture:nn #1#2
+  {
+    \group_begin:
+      \bool_if:NT\l__zframe_note_active_bool
+        {\zlog_fatal:nnn { box } { frame-export }{nested~footnote}}
+      \tl_if_empty:NT \l__zframe_note_context_tl
+        {
+          \cs_set_eq:NN \__zframe_document_note_number: \thefootnote
+          \__zframe_note_document_context:
+        }
+      \__zframe_note_number:n {#1}
+      \protected@edef\l__zframe_export_prefix_tl{\p@footnote}
+      \int_gincr:N \g__zframe_note_anchor_int
+      \tl_set:Ne \l__zframe_note_target_tl
+        {ztex.frame.note.\int_use:N\g__zframe_note_anchor_int}
+      \__zframe_note_mark:
+      \extractcolorspec{.}\l__zframe_export_context_tl
+      \tl_set:Ne \l__zframe_export_notes_tl
+        {
+          \exp_not:N \__zframe_export_note:nn
+            {
+              \exp_not:N \int_set:Nn \exp_not:N \l__zframe_note_value_int
+                {\int_use:N\l__zframe_note_value_int}
+              \exp_not:N \tl_set:Nn \exp_not:N \l__zframe_note_label_tl
+                {\exp_not:V\l__zframe_note_label_tl}
+              \exp_not:N \tl_set:Nn \exp_not:N \l__zframe_note_target_tl
+                {\exp_not:V\l__zframe_note_target_tl}
+              \exp_not:N \cs_set:Npn \exp_not:N \@thefnmark
+                {\exp_not:V\l__zframe_note_label_tl}
+              \exp_not:N \int_set:Nn \exp_not:N \c@footnote
+                {\int_use:N\l__zframe_note_value_int}
+              \exp_not:N \cs_set:Npn \exp_not:N \thefootnote
+                {\exp_not:V\l__zframe_note_label_tl}
+              \exp_not:N \cs_set:Npn \exp_not:N \p@footnote
+                {\exp_not:V\l__zframe_export_prefix_tl}
+              \exp_not:N \str_set:Nn \exp_not:N \l__zframe_note_placement_str
+                {\l__zframe_note_placement_str}
+              \exp_not:N \dim_set:Nn \exp_not:N \l__zframe_page_width_dim
+                {\dim_use:N\l__zframe_page_width_dim}
+              \exp_not:N \bool_set:Nn \exp_not:N \l__zframe_note_host_format_bool
+                {\bool_if:NTF\l__zframe_note_host_format_bool{\c_true_bool}{\c_false_bool}}
+              \exp_not:N \__zframe_export_color:nn \exp_not:V\l__zframe_export_context_tl
+            }
+            {\exp_not:n{#2}}
+        }
+      \prop_get:NVN \g__zframe_export_notes_prop
+        \l__zframe_export_handle_tl \l__zframe_export_context_tl
+      \tl_put_right:NV \l__zframe_export_context_tl \l__zframe_export_notes_tl
+      \prop_gput:NVV \g__zframe_export_notes_prop
+        \l__zframe_export_handle_tl \l__zframe_export_context_tl
+    \group_end:
+  }
+\cs_new_protected:Npn \__zframe_export_color:nn #1#2 {\color[#1]{#2}}
+
+\cs_new_protected:Npn \__zframe_export_note:nn #1#2
+  {
+    \group_begin:
+      #1
+      \str_if_eq:VnTF \l__zframe_note_placement_str {page}
+        {\int_set:Nn\l__zframe_note_ordinal_int{\seq_count:N\g__zframe_page_boxes_seq+1}}
+        {\int_set:Nn\l__zframe_note_ordinal_int{\seq_count:N\g__zframe_fragment_boxes_seq+1}}
+      % Association nodes belong next to the actual outer object, not in
+      % another vadjust hidden inside that object's vertical list.
+      \cs_set_protected:Npn \__zframe_page_store:
+        {
+          \bool_if:NTF \l__zframe_boxless_active_bool
+            { \tex_insert:D \footins { \vbox_unpack_drop:N \l__zframe_note_box } }
+            {
+              \__zframe_note_pool_take:
+              \seq_gput_right:NV\g__zframe_page_boxes_seq\l__zframe_note_box_name_tl
+            }
+        }
+      \cs_set_protected:Npn \__zframe_fragment_store:
+        {
+          \__zframe_note_pool_take:
+          \seq_gput_right:NV\g__zframe_fragment_boxes_seq\l__zframe_note_box_name_tl
+        }
+      \__zframe_note_text:n {#2}
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__zframe_export_clear:n #1
+  {
+    \prop_gpop:NnN\g__zframe_export_box_prop{#1}\l__zframe_export_box_tl
+    \box_gclear:c{\l__zframe_export_box_tl}
+    \seq_gput_right:NV\g__zframe_export_free_seq\l__zframe_export_box_tl
+    \prop_gremove:Nn\g__zframe_export_notes_prop{#1}
+    \prop_gremove:Nn\g__zframe_export_owner_prop{#1}
+  }
+
+\cs_new_protected:Npn \zbox_frame_export_use:nn #1#2
+  {
+    \group_begin:
+      \tl_clear:N \l__zframe_export_parent_tl
+      \bool_if:NT \l__zframe_export_capture_bool
+        {\tl_set_eq:NN\l__zframe_export_parent_tl\l__zframe_export_handle_tl}
+      \tl_set:Ne\l__zframe_export_handle_tl{\tl_to_str:n{#1}}
+      \tl_if_eq:NNT\l__zframe_export_handle_tl\l__zframe_export_parent_tl
+        {\zlog_fatal:nnn { box } { frame-export }{capture~still~active}}
+      \prop_get:NVNTF\g__zframe_export_box_prop
+        \l__zframe_export_handle_tl\l__zframe_export_box_tl {} 
+        {\zlog_fatal:nnn { box } { frame-export }{unknown~or~already~used~handle}}
+      \prop_get:NVN\g__zframe_export_owner_prop
+        \l__zframe_export_handle_tl\l__zframe_export_context_tl
+      \prop_get:NVN\g__zframe_export_notes_prop
+        \l__zframe_export_handle_tl\l__zframe_export_notes_tl
+      \tl_if_empty:NF\l__zframe_export_notes_tl
+        {
+          \int_compare:nNnF{\l__zframe_export_context_tl}={\l__zframe_id_int}
+            {\zlog_fatal:nnn { box } { frame-export }{different~logical~frame}}
+        }
+      #2
+      \tl_if_empty:NTF \l__zframe_export_parent_tl
+        {
+          \mark_get_marks_for_reinsertion:nNN
+            {\vbox_unpack:c{\l__zframe_export_box_tl}}
+            \l__zframe_export_first_tl\l__zframe_export_last_tl
+          \l__zframe_export_notes_tl
+          \mode_if_horizontal:TF
+            {\vadjust{\__zframe_export_records:}}
+            {\__zframe_export_records:}
+        }
+        {
+          \prop_get:NVN\g__zframe_export_notes_prop
+            \l__zframe_export_parent_tl\l__zframe_export_context_tl
+          \tl_put_right:NV\l__zframe_export_context_tl\l__zframe_export_notes_tl
+          \prop_gput:NVV\g__zframe_export_notes_prop
+            \l__zframe_export_parent_tl\l__zframe_export_context_tl
+          \prop_get:NVN\g__zframe_export_box_prop
+            \l__zframe_export_parent_tl\l__zframe_export_context_tl
+          \vbox_gset:cn{\l__zframe_export_context_tl}
+            {\vbox_unpack:c{\l__zframe_export_context_tl}
+             \vbox_unpack:c{\l__zframe_export_box_tl}}
+        }
+      \exp_args:NV\__zframe_export_clear:n\l__zframe_export_handle_tl
+    \group_end:
+  }
+\cs_new_protected:Npn \__zframe_export_records:
+  {
+    \zbox_marks_reinsert:n
+      {\l__zframe_export_first_tl\l__zframe_export_last_tl}
+    \int_compare:nNnT{\seq_count:N\g__zframe_page_boxes_seq}>{0}
+      {\tex_marks:D\g__zframe_page_source_marks{\seq_count:N\g__zframe_page_boxes_seq}}
+    \bool_if:NT\l__zframe_fragment_notes_bool
+      {\tex_marks:D\g__zframe_note_source_marks{\seq_count:N\g__zframe_fragment_boxes_seq}}
+  }
+
+\NewDocumentEnvironment{zframeboxcapture}{m}
+  {\zbox_frame_export_begin:n{#1}}{\zbox_frame_export_end:}
+\NewDocumentCommand\zframeboxmark{mm}{\zbox_frame_export_mark:nn{#1}{#2}}
+\NewDocumentCommand\zframeboxlabel{m}{\zbox_frame_export_label:n{#1}}
+\NewDocumentCommand\zframeboxfootnote{o +m}{\zbox_frame_export_note:nn{#1}{#2}}
+\NewDocumentCommand\zframeboxuse{m +m}{\zbox_frame_export_use:nn{#1}{#2}}
+\NewDocumentCommand\zframeboxclear{m}
+  {
+    \prop_if_in:NeTF\g__zframe_export_box_prop{\tl_to_str:n{#1}}
+      {\exp_args:Ne\__zframe_export_clear:n{\tl_to_str:n{#1}}}
+      {\zlog_fatal:nnn { box } { frame-export }{unknown~or~already~used~handle}}
+  }

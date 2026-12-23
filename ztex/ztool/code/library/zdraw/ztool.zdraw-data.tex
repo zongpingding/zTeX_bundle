@@ -1,0 +1,113 @@
+\ProvidesExplFile{ztool.zdraw-data.tex}{2026/11/18}{2.2.0}{Pure~geometry~snapshots}
+\bool_new:N \l__zdraw_reuse_transform_bool
+\tl_new:N \l__zdraw_saved_tl
+% Register stable numeric IDs globally; assign each path's geometry separately.
+% A global save must not promote unrelated local dictionary entries.
+\prop_new:N \g__zdraw_named_ids_prop
+\int_new:N \g__zdraw_named_id_int
+\tl_new:N \l__zdraw_named_id_tl
+\cs_new_protected:Npn \__zdraw_named_id:nN #1#2
+  {
+    \prop_get:NnNF \g__zdraw_named_ids_prop {#1}#2
+      {\int_gincr:N \g__zdraw_named_id_int
+       \tl_set:Ne #2 {\int_use:N \g__zdraw_named_id_int}
+       \prop_gput:NnV \g__zdraw_named_ids_prop {#1}#2}
+  }
+\msg_new:nnn {zdraw}{saved-path}{Unknown~or~invalid~saved~path~'#1'.}
+\keys_define:nn {zdraw}{reuse .inherit:n={zdraw/style}}
+\keys_define:nn {zdraw/reuse}
+  {
+    reuse-transform .choice:,
+    reuse-transform / none .code:n={\bool_set_false:N \l__zdraw_reuse_transform_bool},
+    reuse-transform / current .code:n={\bool_set_true:N \l__zdraw_reuse_transform_bool},
+  }
+\cs_new_protected:Npn \zdraw_path_new:N #1 {\tl_new:N #1}
+\cs_new_protected:Npn \zdraw_path_save:N #1 {\tl_set_eq:NN #1\l__zdraw_path_tl}
+\cs_new_protected:Npn \zdraw_path_gsave:N #1 {\tl_gset_eq:NN #1\l__zdraw_path_tl}
+
+% Read only our operation tokens. No user token is executed while mapping.
+% The callbacks can record geometry, inspect it, or build a derived path.
+\cs_new_protected:Npn \__zdraw_data_map:NNNNN #1#2#3#4#5
+  {
+    \cs_set_eq:NN \__zdraw_data_move:nn #2
+    \cs_set_eq:NN \__zdraw_data_line:nn #3
+    \cs_set_eq:NN \__zdraw_data_curve:nnnnnn #4
+    \cs_set_eq:NN \__zdraw_data_close: #5
+    \exp_after:wN \__zdraw_data_next:w #1\q_stop
+  }
+\cs_new_protected:Npn \__zdraw_data_next:w #1
+  {
+    \token_if_eq_meaning:NNTF #1\q_stop {}
+      {
+        \str_case:enF {\cs_to_str:N #1}
+          {{__zdraw_backend_move:nn}{\__zdraw_data_m:nn}
+           {__zdraw_backend_line:nn}{\__zdraw_data_l:nn}
+           {__zdraw_backend_curve:nnnnnn}{\__zdraw_data_c:nnnnnn}
+           {__zdraw_backend_close:}{\__zdraw_data_close:\__zdraw_data_next:w}}
+          {\msg_error:nnn {zdraw}{saved-path}{operation~data}\__zdraw_data_abort:w}
+      }
+  }
+\cs_new_protected:Npn \__zdraw_data_abort:w #1\q_stop {}
+\cs_new_protected:Npn \__zdraw_data_m:nn #1#2
+  {\__zdraw_data_move:nn {#1}{#2}\__zdraw_data_next:w}
+\cs_new_protected:Npn \__zdraw_data_l:nn #1#2
+  {\__zdraw_data_line:nn {#1}{#2}\__zdraw_data_next:w}
+\cs_new_protected:Npn \__zdraw_data_c:nnnnnn #1#2#3#4#5#6
+  {\__zdraw_data_curve:nnnnnn {#1}{#2}{#3}{#4}{#5}{#6}\__zdraw_data_next:w}
+\cs_new_protected:Npn \__zdraw_saved_load:N #1
+  {
+    \bool_if:NF \l__zdraw_reuse_transform_bool {\__zdraw_identity:}
+    \__zdraw_data_map:NNNNN #1
+      \zdraw_path_moveto_dim:nn \zdraw_path_lineto_dim:nn
+      \zdraw_path_curveto_dim:nnnnnn \zdraw_path_close:
+  }
+\cs_new_protected:Npn \zdraw_path_use_saved:Nn #1#2
+  {
+    \cs_if_exist:NTF #1
+      {\group_begin:
+       \bool_set_false:N \l__zdraw_reuse_transform_bool
+       \keys_set:nn {zdraw/reuse}{#2}
+       \zdraw_path_clear:
+       \bool_if:NTF \l__zdraw_reuse_transform_bool
+         {\__zdraw_saved_load:N #1}
+         {\tl_set_eq:NN \l__zdraw_path_tl #1}
+       \zdraw_path_use:n {}\group_end:}
+      {\msg_error:nnn {zdraw}{saved-path}{\token_to_str:N #1}}
+  }
+\cs_new_protected:Npn \zdraw_path_append_saved:Nn #1#2
+  {
+    \cs_if_exist:NTF #1
+      {
+        \group_begin:
+        \bool_set_false:N \l__zdraw_reuse_transform_bool
+        \keys_set:nn {zdraw/reuse}{#2}
+        \__zdraw_saved_load:N #1
+        % Export the resulting geometry, not the local matrix/style/callbacks.
+        \use:e
+          {\group_end:
+           \tl_set:Nn \exp_not:N \l__zdraw_path_tl {\exp_not:V \l__zdraw_path_tl}
+           \exp_not:N \bool_set_eq:NN \exp_not:N \l__zdraw_point_bool
+             \bool_if:NTF \l__zdraw_point_bool {\exp_not:N \c_true_bool}{\exp_not:N \c_false_bool}}
+        % Bounds are rebuilt from frozen data below, without applying a matrix.
+        \__zdraw_saved_bounds:
+      }
+      {\msg_error:nnn {zdraw}{saved-path}{\token_to_str:N #1}}
+  }
+\cs_new_protected:Npn \__zdraw_saved_bounds:
+  {
+    \group_begin:
+    \__zdraw_identity:\bool_set_false:N \l__zdraw_bounds_bool
+    \__zdraw_data_map:NNNNN \l__zdraw_path_tl
+      \__zdraw_point_dim:nn \__zdraw_point_dim:nn
+      \__zdraw_saved_curve_bounds:nnnnnn \prg_do_nothing:
+    \use:e
+      {\group_end:
+       \exp_not:N \bool_set_eq:NN \exp_not:N \l__zdraw_bounds_bool
+         \bool_if:NTF \l__zdraw_bounds_bool {\exp_not:N \c_true_bool}{\exp_not:N \c_false_bool}
+       \dim_set:Nn \exp_not:N \l__zdraw_bounds_left_dim {\dim_use:N \l__zdraw_bounds_left_dim}
+       \dim_set:Nn \exp_not:N \l__zdraw_bounds_right_dim {\dim_use:N \l__zdraw_bounds_right_dim}
+       \dim_set:Nn \exp_not:N \l__zdraw_bounds_bottom_dim {\dim_use:N \l__zdraw_bounds_bottom_dim}
+       \dim_set:Nn \exp_not:N \l__zdraw_bounds_top_dim {\dim_use:N \l__zdraw_bounds_top_dim}}
+  }
+\cs_new_protected:Npn \__zdraw_saved_curve_bounds:nnnnnn #1#2#3#4#5#6
+  {\__zdraw_point_dim:nn {#1}{#2}\__zdraw_point_dim:nn {#3}{#4}\__zdraw_point_dim:nn {#5}{#6}}

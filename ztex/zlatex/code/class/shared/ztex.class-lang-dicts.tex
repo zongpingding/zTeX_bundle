@@ -1,0 +1,77 @@
+% This is file 'ztex.class-lang-dicts.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztex.class-lang-dicts.tex}{2026/12/02}{1.3}
+  {Shared~built-in~language~dictionaries~(en,~cn,~fr)~for~zTeX~classes}
+
+\zlang_define:nn { en }
+  {
+    check           = { \__zlang_check_en: },
+    figure          = { Figure },
+    table           = { Table },
+    listing         = { Listing },
+    contents        = { Contents },
+    references      = { References },
+    index           = { Index },
+    glossary        = { Glossary },
+    author-label    = { Author },
+    institute-label = { Institute },
+    date-label      = { Date },
+    part            = { Part },
+    chapter         = { Chapter },
+    appendix        = { Appendix },
+    listfigure      = { List~of~Figures },
+    listtable       = { List~of~Tables },
+  }
+
+\zlang_define:nn { cn }
+  {
+    activate        = { \__zlang_activate_cn: },
+    figure          = { 图 },
+    table           = { 表 },
+    listing         = { 代码 },
+    contents        = { 目录 },
+    references      = { 参考文献 },
+    index           = { 索引 },
+    glossary        = { 术语 },
+    author-label    = { 作者 },
+    institute-label = { 机构 },
+    date-label      = { 日期 },
+    part            = { 部分 },
+    chapter         = { 章 },
+    appendix        = { 附录 },
+    listfigure      = { 插图目录 },
+    listtable       = { 表格目录 },
+  }
+
+\zlang_define:nn { fr }
+  {
+    activate        = { \__zlang_activate_fr: },
+    figure          = { Figure },
+    table           = { Tableau },
+    listing         = { Code },
+    contents        = { Table~des~mati\`eres },
+    references      = { R\'ef\'erences },
+    index           = { Index },
+    glossary        = { Glossaire },
+    author-label    = { Auteur },
+    institute-label = { Institution },
+    date-label      = { Date },
+    part            = { Partie },
+    chapter         = { Chapitre },
+    appendix        = { Annexe },
+    listfigure      = { Table~des~figures },
+    listtable       = { Liste~des~tableaux },
+  }

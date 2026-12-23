@@ -1,0 +1,193 @@
+% This is file 'ztex.layer-lists.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { layer } { lists }
+  { 2026/11/16 } { Ordered~named~layer~lists }
+% Lists contain references to layers. A list copy copies membership; a layer
+% copy copies the definition. Order operations are immediate, not dependency
+% declarations, so there is no hidden ordering graph or numeric z-index.
+\seq_new:N \l__zlayer_members_seq
+\seq_new:N \l__zlayer_result_seq
+\tl_new:N \l__zlayer_list_tl
+\tl_new:N \l__zlayer_member_tl
+\tl_new:N \l__zlayer_target_tl
+\tl_new:N \l__zlayer_value_tl
+\cs_generate_variant:Nn \seq_set_from_clist:Nn {NV}
+\zlog_define:nnn { layer } { layer-member }
+  {Duplicate~or~missing~layer~member~'#1'.}
+\zlog_define:nnn { layer } { layer-order }
+  {Layers~'#1'~and~'#2'~belong~to~different~phases;~their~order~cannot~be~swapped.}
+\cs_new_protected:Npn \__zlayer_list_read:n #1
+  {
+    \__zlayer_name:n {#1}
+    \tl_set_eq:NN \l__zlayer_list_tl \l__zlayer_name_tl
+    \prop_get:NVNTF \g__zlayer_lists_prop\l__zlayer_list_tl\l__zlayer_value_tl
+      {\seq_set_from_clist:NV \l__zlayer_members_seq\l__zlayer_value_tl}
+      {\bool_set_false:N \l__zlayer_valid_bool
+       \zlog_error:nnnV { layer } { layer-missing }{list}\l__zlayer_list_tl}
+  }
+\cs_new_protected:Npn \__zlayer_list_commit:
+  {
+    \bool_if:NT \l__zlayer_valid_bool
+      {\tl_set:Ne \l__zlayer_value_tl {\seq_use:Nn \l__zlayer_members_seq {,}}
+       \prop_gput:NVV \g__zlayer_lists_prop\l__zlayer_list_tl\l__zlayer_value_tl}
+  }
+\cs_new_protected:Npn \__zlayer_list_add:n #1
+  {
+    \clist_map_inline:nn {#1}
+      {
+        \__zlayer_name:n {##1}
+        \prop_if_in:NVTF \g__zlayer_layers_prop\l__zlayer_name_tl
+          {
+            \seq_if_in:NVTF \l__zlayer_members_seq\l__zlayer_name_tl
+              {\bool_set_false:N \l__zlayer_valid_bool
+               \zlog_error:nnV { layer } { layer-member }\l__zlayer_name_tl}
+              {\seq_put_right:NV \l__zlayer_members_seq\l__zlayer_name_tl}
+          }
+          {\bool_set_false:N \l__zlayer_valid_bool
+           \zlog_error:nnnV { layer } { layer-missing }{layer}\l__zlayer_name_tl}
+      }
+  }
+\cs_new_protected:Npn \zlayer_list_new:nn #1#2
+  {
+    \__zlayer_mutable:TF
+      {
+        \group_begin:
+        \__zlayer_name:n {#1}
+        \tl_set_eq:NN \l__zlayer_list_tl \l__zlayer_name_tl
+        \bool_set_true:N \l__zlayer_valid_bool
+        \tl_if_empty:VT \l__zlayer_list_tl {\bool_set_false:N \l__zlayer_valid_bool}
+        \tl_if_in:VnT \l__zlayer_list_tl {,}{\bool_set_false:N \l__zlayer_valid_bool}
+        \prop_if_in:NVT \g__zlayer_lists_prop\l__zlayer_list_tl
+          {\bool_set_false:N \l__zlayer_valid_bool}
+        \bool_if:NTF \l__zlayer_valid_bool
+          {\seq_clear:N \l__zlayer_members_seq
+           \__zlayer_list_add:n {#2}\__zlayer_list_commit:}
+          {\zlog_error:nnnV { layer } { layer-name }{list}\l__zlayer_list_tl}
+        \group_end:
+      }{}
+  }
+\cs_new_protected:Npn \__zlayer_list_edit:nnn #1#2#3
+  {
+    \__zlayer_mutable:TF
+      {
+        \group_begin:
+        \bool_set_true:N \l__zlayer_valid_bool
+        \__zlayer_list_read:n {#1}
+        \bool_if:NT \l__zlayer_valid_bool
+          {
+            \str_case:nn {#2}
+              {
+                {set}{\seq_clear:N \l__zlayer_members_seq\__zlayer_list_add:n {#3}}
+                {add}{\__zlayer_list_add:n {#3}}
+                {remove}
+                  {\clist_map_inline:nn {#3}
+                    {\__zlayer_name:n {##1}
+                     \seq_if_in:NVTF \l__zlayer_members_seq\l__zlayer_name_tl
+                       {\seq_remove_all:NV \l__zlayer_members_seq\l__zlayer_name_tl}
+                       {\bool_set_false:N \l__zlayer_valid_bool
+                        \zlog_error:nnV { layer } { layer-member }\l__zlayer_name_tl}}}
+              }
+            \__zlayer_list_commit:
+          }
+        \group_end:
+      }{}
+  }
+\cs_new_protected:Npn \zlayer_list_set:nn #1#2 {\__zlayer_list_edit:nnn {#1}{set}{#2}}
+\cs_new_protected:Npn \zlayer_list_add:nn #1#2 {\__zlayer_list_edit:nnn {#1}{add}{#2}}
+\cs_new_protected:Npn \zlayer_list_remove:nn #1#2 {\__zlayer_list_edit:nnn {#1}{remove}{#2}}
+\cs_new_protected:Npn \zlayer_list_copy:nn #1#2
+  {
+    \group_begin:
+    \bool_set_true:N \l__zlayer_valid_bool
+    \__zlayer_list_read:n {#2}
+    \bool_if:NT \l__zlayer_valid_bool
+      {\exp_args:Nne \zlayer_list_new:nn {#1}{\seq_use:Nn \l__zlayer_members_seq {,}}}
+    \group_end:
+  }
+\cs_new:Npn \__zlayer_member_phase:n #1
+  {\prop_item:cn
+    {g__zlayer_record_\prop_item:Nn \g__zlayer_layers_prop {#1}_prop}{phase}}
+\prg_new_protected_conditional:Npnn \zlayer_list_if_exist:n #1 {TF}
+  {\__zlayer_name:n {#1}
+   \prop_if_in:NVTF \g__zlayer_lists_prop\l__zlayer_name_tl
+     {\prg_return_true:}{\prg_return_false:}}
+\cs_new_protected:Npn \zlayer_list_get:nN #1#2
+  {\__zlayer_name:n {#1}
+   \prop_get:NVNTF \g__zlayer_lists_prop\l__zlayer_name_tl\l__zlayer_value_tl
+     {\seq_set_from_clist:NV #2\l__zlayer_value_tl}
+     {\seq_clear:N #2\zlog_error:nnnV { layer } { layer-missing }{list}\l__zlayer_name_tl}}
+\cs_new:Npn \zlayer_phase:n #1
+  {\exp_args:Ne \__zlayer_phase_get:n {\tl_to_str:e {#1}}}
+\cs_new:Npn \__zlayer_phase_get:n #1
+  {\prop_if_in:NnTF \g__zlayer_layers_prop {#1}
+    {\__zlayer_member_phase:n {#1}}
+    {\msg_expandable_error:nnnn {ztex}{layer-missing}{layer}{#1}}}
+\cs_new_protected:Npn \__zlayer_list_move:nnnn #1#2#3#4
+  {
+    \__zlayer_mutable:TF
+      {
+        \group_begin:
+        \bool_set_true:N \l__zlayer_valid_bool
+        \__zlayer_list_read:n {#1}
+        \__zlayer_name:n {#2}\tl_set_eq:NN \l__zlayer_member_tl \l__zlayer_name_tl
+        \__zlayer_name:n {#3}\tl_set_eq:NN \l__zlayer_target_tl \l__zlayer_name_tl
+        \seq_if_in:NVF \l__zlayer_members_seq\l__zlayer_member_tl
+          {\bool_set_false:N \l__zlayer_valid_bool
+           \zlog_error:nnV { layer } { layer-member }\l__zlayer_member_tl}
+        \seq_if_in:NVF \l__zlayer_members_seq\l__zlayer_target_tl
+          {\bool_set_false:N \l__zlayer_valid_bool
+           \zlog_error:nnV { layer } { layer-member }\l__zlayer_target_tl}
+        \bool_if:NT \l__zlayer_valid_bool
+          {
+            \str_if_eq:eeTF
+              {\exp_args:NV \__zlayer_member_phase:n \l__zlayer_member_tl}
+              {\exp_args:NV \__zlayer_member_phase:n \l__zlayer_target_tl}
+              {
+                \tl_if_eq:NNF \l__zlayer_member_tl\l__zlayer_target_tl
+                  {
+                    \seq_remove_all:NV \l__zlayer_members_seq\l__zlayer_member_tl
+                    \seq_clear:N \l__zlayer_result_seq
+                    \seq_map_inline:Nn \l__zlayer_members_seq
+                      {
+                        \str_if_eq:eeT {##1}{\l__zlayer_target_tl}
+                          {\str_if_eq:nnT {#4}{before}
+                            {\seq_put_right:NV \l__zlayer_result_seq\l__zlayer_member_tl}}
+                        \seq_put_right:Nn \l__zlayer_result_seq {##1}
+                        \str_if_eq:eeT {##1}{\l__zlayer_target_tl}
+                          {\str_if_eq:nnT {#4}{after}
+                            {\seq_put_right:NV \l__zlayer_result_seq\l__zlayer_member_tl}}
+                      }
+                    \seq_set_eq:NN \l__zlayer_members_seq\l__zlayer_result_seq
+                    \__zlayer_list_commit:
+                  }
+              }
+              {\zlog_error:nnVV { layer } { layer-order }\l__zlayer_member_tl\l__zlayer_target_tl}
+          }
+        \group_end:
+      }{}
+  }
+\cs_new_protected:Npn \zlayer_list_before:nnn #1#2#3 {\__zlayer_list_move:nnnn {#1}{#2}{#3}{before}}
+\cs_new_protected:Npn \zlayer_list_after:nnn #1#2#3 {\__zlayer_list_move:nnnn {#1}{#2}{#3}{after}}
+\NewDocumentCommand \zdefinelayerlist {mm}{\zlayer_list_new:nn {#1}{#2}}
+\NewDocumentCommand \zsetuplayerlist {mm}{\zlayer_list_set:nn {#1}{#2}}
+\NewDocumentCommand \zlayerlistadd {mm}{\zlayer_list_add:nn {#1}{#2}}
+\NewDocumentCommand \zlayerlistremove {mm}{\zlayer_list_remove:nn {#1}{#2}}
+\NewDocumentCommand \zlayerlistcopy {mm}{\zlayer_list_copy:nn {#1}{#2}}
+\NewDocumentCommand \zlayerlistbefore {mmm}{\zlayer_list_before:nnn {#1}{#2}{#3}}
+\NewDocumentCommand \zlayerlistafter {mmm}{\zlayer_list_after:nnn {#1}{#2}{#3}}
+\NewDocumentCommand \zlayerlistshow {m}
+  {\group_begin:\bool_set_true:N \l__zlayer_valid_bool\__zlayer_list_read:n {#1}
+   \bool_if:NT \l__zlayer_valid_bool {\seq_show:N \l__zlayer_members_seq}\group_end:}

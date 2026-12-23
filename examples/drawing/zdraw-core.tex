@@ -1,0 +1,142 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=20mm]{geometry}
+\usepackage[zdraw]{ztool}
+\usepackage{hyperref}
+\setlength\parindent{0pt}
+\newcommand\ReviewPage[1]{\clearpage\section*{#1}}
+\ExplSyntaxOn
+\newcommand\DrawLabel[3]{\zdraw_put:nnnn {#1}{#2}{anchor=base-west}{\small #3}}
+\newcommand\DrawAxes
+  {\zdraw_line:nnnnn {draw=gray!50,line-width=.3pt}{0}{0}{14}{0}
+   \zdraw_line:nnnnn {draw=gray!50,line-width=.3pt}{0}{0}{0}{7}}
+\zdraw_style_new:nn {review/base}{draw=teal!80!black,line-width=1pt}
+\zdraw_style_new:nn {review/panel}{style=review/base,fill=teal!12,radius=.25}
+\newcount\ReviewExecutions
+\ExplSyntaxOff
+\begin{document}
+\section*{zdraw: styles and primitive elements}
+Styles inherit in order: defaults, canvas, local scope, element options.
+The last rectangle must return to the canvas style. Text below the drawing stays black.
+\par\medskip
+\ExplSyntaxOn
+\zdraw_begin:n {unit=1cm,width=15cm,height=8cm,style=review/base}
+  \zdraw_rectangle:nnnnn {style=review/panel}{.5}{.5}{4.5}{2.5}
+  \zdraw_put:nnnn {2.5}{1.5}{}{Inherited~panel}
+  \zdraw_scope_begin:n {draw=orange,fill=orange!15,line-width=2pt}
+    \zdraw_circle:nnnn {}{7}{1.5}{1}
+    \zdraw_ellipse:nnnnn {}{11}{1.5}{1.7}{.8}
+  \zdraw_scope_end:
+  \zdraw_rectangle:nnnnn {}{.5}{3.5}{4.5}{5.5}
+  \zdraw_vector:nnnnn {arrow=pst}{5.5}{4}{8.5}{5}
+  \zdraw_vector:nnnnn {arrow=latex,draw=purple}{8.5}{4}{5.5}{5}
+  \zdraw_polygon:nn {fill=blue!10,join=round,line-width=3pt}
+    {{10,3.5},{13,3.5},{12,5.5},{11,4.5}}
+  \DrawLabel{.5}{6.5}{Reversed~corners~and~an~oversized~radius:}
+  \zdraw_rectangle:nnnnn {radius=100,fill=purple!10}{5.5}{7.8}{.5}{6.8}
+\zdraw_end:
+\ExplSyntaxOff
+\par Black text after the complete drawing.
+
+\ReviewPage{Compound paths: fill and stroke}
+An open path is implicitly closed for filling, but its closing edge must not be stroked.
+The right ring uses two subpaths with opposite winding directions.
+\par\medskip
+\ExplSyntaxOn
+\zdraw_begin:n {unit=1cm,width=15cm,height=9cm}
+  \zdraw_path_moveto:nn {1}{1}
+  \zdraw_path_lineto:nn {5}{1}\zdraw_path_lineto:nn {3}{4}
+  \zdraw_path_use:n {fill=cyan!20,draw=blue,line-width=2pt}
+  \DrawLabel{.5}{.2}{Open~triangle:~two~stroked~edges}
+  \zdraw_path_moveto:nn {8}{1}\zdraw_path_lineto:nn {13}{1}
+  \zdraw_path_lineto:nn {13}{5}\zdraw_path_lineto:nn {8}{5}\zdraw_path_close:
+  \zdraw_path_moveto:nn {9}{2}\zdraw_path_lineto:nn {9}{4}
+  \zdraw_path_lineto:nn {12}{4}\zdraw_path_lineto:nn {12}{2}\zdraw_path_close:
+  \zdraw_path_use:n {fill=orange!30,draw=orange!80!black,line-width=1pt}
+  \DrawLabel{8}{.2}{Nonzero~fill:~the~center~is~a~hole}
+  \zdraw_path_moveto:nn {1}{6}
+  \zdraw_path_curveto:nnnnnn {3}{9}{5}{4}{7}{7}
+  \zdraw_path_use:n {draw=purple,line-width=2pt,cap=round}
+  \zdraw_arc:nnnnnn {draw=teal,line-width=2pt}{10}{7}{1.5}{140}{-70}
+\zdraw_end:
+\ExplSyntaxOff
+
+\ReviewPage{Coordinate transforms and physical line widths}
+The orange figure is rotated and stretched; the stroke remains 1pt.
+Point placement follows the transform, while the word ``upright'' keeps its own orientation.
+\par\medskip
+\ExplSyntaxOn
+\zdraw_begin:n {unit=1cm,width=15cm,height=10cm,line-width=1pt}
+  \DrawAxes
+  \zdraw_rectangle:nnnnn {draw=teal}{1}{1}{4}{3}
+  \zdraw_put:nnnn {2.5}{2}{}{Reference}
+  \zdraw_scope_begin:n {shift={8,2},rotate=30,xscale=1.5,yscale=.7,draw=orange}
+    \zdraw_rectangle:nnnnn {}{0}{0}{3}{2}
+    \zdraw_circle:nnnn {}{1.5}{1}{.7}
+    \zdraw_put:nnnn {1.5}{1}{}{upright}
+    \zdraw_put:nnnn {1.5}{3}{rotate=30,scale=1.2}{explicit~rotation}
+  \zdraw_scope_end:
+  \zdraw_scope_begin:n {shift={3,6},xscale=-1,draw=purple}
+    \zdraw_vector:nnnnn {}{0}{0}{2}{1}
+  \zdraw_scope_end:
+  \DrawLabel{.5}{8}{Purple~arrow:~reflection~through~negative~x~scale}
+\zdraw_end:
+\ExplSyntaxOff
+
+\ReviewPage{Content anchors}
+Each red cross marks a placement point. The named anchor of the blue text should sit on it.
+``Base'' anchors refer to the text baseline; all others refer to its measured rectangle.
+\par\medskip
+\ExplSyntaxOn
+\zdraw_begin:n {unit=1cm,width=15cm,height=15cm}
+\seq_set_from_clist:Nn \l_tmpa_seq
+  {north-west,north,north-east,west,center,east,south-west,south,south-east,base-west,base,base-east}
+\seq_map_indexed_inline:Nn \l_tmpa_seq
+  {
+    \fp_set:Nn \l_tmpa_fp {2+5*\int_mod:nn {#1-1}{3}}
+    \fp_set:Nn \l_tmpb_fp {12-3*floor((#1-1)/3)}
+    \zdraw_line:nnnnn {draw=red,line-width=.3pt}{\l_tmpa_fp-.2}{\l_tmpb_fp}{\l_tmpa_fp+.2}{\l_tmpb_fp}
+    \zdraw_line:nnnnn {draw=red,line-width=.3pt}{\l_tmpa_fp}{\l_tmpb_fp-.2}{\l_tmpa_fp}{\l_tmpb_fp+.2}
+    \zdraw_put:nnnn {\l_tmpa_fp}{\l_tmpb_fp}{anchor=#2}{\color{blue}Agjp}
+    \zdraw_put:nnnn {\l_tmpa_fp}{\l_tmpb_fp-1}{}{\small\texttt{#2}}
+  }
+\zdraw_end:
+\ExplSyntaxOff
+
+\ReviewPage{Baselines, nested canvases and single execution}
+The rules on either side mark the surrounding text baseline. The first picture has depth;
+the second obtains its width, height and depth from explicit bounds.
+\par\bigskip
+Baseline \rule{10mm}{.3pt}%
+\ExplSyntaxOn
+\zdraw_begin:n {unit=1mm,width=40mm,height=12mm,depth=5mm}
+  \zdraw_rectangle:nnnnn {fill=cyan!15,draw=blue}{0}{-5}{40}{12}
+  \zdraw_line:nnnnn {draw=red}{0}{0}{40}{0}
+  \zdraw_put:nnnn {20}{2}{anchor=base}{Agjp}
+\zdraw_end:
+\ExplSyntaxOff
+\rule{10mm}{.3pt} baseline.
+\par\bigskip
+Baseline \rule{10mm}{.3pt}%
+\ExplSyntaxOn
+\zdraw_begin:n {unit=1mm,bounds={-10mm,-5mm,30mm,12mm},baseline=2mm}
+  \zdraw_rectangle:nnnnn {fill=orange!15}{-10}{-5}{30}{12}
+  \zdraw_line:nnnnn {draw=red}{-10}{2}{30}{2}
+\zdraw_end:
+\ExplSyntaxOff
+\rule{10mm}{.3pt} baseline.
+\par\bigskip
+\ExplSyntaxOn
+\zdraw_begin:n {unit=1cm,width=14cm,height=6cm}
+  \zdraw_path_moveto:nn {0}{0}\zdraw_path_lineto:nn {12}{4}
+  \zdraw_put:nnnn {6}{2}{}
+    {\global\advance\ReviewExecutions1
+     \zdraw_begin:n {unit=1mm,width=30mm,height=10mm,draw=purple}
+       \zdraw_rectangle:nnnnn {fill=purple!10}{0}{0}{30}{10}
+       \zdraw_put:nnnn {15}{5}{}{Nested~canvas}
+     \zdraw_end:}
+  \zdraw_path_use:n {draw=teal,line-width=2pt}
+\zdraw_end:
+\ExplSyntaxOff
+\par Content execution count: \the\ReviewExecutions\ (expected 1).
+The teal outer path must remain intact after the nested canvas. Text here remains black.
+\end{document}

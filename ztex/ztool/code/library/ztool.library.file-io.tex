@@ -3,7 +3,7 @@
   {file-io~library~for~ztool}
 
 
-% ==> file IO operations 
+% File IO operations
 % 1. create a new file
 % 2. append to a file
 % 3. read from file / write to file
@@ -15,6 +15,14 @@
 \seq_new:N \l_ztool_file_seq
 \seq_new:N \l__ztool_tmp_seq
 \cs_generate_variant:Nn \seq_use:Nn { Ne }
+% Pre-allocate expl3's nested LuaTeX catcode tables at load time so first
+% runtime \ior_str_map_inline / \cctab_select:N calls do not emit
+% engine-specific \g__cctab_*=\catcodetable... lines mid-document.
+\sys_if_engine_luatex:T
+  {
+    \prg_replicate:nn { 8 } { \group_begin: \cctab_select:N \c_str_cctab }
+    \prg_replicate:nn { 8 } { \group_end: }
+  }
 
 % read file as seq(not keep internal spaces):
 \cs_new_protected:Npn \ztool_read_file_as_seq:nnN #1#2#3 
@@ -90,7 +98,7 @@
   }
 \cs_new_protected:Npn \ztool_read_file_as_seq_keep_spaces:nnN #1#2#3 
   {% #1: bool(True to keep trim spaces, False to trim); #2: file name; #3: seq
-    \seq_gclear:N #3
+    \seq_clear:N #3
     \ztool_read_file_keep_spaces:nn {#2}
       {
         \bool_if:nTF {#1}
@@ -98,7 +106,7 @@
             \exp_args:NNo \seq_put_right:Nn #3 
               { \l__ztool_strmap_read_tl } 
           }{
-            \seq_gput_right:Ne #3
+            \seq_put_right:Ne #3
               { 
                 \exp_args:No \tl_trim_spaces:n 
                   { \l__ztool_strmap_read_tl }
@@ -132,7 +140,7 @@
 % create file / append to file / write to file
 \cs_new_protected:Npn \ztool_file_new:nn #1#2
   {% #1: \c_true_bool to allow overwrite; #2: file name
-    \bool_if:nT {#1}
+    \bool_lazy_or:nnT {#1}{ ! \file_if_exist_p:n {#2} }
       {
         \iow_open:Nn \g_ztool_file_append_iow {#2}
         \iow_close:N \g_ztool_file_append_iow
@@ -149,6 +157,7 @@
         \seq_put_right:Nn \l_ztool_file_seq 
           { ##1 }
       }
+    \ior_close:N \g_ztool_file_append_ior
     \iow_open:Nn \g_ztool_file_append_iow {#1}
     \seq_if_empty:NF \l_ztool_file_seq
       {
@@ -166,29 +175,28 @@
 
 \cs_new_protected:Npn \ztool_write_seq_to_file:nNn #1#2#3
   {% #1:bool; #2:seq; #3:file name
-    \seq_clear:N \l__ztool_tmp_seq
-    \bool_if:nTF { #1 }
+    % Empty input is a no-op, including when overwrite was requested.
+    \seq_if_empty:NF #2
       {
-        \seq_set_eq:NN \l_ztool_file_seq #2
-      }{ 
-        \ztool_read_file_as_seq:nnN 
-          { \c_true_bool }{ #3 } 
-          \l__ztool_tmp_seq 
-        \seq_concat:NNN \l_ztool_file_seq 
-          \l__ztool_tmp_seq #2
-      }
-    \file_if_exist:nF {#3}
-      { \ztool_file_new:nn {\c_true_bool}{#3} }
-    \iow_open:Nn \g_tmpa_iow { #3 }
-    \seq_if_empty:NF \l_ztool_file_seq
-      {
-        \iow_now:Ne \g_tmpa_iow 
-          { 
-            \seq_use:Ne \l_ztool_file_seq 
-              { \iow_newline: }
+        \group_begin:
+        \seq_clear:N \l__ztool_tmp_seq
+        \bool_if:nF {#1}
+          {
+            \file_if_exist:nT {#3}
+              {
+                \ior_open:Nn \g_ztool_file_append_ior {#3}
+                \ior_str_map_inline:Nn \g_ztool_file_append_ior
+                  { \seq_put_right:Nn \l__ztool_tmp_seq {##1} }
+                \ior_close:N \g_ztool_file_append_ior
+              }
           }
+        \seq_concat:NNN \l_ztool_file_seq \l__ztool_tmp_seq #2
+        \iow_open:Nn \g_ztool_file_append_iow {#3}
+        \seq_map_inline:Nn \l_ztool_file_seq
+          { \iow_now:Ne \g_ztool_file_append_iow {##1} }
+        \iow_close:N \g_ztool_file_append_iow
+        \group_end:
       }
-    \iow_close:N \g_tmpa_iow
   }
 \cs_generate_variant:Nn \ztool_write_seq_to_file:nNn 
   { nNe, nNV, nce, ncV }
@@ -243,5 +251,305 @@
       \iow_close:N \g_ztool_file_append_iow
     }
   }
-\cs_generate_variant:Nn \ztool_insert_to_file:nn 
-  { ne, nf, ee }
+\cs_generate_variant:Nn \ztool_insert_to_file:nnn
+  { nen, nfn, een, nee, eee }
+
+
+% Streaming verbatim file writer (zero external deps, replaces xsimverb).
+% Handles trailing optional argument ^^M tokenization safely via explicit flag.
+\iow_new:N  \g__ztool_verb_iow
+\str_new:N  \l__ztool_verb_end_str
+\str_new:N  \l__ztool_verb_mode_str
+\str_new:N  \l__ztool_verb_line_str
+\seq_new:N  \l__ztool_verb_prev_seq
+
+\keys_define:nn { ztool / verbwrite }
+  {
+    mode .choices:nn = { overwrite, append }
+      { \str_set_eq:NN \l__ztool_verb_mode_str \l_keys_choice_tl },
+  }
+
+\cs_new_protected:Npn \__ztool_verb_open_stream:nn #1#2
+  {
+    \str_if_eq:nnTF { #1 } { append }
+      {
+        \seq_clear:N \l__ztool_verb_prev_seq
+        \file_if_exist:nT { #2 }
+          {
+            \ior_open:Nn \g_ztool_file_read_ior { #2 }
+            \ior_str_map_inline:Nn \g_ztool_file_read_ior
+              { \seq_put_right:Nn \l__ztool_verb_prev_seq { ##1 } }
+            \ior_close:N \g_ztool_file_read_ior
+          }
+        \iow_open:Nn \g__ztool_verb_iow { #2 }
+        \seq_map_inline:Nn \l__ztool_verb_prev_seq
+          { \iow_now:Nn \g__ztool_verb_iow { ##1 } }
+      }
+      { \iow_open:Nn \g__ztool_verb_iow { #2 } }
+  }
+
+\group_begin:
+  \char_set_catcode_active:n { 13 }
+  \cs_gset_protected:Npn \__ztool_verb_skip_first:w #1 ^^M
+    { \__ztool_verb_line:w }
+  \cs_gset_protected:Npn \__ztool_verb_line:w #1 ^^M
+    {
+      \str_set:Nn \l__ztool_verb_line_str { #1 }
+      \str_if_eq:eeTF
+        { \tl_trim_spaces:e { \str_use:N \l__ztool_verb_line_str } }
+        { \l__ztool_verb_end_str }
+        {
+          \iow_close:N \g__ztool_verb_iow
+          \group_end:
+          \exp_args:Ne \end { \@currenvir }
+        }
+        {
+          \exp_args:NNV \iow_now:Nn \g__ztool_verb_iow \l__ztool_verb_line_str
+          \__ztool_verb_line:w
+        }
+    }
+\group_end:
+
+% Low-level streaming verbatim start/stop for custom wrapper environments.
+% #1: \c_true_bool if last arg was mandatory or optional arg WAS provided;
+%     \c_false_bool if trailing !o optional arg was omitted (^^M already peeked as space).
+% #2: mode (overwrite|append); #3: filename
+\cs_new_protected:Npn \ztool_file_write_verb_start:nnn #1#2#3
+  {
+    \str_set:Ne \l__ztool_verb_end_str
+      { \c_backslash_str end \c_left_brace_str \@currenvir \c_right_brace_str }
+    \__ztool_verb_open_stream:nn { #2 } { #3 }
+    \group_begin:
+      \cctab_select:N \c_str_cctab
+      \char_set_catcode_other:n { 32 }
+      \char_set_catcode_other:n { 9 }
+      \char_set_catcode_active:n { 13 }
+      \int_set:Nn \tex_endlinechar:D { 13 }
+      \bool_if:nTF { #1 }
+        { \__ztool_verb_skip_first:w }
+        {
+          % Consume ONLY the catcode-10 space produced by peeking the opening ^^M;
+          % line 1 leading spaces have catcode 12 under \c_str_cctab and stay intact.
+          \peek_meaning_remove:NTF \c_space_token
+            { \__ztool_verb_line:w }
+            { \__ztool_verb_line:w }
+        }
+  }
+\cs_new_protected:Npn \ztool_file_write_verb_start:nn #1#2
+  { \ztool_file_write_verb_start:nnn { #1 } { overwrite } { #2 } }
+\cs_generate_variant:Nn \ztool_file_write_verb_start:nnn { nne, nVe }
+\cs_generate_variant:Nn \ztool_file_write_verb_start:nn { ne }
+\cs_new_protected:Npn \ztool_file_write_verb_stop: { }
+
+% User environment: optional keys precede mandatory filename to avoid ^^M peek completely.
+\NewDocumentEnvironment { ztoolverbwrite } { O{} m }
+  {
+    \str_set:Nn \l__ztool_verb_mode_str { overwrite }
+    \keys_set:nn { ztool / verbwrite } { #1 }
+    \ztool_file_write_verb_start:nVe { \c_true_bool } \l__ztool_verb_mode_str { #2 }
+  }
+  { \ztool_file_write_verb_stop: }
+
+% Single-pass batch line patcher (zero-expansion passthrough on pdfTeX/XeTeX;
+% native Lua io.open fast path on LuaTeX).
+\cs_generate_variant:Nn \str_replace_all:Nnn { NVV }
+\cs_generate_variant:Nn \prop_put:Nnn { NVe }
+\prop_new:N \l__ztool_patch_kind_prop
+\prop_new:N \l__ztool_patch_arg_a_prop
+\prop_new:N \l__ztool_patch_arg_b_prop
+\int_new:N  \l__ztool_patch_ln_int
+\tl_new:N   \l__ztool_patch_ln_tl
+\str_new:N  \l__ztool_patch_kind_str
+\str_new:N  \l__ztool_patch_cur_str
+\str_new:N  \l__ztool_patch_a_str
+\str_new:N  \l__ztool_patch_b_str
+\seq_new:N  \l__ztool_patch_out_seq
+
+\bool_new:N \l__ztool_patch_has_regex_bool
+\tl_new:N   \l__ztool_patch_regex_tl
+\cs_generate_variant:Nn \regex_replace_all:nnN { VVN }
+\cs_new_protected:Npn \ztool_file_patch_begin:
+  {
+    \bool_set_false:N \l__ztool_patch_has_regex_bool
+    \prop_clear:N \l__ztool_patch_kind_prop
+    \prop_clear:N \l__ztool_patch_arg_a_prop
+    \prop_clear:N \l__ztool_patch_arg_b_prop
+  }
+
+\cs_new_protected:Npn \ztool_file_patch_replace_line:nn #1#2
+  {
+    \tl_set:Ne \l__ztool_patch_ln_tl { \int_eval:n { #1 } }
+    \prop_put:NVn \l__ztool_patch_kind_prop  \l__ztool_patch_ln_tl { replace }
+    \prop_put:NVe \l__ztool_patch_arg_a_prop \l__ztool_patch_ln_tl { \tl_to_str:n { #2 } }
+  }
+
+\cs_new_protected:Npn \ztool_file_patch_replace_in_line:nnn #1#2#3
+  {
+    \tl_set:Ne \l__ztool_patch_ln_tl { \int_eval:n { #1 } }
+    \prop_put:NVn \l__ztool_patch_kind_prop  \l__ztool_patch_ln_tl { inline }
+    \prop_put:NVe \l__ztool_patch_arg_a_prop \l__ztool_patch_ln_tl { \tl_to_str:n { #2 } }
+    \prop_put:NVe \l__ztool_patch_arg_b_prop \l__ztool_patch_ln_tl { \tl_to_str:n { #3 } }
+  }
+
+\cs_new_protected:Npn \ztool_file_patch_insert_before:nn #1#2
+  {
+    \tl_set:Ne \l__ztool_patch_ln_tl { \int_eval:n { #1 } }
+    \prop_put:NVn \l__ztool_patch_kind_prop  \l__ztool_patch_ln_tl { insert }
+    \prop_put:NVe \l__ztool_patch_arg_a_prop \l__ztool_patch_ln_tl { \tl_to_str:n { #2 } }
+  }
+
+\cs_new_protected:Npn \ztool_file_patch_delete_line:n #1
+  {
+    \tl_set:Ne \l__ztool_patch_ln_tl { \int_eval:n { #1 } }
+    \prop_put:NVn \l__ztool_patch_kind_prop \l__ztool_patch_ln_tl { delete }
+  }
+
+\cs_new_protected:Npn \ztool_file_patch_regex_in_line:nnn #1#2#3
+  {
+    \bool_set_true:N \l__ztool_patch_has_regex_bool
+    \tl_set:Ne \l__ztool_patch_ln_tl { \int_eval:n { #1 } }
+    \prop_put:NVn \l__ztool_patch_kind_prop  \l__ztool_patch_ln_tl { regex }
+    \prop_put:NVn \l__ztool_patch_arg_a_prop \l__ztool_patch_ln_tl { #2 }
+    \prop_put:NVn \l__ztool_patch_arg_b_prop \l__ztool_patch_ln_tl { #3 }
+  }
+\cs_generate_variant:Nn \ztool_file_patch_regex_in_line:nnn { nee }
+
+\cs_new_protected:Npn \__ztool_file_patch_commit_tex:nn #1#2
+  {
+    \seq_clear:N \l__ztool_patch_out_seq
+    \int_zero:N  \l__ztool_patch_ln_int
+    \ior_open:Nn \g_ztool_file_read_ior { #1 }
+    \ior_str_map_inline:Nn \g_ztool_file_read_ior
+      {
+        \int_incr:N \l__ztool_patch_ln_int
+        \tl_set:Ne \l__ztool_patch_ln_tl { \int_use:N \l__ztool_patch_ln_int }
+        \prop_get:NVNTF \l__ztool_patch_kind_prop
+          \l__ztool_patch_ln_tl \l__ztool_patch_kind_str
+          {
+            \str_case:Vn \l__ztool_patch_kind_str
+              {
+                { replace }
+                  {
+                    \prop_get:NVN \l__ztool_patch_arg_a_prop
+                      \l__ztool_patch_ln_tl \l__ztool_patch_a_str
+                    \seq_put_right:NV \l__ztool_patch_out_seq \l__ztool_patch_a_str
+                  }
+                { inline }
+                  {
+                    \str_set:Nn \l__ztool_patch_cur_str { ##1 }
+                    \prop_get:NVN \l__ztool_patch_arg_a_prop
+                      \l__ztool_patch_ln_tl \l__ztool_patch_a_str
+                    \prop_get:NVN \l__ztool_patch_arg_b_prop
+                      \l__ztool_patch_ln_tl \l__ztool_patch_b_str
+                    \str_replace_all:NVV \l__ztool_patch_cur_str
+                      \l__ztool_patch_a_str \l__ztool_patch_b_str
+                    \seq_put_right:NV \l__ztool_patch_out_seq \l__ztool_patch_cur_str
+                  }
+                { regex }
+                  {
+                    \tl_set:Nn \l__ztool_patch_regex_tl { ##1 }
+                    \prop_get:NVN \l__ztool_patch_arg_a_prop
+                      \l__ztool_patch_ln_tl \l__ztool_patch_a_str
+                    \prop_get:NVN \l__ztool_patch_arg_b_prop
+                      \l__ztool_patch_ln_tl \l__ztool_patch_b_str
+                    \regex_replace_all:VVN \l__ztool_patch_a_str
+                      \l__ztool_patch_b_str \l__ztool_patch_regex_tl
+                    \str_set:Ne \l__ztool_patch_cur_str
+                      { \tl_to_str:V \l__ztool_patch_regex_tl }
+                    \seq_put_right:NV \l__ztool_patch_out_seq \l__ztool_patch_cur_str
+                  }
+                { insert }
+                  {
+                    \prop_get:NVN \l__ztool_patch_arg_a_prop
+                      \l__ztool_patch_ln_tl \l__ztool_patch_a_str
+                    \seq_put_right:NV \l__ztool_patch_out_seq \l__ztool_patch_a_str
+                    \seq_put_right:Nn \l__ztool_patch_out_seq { ##1 }
+                  }
+                { delete } { }
+              }
+          }
+          { \seq_put_right:Nn \l__ztool_patch_out_seq { ##1 } }
+      }
+    \ior_close:N \g_ztool_file_read_ior
+    \iow_open:Nn \g_ztool_file_append_iow { #2 }
+    \seq_map_inline:Nn \l__ztool_patch_out_seq
+      { \iow_now:Nn \g_ztool_file_append_iow { ##1 } }
+    \iow_close:N \g_ztool_file_append_iow
+  }
+
+\cs_generate_variant:Nn \str_put_right:Nn { Ne }
+\str_new:N \l__ztool_patch_lua_ops_str
+\cs_new_protected:Npn \__ztool_file_patch_commit_lua:nn #1#2
+  {
+    \str_clear:N \l__ztool_patch_lua_ops_str
+    \prop_map_inline:Nn \l__ztool_patch_kind_prop
+      {
+        \str_put_right:Ne \l__ztool_patch_lua_ops_str
+          {
+            ops[##1] = {
+              kind = "\lua_escape:n { ##2 }",
+              a = "\lua_escape:e { \prop_item:Nn \l__ztool_patch_arg_a_prop { ##1 } }",
+              b = "\lua_escape:e { \prop_item:Nn \l__ztool_patch_arg_b_prop { ##1 } }"
+            };~
+          }
+      }
+    \lua_now:e
+      {
+        local~ops = {};~
+        \str_use:N \l__ztool_patch_lua_ops_str
+        local~f = io.open("\lua_escape:e { #1 }", "r")~
+        if~f~then~
+          local~out = {}~
+          local~idx = 0~
+          for~line~in~f:lines()~do~
+            idx = idx + 1~
+            local~op = ops[idx]~
+            if~not~op~then~
+              out[\c_hash_str out + 1] = line~
+            elseif~op.kind == "replace"~then~
+              out[\c_hash_str out + 1] = op.a~
+            elseif~op.kind == "inline"~then~
+              if~\c_hash_str op.a > 0~then~
+                local~parts, pos = {}, 1~
+                while~true~do~
+                  local~s, e = line:find(op.a, pos, true)~
+                  if~not~s~then~
+                    parts[\c_hash_str parts + 1] = line:sub(pos)~
+                    break~
+                  end~
+                  parts[\c_hash_str parts + 1] = line:sub(pos, s - 1)~
+                  parts[\c_hash_str parts + 1] = op.b~
+                  pos = e + 1~
+                end~
+                line = table.concat(parts)~
+              end~
+              out[\c_hash_str out + 1] = line~
+            elseif~op.kind == "insert"~then~
+              out[\c_hash_str out + 1] = op.a~
+              out[\c_hash_str out + 1] = line~
+            elseif~op.kind == "delete"~then~
+            end~
+          end~
+          f:close()~
+          local~w = io.open("\lua_escape:e { #2 }", "w")~
+          if~w~then~
+            if~\c_hash_str out > 0~then~
+              w:write(table.concat(out, string.char(10)) .. string.char(10))~
+            end~
+            w:close()~
+          end~
+        end
+      }
+  }
+
+\cs_new_protected:Npn \ztool_file_patch_commit:nn #1#2
+  {
+    \file_if_exist:nT { #1 }
+      {
+        \bool_if:nTF
+          { \sys_if_engine_luatex_p: && !\l__ztool_patch_has_regex_bool }
+          { \__ztool_file_patch_commit_lua:nn { #1 } { #2 } }
+          { \__ztool_file_patch_commit_tex:nn { #1 } { #2 } }
+      }
+  }
+\cs_generate_variant:Nn \ztool_file_patch_commit:nn { ee }

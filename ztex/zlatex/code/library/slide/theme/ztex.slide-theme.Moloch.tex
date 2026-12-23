@@ -1,0 +1,144 @@
+% This is file 'ztex.slide-theme.Moloch.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+% Native ztex adaptation of Moloch's light presentation design.
+% Copyright 2015 Matthias Vogelgesang and the LaTeX community.
+% Contributors: https://github.com/matze/mtheme/graphs/contributors
+% The original template was based on the HSRM theme by Benjamin Weiss.
+% Copyright 2024 Johan Larsson and contributors.
+% ztex adaptation, 2026: native slide painters, cached titles and sect dividers.
+% Source: https://github.com/jolars/moloch/tree/8dc40b8bfcd9c8a2c8c4a3d4204daa80883d0527
+% This adapted theme is licensed under CC BY-SA 4.0:
+% https://creativecommons.org/licenses/by-sa/4.0/
+% No Beamer, upstream theme files, particular fonts or external programs needed.
+\ExplSyntaxOn
+\ztex_provide_sublibrary:nnnn { slide } { theme.Moloch }
+  { 2026/11/27 } { slide~theme~Moloch~sublibrary }
+\dim_new:N \l__zslide_moloch_progress_dim
+\cs_new_protected:Npn \__zslide_moloch_setup:
+  {
+    \__zslide_layout_apply:
+    \cs_set:Npn \labelitemi {\__zslide_moloch_item:n {circle}}
+    \cs_set:Npn \labelitemii {\__zslide_moloch_item:n {square}}
+    \cs_set:Npn \labelitemiii {\__zslide_moloch_item:n {triangle}}
+  }
+% The shared items selector invokes registered code, never theme-private names.
+\prop_gput:Nnn \g__zslide_item_presets_prop {moloch}
+ {\cs_set:Npn \labelitemi {\__zslide_moloch_item:n {circle}}
+  \cs_set:Npn \labelitemii {\__zslide_moloch_item:n {square}}
+  \cs_set:Npn \labelitemiii {\__zslide_moloch_item:n {triangle}}}
+\cs_new_protected:Npn \__zslide_moloch_item:n #1
+  {
+    \group_begin:
+      \__zslide_item_center:n
+        {
+          \begin{tikzpicture}[baseline=0pt,x=1em,y=1em]
+            \path[use~as~bounding~box] (0,-.175) rectangle (.35,.175);
+            \begin{scope}[overlay]
+              \str_case:nn {#1}
+                {
+                  {circle}{\path[fill,draw=none] (.16,0) circle[radius=.135];}
+                  {square}{\path[fill,draw=none] (.025,-.135) rectangle (.295,.135);}
+                  {triangle}{\path[fill,draw=none] (0,-.16)--(.30,0)--(0,.16)--cycle;}
+                }
+            \end{scope}
+          \end{tikzpicture}
+        }
+    \group_end:
+  }
+\cs_new_protected:Npn \__zslide_moloch_cover:
+  {
+    \tl_set:Ne \l__ztex_slide_doc_bgcolor_tl {\zslidecolor{titlepage/bg}}
+    \null\vskip0pt plus 2.618fill
+    \group_begin:
+      \raggedright\sffamily\color{\zslidecolor{titlepage/fg}}
+      \tl_if_blank:VF \l__ztex_slide_doc_title_graphic_tl
+        {{\tl_use:N \l__ztex_slide_doc_title_graphic_tl\par}\vspace{1em}}
+      {\Large\bfseries\zslidetitle\par}
+      \tl_if_blank:VF \l__ztex_slide_doc_subtitle_tl
+        {\vspace{.3em}{\large\tl_use:N \l__ztex_slide_doc_subtitle_tl\par}}
+      \vspace{.65em}
+      {\color{\zslidecolor{accent/fg}}\rule{\linewidth}{.5pt}\par}
+      \vspace{.8em}
+      {\small\zslideauthor\par}
+      \tl_if_blank:VF \l__ztex_slide_doc_institute_tl
+        {\vspace{.4em}{\footnotesize\tl_use:N \l__ztex_slide_doc_institute_tl\par}}
+      \vspace{.8em}{\small\zslidedate\par}
+    \group_end:
+    \vskip0pt plus 1fill\null
+  }
+% Keep theme entry points small; title preparation/output belongs to core.
+\cs_new_protected:Npn \__zslide_moloch_title:n #1 {\__zslide_title_prepare:n {#1}}
+\cs_new_protected:Npn \__zslide_moloch_background: {\__zslide_components_background:}
+\cs_new_protected:Npn \__zslide_moloch_foreground: {\__zslide_components_foreground:}
+% Use the existing part / book chapter page mechanism. Do not insert extra
+% section pages after section's metadata has already been written.
+\cs_new_protected:Npn \__zslide_moloch_divider:
+  {
+    \bool_gset_true:N \g__zslide_divider_bool
+    \bool_gset_false:N \g__zslide_title_ready_bool
+    \bool_set_false:N \l__zsect_title_num_show_bool
+    \normalfont\sffamily\Large\bfseries\raggedright
+    \leftskip=.10625\linewidth
+    \rightskip=.10625\linewidth plus 1fil
+    \color{\zslidecolor{divider/fg}}
+  }
+\cs_new_protected:Npn \__zslide_moloch_divider_after:
+  {
+    \par\nobreak\vspace{.5em}
+    \group_begin:
+      % Unknown/stale totals must never overflow a TeX dimension. The
+      % document's numeric page labels are deliberately not used as counts.
+      \dim_set:Nn \l__zslide_moloch_progress_dim
+        {\fp_to_dim:n {(.7875*\dim_to_fp:n {\linewidth})*\zslideprogress{content}}}
+      \leavevmode
+      \textcolor{\zslidecolor{progress/bg}}{\rule{.7875\linewidth}{1pt}}
+      \kern-.7875\linewidth
+      \textcolor{\zslidecolor{progress/fg}}{\rule{\l__zslide_moloch_progress_dim}{1pt}}
+      \par
+    \group_end:
+  }
+\zslidecomponentnew{headline/moloch-meta}
+  {\put(0,-\dim_eval:n {\zslidelayout{top-height}+(\zslidelayout{top})/2})
+    {\hbox_to_wd:nn {\paperwidth}
+      {\kern\zslidelayout{title-inset}\zslide_meta:n {UL}\hfill
+       \zslide_meta:n {UR}\kern\zslidelayout{title-inset}}}}
+\zslidecomponentnew{footline/moloch}
+  {\__zslide_status_info:nnnn {foot}{0}{.33}{\zslide_meta:n {BL}\hfill}
+   \__zslide_status_info:nnnn {foot}{.33}{.34}{\hfill\zslide_meta:n {BC}\hfill}
+   \__zslide_status_info:nnnn {foot}{.67}{.33}{\hfill\zslide_meta:n {BR}\quad}}
+
+\zdefineslidetheme{Moloch}
+  {
+    default-colortheme=Moloch,
+    content={reset,items=moloch},navigation={reset},
+    layout={reset,left=.65cm,right=.65cm,top=.4cm,headline-height=0pt,
+      frametitle-height=1.25cm,title-inset=.65cm,title-padding=.2cm,divider-components=false},
+    components={reset,background=background/title,headline=headline/moloch-meta,
+      frametitle=frametitle/default,footline=footline/moloch},
+    template = {
+      setup=\__zslide_moloch_setup:,
+      cover=\__zslide_moloch_cover:,
+      title=\__zslide_moloch_title:n,
+      background=\__zslide_moloch_background:,
+      foreground=\__zslide_moloch_foreground:,
+      divider=\__zslide_moloch_divider:,
+      divider-after=\__zslide_moloch_divider_after:
+    },
+    doc={text-style=sfdefault},
+    UL={text={}},UR={text={}},BL={text={}},BC={text={}},BR={text=\thepage}
+  }
+\ExplSyntaxOff
+\endinput

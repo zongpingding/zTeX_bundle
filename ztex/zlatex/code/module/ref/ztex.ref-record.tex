@@ -1,0 +1,247 @@
+% This is file 'ztex.ref-record.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { ref } { record }
+  { 2026/11/20 } { Native~reference~records }
+\zlog_define:nnn { ref } { ref-missing }
+  {Reference~'#1'~has~not~been~recorded;~rerun~LaTeX.}
+\zlog_define:nnn { ref } { ref-type }
+  {Reference~type~'#1'~is~not~registered;~using~its~number.}
+\zlog_define:nnn { ref } { ref-rerun }
+  {Reference~records~changed.~Rerun~LaTeX.}
+\zlog_define:nnn { ref } { ref-version }
+  {Reference~data~version~'#1'~is~unsupported;~rerun~LaTeX.}
+\zlog_define:nnn { ref } { ref-empty }
+  {Reference~'#1'~has~no~number~or~title;~using~??.}
+\bool_new:N \g__zref_data_valid_bool
+\bool_gset_true:N \g__zref_data_valid_bool
+\int_new:N  \g__zref_old_seen_int
+\int_new:N  \g__zref_new_seen_int
+\bool_new:N \g__zref_reread_aux_bool
+\bool_new:N \g__zref_seen_changed_bool
+\NewDocumentCommand \ztexRefVersion {m}
+  {\str_if_eq:nnTF {#1}{1}
+    {\bool_gset_true:N \g__zref_data_valid_bool}
+    {\bool_gset_false:N \g__zref_data_valid_bool
+     \zlog_warn:nnn { ref } { ref-version }{#1}}}
+\cs_new_protected:Npn \__zref_mark_seen:nn #1#2
+  {
+    \bool_if:NTF \g__zref_reread_aux_bool
+      {
+        \cs_if_exist:cF { g__zref_new_seen_ #1 @ \tl_to_str:n { #2 } }
+          {
+            \cs_gset_eq:cN
+              { g__zref_new_seen_ #1 @ \tl_to_str:n { #2 } } \c_true_bool
+            \int_gincr:N \g__zref_new_seen_int
+            \cs_if_exist:cF { g__zref_old_seen_ #1 @ \tl_to_str:n { #2 } }
+              { \bool_gset_true:N \g__zref_seen_changed_bool }
+          }
+      }
+      {
+        \cs_if_exist:cF { g__zref_old_seen_ #1 @ \tl_to_str:n { #2 } }
+          {
+            \cs_gset_eq:cN
+              { g__zref_old_seen_ #1 @ \tl_to_str:n { #2 } } \c_true_bool
+            \int_gincr:N \g__zref_old_seen_int
+          }
+      }
+  }
+\NewDocumentCommand \ztexRefSeen {mm}
+  { \__zref_mark_seen:nn { #1 } { #2 } }
+
+% The only native auxiliary-reader adapter. During the kernel's final aux
+% reread new@label@record is rebound to its comparison operation.
+\NewDocumentCommand \ztexRefPageRecord {mm}
+  {\new@label@record{ztexref@page@#1}{#2}}
+
+\cs_new:Npn \__zref_key:nn #1#2 {ztexref@#1@\tl_to_str:e {#2}}
+\cs_new:Npn \zref_value:nnnn #1#2#3#4
+  {\bool_if:NTF \g__zref_data_valid_bool
+    {\property_if_recorded:eeTF
+      {\__zref_key:nn {#1}{#2}}{ztexref/#3}
+      {\property_ref:een {\__zref_key:nn {#1}{#2}}{ztexref/#3}{#4}}
+      {#4}}{#4}}
+\cs_generate_variant:Nn \zref_value:nnnn {nenn}
+\prg_new_conditional:Npnn \zref_if_recorded:nn #1#2 {p,T,F,TF}
+  {\bool_lazy_and:nnTF
+    {\bool_if_p:N \g__zref_data_valid_bool}
+    {\property_if_recorded_p:e {\__zref_key:nn {#1}{#2}}}
+    {\prg_return_true:}{\prg_return_false:}}
+\prg_generate_conditional_variant:Nnn \zref_if_recorded:nn {ne}{p,T,F,TF}
+\NewExpandableDocumentCommand \zrefvalue { O{??} m m }
+  { \zref_value:nenn { label } { #2 } { #3 } { #1 } }
+\NewExpandableDocumentCommand \zrefifrecordedTF { m m m }
+  { \zref_if_recorded:neTF { label } { #1 } { #2 } { #3 } }
+
+\tl_new:N \l__zref_type_tl
+\tl_new:N \l__zref_counter_tl
+\tl_new:N \l__zref_family_tl
+\tl_new:N \l__zref_mode_tl
+\tl_new:N \l__zref_numbered_tl
+\tl_new:N \l__zref_ordinal_tl
+\tl_new:N \l__zref_context_counter_tl
+\tl_new:N \l__zref_context_number_tl
+\tl_new:N \l__zref_context_type_tl
+\tl_new:N \l__zref_context_numbered_tl
+\tl_new:N \l__zref_number_tl
+\tl_new:N \l__zref_title_tl
+\tl_new:N \l__zref_target_tl
+\tl_new:N \g__zref_math_mode_tl
+\tl_gset:Nn \g__zref_math_mode_tl {normal}
+\tl_set:Nn \l__zref_context_numbered_tl {true}
+\tl_new:N \g__zref_page_target_tl
+\cs_new_protected:Npn \zref_page_target_set:n #1
+  { \tl_gset:Nn \g__zref_page_target_tl { #1 } }
+\cs_generate_variant:Nn \zref_page_target_set:n { V }
+
+\clist_map_inline:nn
+  {type,counter,family,numbered,ordinal,number,title}
+  {\property_new:nnnn {ztexref/#1}{now}{}
+    {\exp_not:v {l__zref_#1_tl}}}
+\property_new:nnnn {ztexref/object-target}{now}{}
+  {\exp_not:V \l__zref_target_tl}
+\property_new:nnnn {ztexref/number-mode}{now}{normal}
+  {\exp_not:V \l__zref_mode_tl}
+\property_new:nnnn {ztexref/page-label}{shipout}{??}{\thepage}
+\property_new:nnnn {ztexref/page-number}{shipout}{0}{\int_use:N \c@page}
+\property_new:nnnn {ztexref/absolute-page}{shipout}{0}
+  {\int_use:N \ReadonlyShipoutCounter}
+\property_new:nnnn {ztexref/page-target}{shipout}{}
+  {\exp_not:V \g__zref_page_target_tl}
+
+% Current section context pushed one-way from sect (preserves sect -> ref DAG).
+\tl_new:N \g__zref_curr_sect_class_tl
+\tl_new:N \g__zref_curr_sect_num_tl
+\tl_new:N \g__zref_curr_sect_title_tl
+
+\cs_new_protected:Npn \zref_section_context_set:nnn #1#2#3
+  {
+    \tl_gset:Ne \g__zref_curr_sect_class_tl { \tl_to_str:n { #1 } }
+    \protected@xdef \g__zref_curr_sect_num_tl { #2 }
+    \protected@xdef \g__zref_curr_sect_title_tl { #3 }
+  }
+
+\property_new:nnnn { ztexref/sect-class } { now } { }
+  { \exp_not:V \g__zref_curr_sect_class_tl }
+\property_new:nnnn { ztexref/sect-num } { now } { }
+  { \exp_not:V \g__zref_curr_sect_num_tl }
+\property_new:nnnn { ztexref/sect-title } { now } { }
+  { \exp_not:V \g__zref_curr_sect_title_tl }
+
+\prg_new_conditional:Npnn \__zref_dest_if_recorded:n #1 { T, F, TF }
+  {
+    \cs_if_exist:cTF { g__zref_dest_rec_ \tl_to_str:n { #1 } _tl }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+\cs_new_protected:Npn \zref_record_dest:n #1
+  {
+    \bool_lazy_and:nnT
+      { !\tl_if_blank_p:n { #1 } }
+      { !\str_if_eq_p:ee { \str_range:nnn { #1 } { 1 } { 10 } } { ztex.page. } }
+      {
+        \cs_if_exist:cF { g__zref_dest_rec_ \tl_to_str:n { #1 } _tl }
+          {
+            \tl_gset:cn { g__zref_dest_rec_ \tl_to_str:n { #1 } _tl } { 1 }
+            \group_begin:
+              \tl_set:Ne \l__zref_target_tl { \tl_to_str:n { #1 } }
+              \tl_set_eq:NN \l__zref_number_tl \g__zref_curr_sect_num_tl
+              \tl_set_eq:NN \l__zref_title_tl \g__zref_curr_sect_title_tl
+              \property_record:ee { \__zref_key:nn { dest } { #1 } }
+                {ztexref/number,ztexref/title,ztexref/object-target,
+                 ztexref/page-label,ztexref/page-number,ztexref/absolute-page,
+                 ztexref/sect-class,ztexref/sect-num,ztexref/sect-title}
+              \if@filesw
+                \protected@write \@auxout { }
+                  { \token_to_str:N \ztexRefSeen { dest } { \tl_to_str:n { #1 } } }
+              \fi
+            \group_end:
+          }
+      }
+  }
+\cs_generate_variant:Nn \zref_record_dest:n { e, V }
+
+% Expandable metadata queries for both destination and label namespaces.
+\cs_new:Npn \zref_link_field:nnn #1#2#3
+  {
+    \str_case:nnF { #3 }
+      {
+        { page }       { \zref_value:nnnn { #1 } { #2 } { page-label } { ?? } }
+        { page-num }   { \zref_value:nnnn { #1 } { #2 } { page-number } { 0 } }
+        { abspage }    { \zref_value:nnnn { #1 } { #2 } { absolute-page } { 0 } }
+        { sect-class } { \zref_value:nnnn { #1 } { #2 } { sect-class } { } }
+        { sect-num }   { \zref_value:nnnn { #1 } { #2 } { sect-num } { } }
+        { sect-title } { \zref_value:nnnn { #1 } { #2 } { sect-title } { } }
+        { number }     { \zref_value:nnnn { #1 } { #2 } { number } { } }
+        { title }      { \zref_value:nnnn { #1 } { #2 } { title } { } }
+        { anchor }
+          {
+            \str_if_eq:nnTF { #1 } { dest }
+              { #2 }
+              { \zref_value:nnnn { label } { #2 } { object-target } { } }
+          }
+      }
+      { }
+  }
+\cs_generate_variant:Nn \zref_link_field:nnn { VVn }
+
+\cs_new:Npn \zref_link_sect:nn #1#2
+  {
+    \exp_args:Nf \tl_if_blank:nTF { \zref_link_field:nnn { #1 } { #2 } { sect-num } }
+      { \zref_link_field:nnn { #1 } { #2 } { sect-title } }
+      {
+        \zref_link_field:nnn { #1 } { #2 } { sect-num }
+        \exp_args:Nf \tl_if_blank:nF { \zref_link_field:nnn { #1 } { #2 } { sect-title } }
+          { ~ \zref_link_field:nnn { #1 } { #2 } { sect-title } }
+      }
+  }
+
+\cs_new_protected:Npn \__zref_label:n #1
+  {
+    \tl_set:Ne \l__zref_counter_tl {\@currentcounter}
+    \clist_if_in:NeT \c__zref_math_environments_clist {\@currenvir}
+      {\tl_set:Nn \l__zref_counter_tl {equation}}
+    \protected@edef \l__zref_number_tl {\@currentlabel}
+    \protected@edef \l__zref_title_tl {\@currentlabelname}
+    \tl_clear:N \l__zref_target_tl
+    \zref_links_active:T
+      {\tl_set:Ne \l__zref_target_tl {\@currentHref}}
+    \__zref_capture_type:
+    \property_record:ee {\__zref_key:nn {label}{#1}}
+      {ztexref/type,ztexref/counter,ztexref/family,ztexref/number-mode,
+       ztexref/numbered,ztexref/ordinal,ztexref/number,ztexref/title,
+       ztexref/object-target,ztexref/page-label,ztexref/page-number,
+       ztexref/absolute-page,ztexref/page-target,
+       ztexref/sect-class,ztexref/sect-num,ztexref/sect-title}
+    % The membership write travels with the real label nodes, including in
+    % saved boxes. An unshipped label must not affect the new membership.
+    \protected@write\@auxout{}
+      {\token_to_str:N \ztexRefSeen {label}{\tl_to_str:n {#1}}}
+  }
+\AddToHookWithArguments{label}[ztex/ref]{\__zref_label:n {#1}}
+\AddToHook{begindocument}[ztex/ref]
+  {\if@filesw \iow_now:Nn \@auxout {\ztexRefVersion{1}}\fi}
+\AddToHook{enddocument/afterlastpage}[ztex/ref-membership]
+  {\bool_gset_true:N \g__zref_reread_aux_bool}
+\AddToHook{enddocument/afteraux}[ztex/ref-membership]
+  {\if@filesw
+     \bool_if:nT
+       {
+         \g__zref_seen_changed_bool
+         || ! \int_compare_p:nNn
+           { \g__zref_new_seen_int } = { \g__zref_old_seen_int }
+       }
+       {\zlog_warn:nn { ref } { ref-rerun }}
+   \fi}

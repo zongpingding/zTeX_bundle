@@ -1,0 +1,56 @@
+% This is file 'ztex.slide-colortheme.Moloch.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+% Native ztex adaptation of Moloch's light presentation design.
+% Copyright 2015 Matthias Vogelgesang and the LaTeX community.
+% Contributors: https://github.com/matze/mtheme/graphs/contributors
+% The original template was based on the HSRM theme by Benjamin Weiss.
+% Copyright 2024 Johan Larsson and contributors.
+% ztex adaptation, 2026: native slide painters, cached titles and sect dividers.
+% Source: https://github.com/jolars/moloch/tree/8dc40b8bfcd9c8a2c8c4a3d4204daa80883d0527
+% This adapted theme is licensed under CC BY-SA 4.0:
+% https://creativecommons.org/licenses/by-sa/4.0/
+% No Beamer, upstream theme files, particular fonts or external programs needed.
+\ExplSyntaxOn
+\ztex_provide_sublibrary:nnnn { slide } { colortheme.Moloch }
+  { 2026/11/27 } { slide~colortheme~Moloch~sublibrary }
+\ExplSyntaxOff
+\definecolor{zslideMolochInk}{HTML}{23373B}
+\colorlet{zslideMolochPaper}{black!2}
+\definecolor{zslideMolochAccent}{HTML}{EB811B}
+\definecolor{zslideMolochExample}{RGB}{0,128,128}
+\colorlet{zslideMolochTrack}{zslideMolochAccent!50!black!30}
+\zdefineslidecolortheme{Moloch}
+  {
+    normal={fg=zslideMolochInk,bg=zslideMolochPaper},
+    accent={fg=zslideMolochAccent},
+    frametitle={fg=zslideMolochPaper,bg=zslideMolochInk},
+    headline={fg=zslideMolochInk,bg=zslideMolochPaper},
+    footline={fg=zslideMolochInk,bg=zslideMolochPaper},
+    titlepage={fg=zslideMolochInk,bg=zslideMolochPaper},
+    divider={fg=zslideMolochInk,bg=zslideMolochPaper},
+    sidebar={fg=zslideMolochPaper,bg=zslideMolochInk},
+    navigation={fg=zslideMolochInk,bg=zslideMolochPaper},
+    navigation-inactive={fg=zslideMolochInk!40!zslideMolochPaper,bg=zslideMolochPaper},
+    progress={fg=zslideMolochAccent,bg=zslideMolochTrack},
+    logo={fg=zslideMolochPaper,bg=zslideMolochInk},
+    block-title={fg=zslideMolochInk,bg=zslideMolochInk!10!zslideMolochPaper},
+    block-body={fg=zslideMolochInk,bg=zslideMolochInk!5!zslideMolochPaper},
+    alerted-title={fg=zslideMolochAccent,bg=zslideMolochPaper},
+    alerted-body={fg=zslideMolochInk,bg=zslideMolochPaper},
+    example-title={fg=zslideMolochExample,bg=zslideMolochPaper},
+    example-body={fg=zslideMolochInk,bg=zslideMolochPaper}
+  }
+\endinput

@@ -1,0 +1,383 @@
+% This is file 'ztex.sect-toc-table.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { sect } { toc-table }
+  { 2026/11/19 } { toc~table~for~sect }
+% Record sectioning entries into the standard TOC stream.
+\cs_new_protected:Npn \__zsect_title_toc_add:nnn #1#2#3 
+  {
+    \zsect_unexpand_protect:
+    \exp_args:Ne \int_compare:nT
+      { \c@tocdepth >= \prop_item:Nn \g_zsect_level_prop {#1} }
+      {
+        \zsect_add_toc_line:nnnn
+          { #1 }
+          { 
+            { 
+              \bool_if:NT \l__zsect_title_numbered_bool
+                { \zsect@tocnum }
+            }
+            {
+              % NOTE: to support command '\texorpdfstring' in '#2', the
+              %       original '\exp_not:n {#2}' has been removed, you
+              %       need to add macro '\protect' manually !
+              \exp_args:Nne \tl_if_empty:oTF { #2 } % add 'o'-expand to test if '\zsectocname' etc are empty
+                { #3 }{ #2 }
+            }
+          }
+          { \thepage }
+          { \zpdf_hyper_if_active:TF {\l__zsect_title_href_tl}{} }
+      }
+    \zsect_restore_protect:
+  }
+
+
+% Programmatic and user TOC typesetting helpers.
+% Group parser state and tracking helpers.
+\seq_new:N \l__ztoc_parser_stack_seq
+\prop_new:N \l__ztoc_parser_indices_prop
+\tl_new:N \l__ztoc_parser_index_tl
+\cs_new_protected:Npn \__ztoc_parser_step:n #1
+  {
+    \prop_get:NnNTF \l__ztoc_parser_indices_prop {#1} \l__ztoc_parser_index_tl
+      {
+        \prop_put:Nne \l__ztoc_parser_indices_prop {#1}
+          { \int_eval:n {\l__ztoc_parser_index_tl + 1} }
+      }
+      { \prop_put:Nnn \l__ztoc_parser_indices_prop {#1}{1} }
+    \prop_map_inline:Nn \g_zsect_level_prop
+      {
+        \int_compare:nNnT {##2} > {\ztoc_get_class_level_expandable:n {#1}}
+          { \prop_put:Nnn \l__ztoc_parser_indices_prop {##1}{0} }
+      }
+  }
+\cs_new_protected:Npn \__ztoc_gparser_close_stack:Nnn #1#2#3
+  {
+    \bool_while_do:nn
+      {
+        ( ! \seq_if_empty_p:N \l__ztoc_parser_stack_seq ) &&
+        (
+          \int_compare_p:n
+            {
+              (
+                \ztoc_get_class_level_expandable:e
+                  { \seq_item:Nn \l__ztoc_parser_stack_seq { 1 } } + 0
+              )
+              >= \ztoc@gparser@newclass@level
+            }
+        )
+      }
+      {
+        \seq_pop:NN \l__ztoc_parser_stack_seq \l__ztoc_gparser_prev_tl
+        \tl_gput_right:Ne #1 {#2}
+        \tl_gput_right:Ne #1 {#3}
+      }
+  }
+\cs_new_protected:Npn \__ztoc_gparser_emit_row:NNnnnnnn #1#2#3#4#5#6#7#8
+  {
+    \edef\ztoc@gparser@curclass { \exp_not:n {#3} }
+    \exp_args:No \__ztoc_parser_step:n { \ztoc@gparser@curclass }
+    \ztoc_get_class_level:No \ztoc@gparser@newclass@level
+      { \ztoc@gparser@curclass }
+    \cs_set_eq:NN \gparserclass \ztoc@gparser@curclass
+    \cs_set:Npe \gparseranchor { \exp_not:n {#3} . \exp_not:n {#4} }
+    \cs_set:Npn \gparserindex
+      {
+        \exp_args:NNe \prop_item:Nn \l__ztoc_parser_indices_prop
+          { \ztoc@gparser@curclass }
+      }
+    \edef\ztoc@gpaser@cmdargs
+      {
+        { \ztoc@gparser@curclass }
+        { \exp_not:n {#4} }
+        { \exp_not:n {#5} }
+        { \exp_not:n {#6} }
+      }
+    \edef\ztoc@gpaser@cmdargs
+      { \exp_args:No \zcmd_map_expnot_tl:n { \ztoc@gpaser@cmdargs } }
+    \exp_after:wN \def \exp_after:wN \ztoc@gparser@line \exp_after:wN
+      { \exp_after:wN #1 \ztoc@gpaser@cmdargs }
+  }
+\cs_new_protected:Nn \ztoc_group_parser:NNNnnnnn
+  {% #1:row seq; #2:cmd; #3:tl(saved in);
+   % #4:before; #5:begin; #6:end; #7:after; #8:step code.
+    \group_begin:
+    \seq_clear:N \l__ztoc_parser_stack_seq
+    \prop_clear:N \l__ztoc_parser_indices_prop
+    \seq_map_inline:Nn #1
+      {
+        \__ztoc_gparser_emit_row:NNnnnnnn #2 #3 ##1
+        \__ztoc_gparser_close_stack:Nnn #3 {#6} {#7}
+        \tl_gput_right:Ne #3 {#4}
+        \exp_args:NNe \tl_gput_right:Nn #3 { \ztoc@gparser@line }
+        #8
+        \tl_gput_right:Ne #3 {#5}
+        \seq_push:Ne \l__ztoc_parser_stack_seq { \ztoc@gparser@curclass }
+      }
+    \seq_map_inline:Nn \l__ztoc_parser_stack_seq
+      {
+        \tl_gput_right:Ne #3 {#6}
+        \tl_gput_right:Ne #3 {#7}
+      }
+    \group_end:
+  }
+\cs_generate_variant:Nn \ztoc_group_parser:NNNnnnnn
+  { ccc, NNNeeeee, ccceeeee }
+
+% group hooks add
+\cs_new_protected:Npn \ztoc_group_hook_create:Nnnn #1#2#3#4
+  {
+    \exp_args:No \__ztoc_step_toc_group_int:n 
+      { \ztoc@current@class }
+    \ztoc_get_class_level:No \ztoc@newclass@level 
+      { \ztoc@current@class }
+    \bool_while_do:nn
+      {
+        ( ! \seq_if_empty_p:N \g__ztoc_gparser_curstack_seq ) &&
+        ( 
+          \int_compare_p:n 
+            { 
+              (
+                \ztoc_get_class_level_expandable:e
+                  {
+                    \clist_item:en 
+                      { \seq_item:Nn \g__ztoc_gparser_curstack_seq {1} }
+                      { 1 }
+                  } + 0
+              )
+              >= \ztoc@newclass@level 
+            }
+        )
+      }{
+        \__ztoc_context_assign:NN \seq_pop:NN \seq_gpop:NN
+          \g__ztoc_gparser_curstack_seq \l__ztoc_gparser_prev_tl
+        \ztoc_group_hook_add:n {\l__ztoc_gparser_prev_tl,end}
+        \ztoc_group_hook_add:n {\l__ztoc_gparser_prev_tl,after}
+      }
+    \ztoc_group_hook_add:n
+      {
+        \ztoc@current@class,
+        \__ztoc_use_toc_group_int:e {\ztoc@current@class},
+        before
+      }
+    #1 {#2}{#3}{#4}
+    \ztoc_group_hook_add:n
+      {
+        \ztoc@current@class,
+        \__ztoc_use_toc_group_int:e {\ztoc@current@class},
+        begin
+      }
+    \__ztoc_context_assign:NN \seq_push:Ne \seq_gpush:Ne
+      \g__ztoc_gparser_curstack_seq
+      {
+        \ztoc@current@class
+        ,\int_eval:n { \__ztoc_use_toc_group_int:e {\ztoc@current@class} }
+      }
+  }
+\cs_generate_variant:Nn \ztoc_group_hook_create:Nnnn { c }
+% control table iow
+\cs_new_protected:Npn \ztoc_stop_table:n #1
+  {
+    % stop iow of table
+    \bool_gset_false:c { g_ztoc_#1_iow_bool }
+    % dump keyval seq to file (after the seq2file in '\tocenable')
+    \seq_gset_eq:cc { g__ztoc_stopped_keyval#1_seq }
+      { g_ztoc_keyval#1_seq }
+    \bool_if:NT \g__zsect_dump_ptable_bool
+      {
+        \ztex_hook_doc_end:n
+          {
+            \ztool_write_seq_to_file:nce { \c_true_bool } 
+              { g__ztoc_stopped_keyval#1_seq }
+              { \c_sys_jobname_str.p#1 }
+          }
+      }
+  }
+% table typeset (include toc group hooks)
+\seq_new:N \g__ztoc_saved_tables_seq
+\tl_new:N \l__ztoc_saved_table_tl
+\seq_new:N \l__ztoc_saved_raw_seq
+\seq_new:N \l__ztoc_saved_keyval_seq
+\cs_new_protected:Npn \__ztoc_save_table:nn #1#2
+  {
+    % The jobname data is already in memory; reopening it after its output
+    % stream has been opened would replace it with an empty table.
+    \str_if_eq:eeF {#1}{\c_sys_jobname_str}
+      {
+        \seq_gpush:Ne \g__ztoc_saved_tables_seq
+          {
+            {#2}
+            {\exp_not:v {g_ztoc_#2_seq}}
+            {\exp_not:v {g_ztoc_keyval#2_seq}}
+          }
+        \ztoc_generate_table_seq:nn {#1}{#2}
+      }
+  }
+\cs_new_protected:Npn \__ztoc_restore_table:nnn #1#2#3
+  {
+    % These are complete seq representations, copied without expansion.
+    \tl_set:Nn \l__ztoc_saved_raw_seq {#2}
+    \tl_set:Nn \l__ztoc_saved_keyval_seq {#3}
+    \seq_gset_eq:cN {g_ztoc_#1_seq} \l__ztoc_saved_raw_seq
+    \seq_gset_eq:cN {g_ztoc_keyval#1_seq} \l__ztoc_saved_keyval_seq
+    \__ztoc_advance_prepare:n {#1}
+  }
+\cs_new_protected:Npn \__ztoc_restore_table:n #1
+  {
+    \str_if_eq:eeF {#1}{\c_sys_jobname_str}
+      {
+        \seq_gpop:NN \g__ztoc_saved_tables_seq \l__ztoc_saved_table_tl
+        \exp_after:wN \__ztoc_restore_table:nnn \l__ztoc_saved_table_tl
+      }
+  }
+\cs_new_protected:Npn \ztoc_save_main_table:n #1
+  { \__ztoc_save_table:nn {#1}{toc} }
+\cs_new_protected:Npn \ztoc_restore_main_table:n #1
+  { \__ztoc_restore_table:n {#1} }
+% Read external data into private buffers, then bind the public sequences
+% locally. Global save/restore would leak a caller's local seq edits.
+\seq_new:N \g__ztoc_external_raw_seq
+\seq_new:N \g__ztoc_external_keyval_seq
+\cs_new_protected:Npn \__ztoc_with_table:nnn #1#2#3
+  {
+    \group_begin:
+    \str_if_eq:eeF {#1}{\c_sys_jobname_str}
+      {
+        \__ztoc_generate_table:nnNN {#1}{#2}
+          \g__ztoc_external_raw_seq \g__ztoc_external_keyval_seq
+        \seq_set_eq:cN {g_ztoc_#2_seq} \g__ztoc_external_raw_seq
+        \seq_set_eq:cN {g_ztoc_keyval#2_seq} \g__ztoc_external_keyval_seq
+      }
+    \__ztoc_advance_prepare:n {#2}
+    #3
+    \group_end:
+    \__ztoc_advance_prepare:n {#2}
+  }
+% table typeset before/after
+\cs_new_protected:Npn \ztoc_table_typeset_before:
+  {
+    \group_begin:
+    \bool_set:Nn \l__ztoc_nested_bool
+      {\int_compare_p:nNn {\l__ztoc_table_depth_int}>{0}
+        || \l__ztoc_standalone_bool}
+    \int_incr:N \l__ztoc_table_depth_int
+    \bool_set_false:N \l__ztoc_standalone_bool
+    \bool_set_false:N \l__ztoc_local_root_bool
+    \tl_clear:N \l__ztoc_source_table_tl
+    % Pending callbacks belong to exactly this invocation. A child starts
+    % with its own batch; its group cannot consume the parent's callbacks.
+    \prop_set_eq:NN \l__ztoc_table_hooks_prop \g__ztoc_next_table_hooks_prop
+    \prop_gclear:N \g__ztoc_next_table_hooks_prop
+    \__ztoc_context_assign:NN \seq_clear:N \seq_gclear:N
+      \g__ztoc_gparser_curstack_seq
+    \__ztoc_reset_toc_group_int:
+  }
+\cs_new_protected:Npn \__ztoc_table_close_groups:
+  {
+    \seq_map_inline:Nn \g__ztoc_gparser_curstack_seq
+      {
+        \__ztoc_context_assign:NN \seq_pop:NN \seq_gpop:NN
+          \g__ztoc_gparser_curstack_seq 
+          \l__ztoc_gparser_prev_tl
+        \ztoc_group_hook_add:n 
+          { \l__ztoc_gparser_prev_tl,end }
+        \ztoc_group_hook_add:n 
+          { \l__ztoc_gparser_prev_tl,after }
+      }
+  }
+\cs_new_protected:Npn \ztoc_table_typeset_after:
+  {
+    \__ztoc_table_close_groups:
+    \group_end:
+  }
+\cs_new_protected:Npn \__ztoc_table_source_set:N #1
+  {
+    \clist_map_inline:Nn \g_ztoc_table_types_clist
+      {
+        \str_if_eq:eeT {\cs_to_str:N #1}{g_ztoc_##1_seq}
+          {\tl_set:Nn \l__ztoc_source_table_tl {##1}}
+      }
+  }
+% NOTE: anytime you need to typeset a table, use the
+%       following command, or the hooks may be wrong.
+\cs_new_protected:Npn \ztoc_table_typeset:Nn #1#2
+  {% #1:table seq; #2:separator.
+    \ztoc_table_typeset_before:
+      \__ztoc_table_source_set:N #1
+      \seq_use:Nn #1 { #2 }
+    \ztoc_table_typeset_after:
+  }
+\cs_generate_variant:Nn \ztoc_table_typeset:Nn 
+  { Ne, cn, ce }
+% A copied/filtered sequence has no reliable table type in its name. Let
+% programming-layer callers state the source used by advanced queries.
+\cs_new_protected:Npn \ztoc_table_typeset:nNn #1#2#3
+  {
+    \ztoc_table_typeset_before:
+      \tl_set:Ne \l__ztoc_source_table_tl {#1}
+      \seq_use:Nn #2 {#3}
+    \ztoc_table_typeset_after:
+  }
+\cs_generate_variant:Nn \ztoc_table_typeset:nNn {ncn}
+
+% toc format setup interface
+\zlog_define:nnn { sect } { toc-format-notcs }
+  { Current~toc~class~argument~'#1'~is~not~a~control~sequence. }
+\zlog_define:nnn { sect } { toc-instance-normal-missing }
+  { Instance~'ztoc/level#1'~for~'#2'~of~type~'ztextoc'~does~not~exist. }
+\zlog_define:nnn { sect } { toc-instance-special-missing }
+  { Instance~'ztoc/#1'~of~type~'ztextoc'~does~not~exist. }
+\cs_new_protected:Npn \ztoc_normal_format_set:Nn #1#2
+  {
+    \token_if_cs:NF #1
+      { \zlog_error:nne { sect } { toc-format-notcs } { \token_to_str:N #1 } }
+    \prop_if_in:NeF \g_zsect_level_prop { \cs_to_str:N #1 }
+      {
+        \zlog_error:nnee { sect } { toc-instance-normal-missing }
+          { \prop_item:Ne \g_zsect_level_prop { \cs_to_str:N #1 } }
+          { \token_to_str:N #1 }
+      }
+    \exp_args:Nne \ztex_edit_instance:nnn 
+      { toc }
+      { ztoc/level
+        \prop_item:Ne \g_zsect_level_prop
+          { \cs_to_str:N #1 }
+      }{ #2 }
+  }
+\cs_new_protected:Npn \ztoc_special_format_set:nn #1#2
+  {
+    \prop_if_in:NnF \g_ztoc_special_level_prop { #1 }
+      { \zlog_error:nnn { sect } { toc-instance-special-missing } { #1 } }
+    \exp_args:Nne \ztex_edit_instance:nnn 
+      { toc }{ ztoc/#1 }{ #2 }
+  }
+\cs_new_protected:Npn \ztoc_all_format_set:nn #1#2
+  {
+    \clist_map_inline:nn { #1 }
+      {
+        \prop_if_in:NnTF \g_ztoc_special_level_prop { ##1 }
+          {
+            \ztoc_special_format_set:nn { ##1 }{ #2 }
+            \prg_map_break:Nn \__ztoc_format_user_break: {}
+          }{
+            \ztoc_normal_format_set:Nn  { ##1 }{ #2 }
+            \prg_map_break:Nn \__ztoc_format_user_break: {}
+          }
+        \prg_break_point:Nn \__ztoc_format_user_break: {}
+      }
+  }
+\cs_new:Npn \__ztoc_format_user_break:
+  { \prg_map_break:Nn \__ztoc_format_user_break: {} }
+

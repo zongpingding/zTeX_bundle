@@ -1,0 +1,108 @@
+% This is file 'ztex.module.shipout.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_module:nnn { shipout } { 2026/12/05 }
+  { Physical~paper~size~and~output-box~rotation~for~direct~shipout }
+\ztex_require_deps:n
+  {
+    module = { log, layout },
+  }
+
+% Stage 4 owns physical media sizing and rotated-content output-box transforms.
+% There is no interception, page-box copy, collection, discard, or replacement
+% of the kernel's shipout continuation.
+\dim_new:N \g__zshipout_paper_width_dim
+\dim_new:N \g__zshipout_paper_height_dim
+\prop_new:N \g__zshipout_paper_prop
+\bool_new:N \g__zshipout_paper_busy_bool
+\int_new:N  \g__zshipout_pdf_rotate_int
+\hook_new:n {ztex/shipout/paper}
+\zlog_define:nnn { shipout } { shipout-paper }
+  {Invalid~physical~paper~request:~#1.}
+\cs_new_protected:Npn \zshipout_paper_request:nn #1#2
+  {
+    \bool_if:NTF \g__zshipout_paper_busy_bool
+      {\zlog_error:nnn { shipout } { shipout-paper }{cannot~change~inside~a~paper~output~callback}}
+      {\bool_if:nTF {\dim_compare_p:nNn {#1}>{0pt} && \dim_compare_p:nNn {#2}>{0pt}}
+        {\zshipout_paper_if_supported:TF
+          {\__zshipout_paper_set:nn {#1}{#2}}
+          {\bool_if:nTF {\dim_compare_p:nNn {#1}={\paperwidth}
+            &&\dim_compare_p:nNn {#2}={\paperheight}}
+            {\__zshipout_paper_set:nn {#1}{#2}}
+            {\zlog_error:nn { shipout } { shipout-backend }}}}
+        {\zlog_error:nnn { shipout } { shipout-paper }{width~and~height~must~be~positive}}}
+  }
+\cs_new_protected:Npn \__zshipout_paper_set:nn #1#2
+  {\dim_gset:Nn \g__zshipout_paper_width_dim {#1}
+   \dim_gset:Nn \g__zshipout_paper_height_dim {#2}}
+\cs_new:Npn \zshipout_paper_value:n #1
+  {\prop_item:Nn \g__zshipout_paper_prop {#1}}
+\cs_new_protected:Npn \__zshipout_paper_layout:
+  {\zshipout_paper_request:nn {\paperwidth}{\paperheight}}
+\ztex_code_input:n {module/shipout/ztex.shipout-backend.tex}
+\ztex_code_input:n {module/shipout/ztex.shipout-outputbox.tex}
+\ztex_code_input:n {module/shipout/ztex.shipout-lua.tex}
+\cs_new_protected:Npn \__zshipout_paper_apply:
+  {
+    \bool_gset_true:N \g__zshipout_paper_busy_bool
+    \prop_gput:Nne \g__zshipout_paper_prop {paper-width}{\dim_use:N \g__zshipout_paper_width_dim}
+    \prop_gput:Nne \g__zshipout_paper_prop {paper-height}{\dim_use:N \g__zshipout_paper_height_dim}
+    \__zshipout_backend_paper:nn
+      {\g__zshipout_paper_width_dim}{\g__zshipout_paper_height_dim}
+    \__zshipout_backend_pdf_rotate:e { \int_use:N \g__zshipout_pdf_rotate_int }
+    \hook_use:n {ztex/shipout/paper}
+    \bool_gset_false:N \g__zshipout_paper_busy_bool
+  }
+\__zshipout_paper_layout:
+\AddToHook{ztex/layout/paper/validate}[ztex-shipout-paper]
+  {\zshipout_paper_if_supported:TF {}
+    {\zlayout_paper_reject:n
+      {Per-page~paper~sizes~require~pdfTeX/LuaTeX~in~PDF~mode,~or~XeTeX}}}
+\AddToHook{ztex/layout/after}[ztex-shipout-paper]{\__zshipout_paper_layout:}
+\AddToHook{shipout/before}[ztex-paper]{\__zshipout_paper_apply:}
+\AddToHook{shipout/background}[ztex-paper-rotate]
+  {\__zshipout_backend_pdf_rotate_xetex:e { \int_use:N \g__zshipout_pdf_rotate_int }}
+
+\AddToHook{ztex/layout/landscape/validate}[ztex-shipout-landscape]
+  {
+    \zlayout_landscape_provide:
+    \zlayout_landscape_if_pdf_rotate:T
+      {
+        \zshipout_paper_if_supported:TF { }
+          {
+            \zlayout_landscape_reject:n
+              { Per-page~PDF~rotation~requires~pdfTeX/LuaTeX~in~PDF~mode,~or~XeTeX }
+          }
+      }
+  }
+\AddToHook{ztex/layout/landscape/begin}[ztex-shipout-landscape]
+  {
+    \zshipout_outputbox_rotate_set:nnn
+      { \zlayout_landscape_angle: }
+      { \zlayout_landscape_target_wd: }
+      { \zlayout_landscape_target_ht: }
+    \zlayout_landscape_if_pdf_rotate:TF
+      {
+        \int_compare:nNnTF { \zlayout_landscape_angle: } < { 0 }
+          { \int_gset:Nn \g__zshipout_pdf_rotate_int { 270 } }
+          { \int_gset:Nn \g__zshipout_pdf_rotate_int { 90 } }
+      }
+      { \int_gzero:N \g__zshipout_pdf_rotate_int }
+  }
+\AddToHook{ztex/layout/landscape/end}[ztex-shipout-landscape]
+  {
+    \zshipout_outputbox_rotate_clear:
+    \int_gzero:N \g__zshipout_pdf_rotate_int
+  }

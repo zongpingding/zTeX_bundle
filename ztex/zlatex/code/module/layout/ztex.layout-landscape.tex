@@ -1,0 +1,318 @@
+% This is file 'ztex.layout-landscape.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { layout } { landscape }
+  { 2026/12/05 } { Rotated-content~landscape~regions~with~fixed~physical~paper }
+
+\bool_new:N \g__zlayout_landscape_active_bool
+\bool_new:N \l__zlayout_land_checking_bool
+\bool_new:N \l__zlayout_land_supported_bool
+\bool_new:N \l__zlayout_land_pdf_rotate_bool
+\bool_new:N \g__zlayout_land_pdf_rotate_bool
+\bool_new:N \g__zlayout_land_was_twocol_bool
+\int_new:N  \l__zlayout_land_angle_int
+\int_new:N  \g__zlayout_land_angle_int
+\tl_new:N   \l__zlayout_land_pagestyle_tl
+\tl_new:N   \g__zlayout_land_pagestyle_tl
+\bool_new:N \g__zlayout_land_has_pagestyle_bool
+\dim_new:N  \g__zlayout_land_orig_textwidth_dim
+\dim_new:N  \g__zlayout_land_orig_textheight_dim
+\dim_new:N  \g__zlayout_land_orig_hsize_dim
+\dim_new:N  \g__zlayout_land_orig_vsize_dim
+\dim_new:N  \g__zlayout_land_orig_linewidth_dim
+\dim_new:N  \g__zlayout_land_orig_columnwidth_dim
+\dim_new:N  \g__zlayout_land_orig_colht_dim
+\dim_new:N  \g__zlayout_land_orig_colroom_dim
+
+\hook_new:n { ztex/layout/landscape/validate }
+\hook_new:n { ztex/layout/landscape/begin }
+\hook_new:n { ztex/layout/landscape/end }
+
+\zlog_define:nnn { layout } { layout-landscape-support } { #1. }
+\zlog_define:nnn { layout } { layout-landscape-nested }
+  { Cannot~start~or~mutate~layout~'#1'~inside~an~active~zlayoutlandscape~region. }
+
+\cs_new_protected:Npn \zlayout_landscape_provide:
+  {
+    \bool_if:NTF \l__zlayout_land_checking_bool
+      { \bool_set_true:N \l__zlayout_land_supported_bool }
+      {
+        \zlog_error:nnnn { layout } { layout-operation }
+          { landscape-provide } { the~landscape~validation~hook }
+      }
+  }
+
+\cs_new_protected:Npn \zlayout_landscape_reject:n #1
+  {
+    \bool_if:NTF \l__zlayout_land_checking_bool
+      {
+        \bool_set_false:N \l__zlayout_valid_bool
+        \zlog_error:nnn { layout } { layout-landscape-support } { #1 }
+      }
+      {
+        \zlog_error:nnnn { layout } { layout-operation }
+          { landscape-reject } { the~landscape~validation~hook }
+      }
+  }
+
+\cs_new:Npn \zlayout_landscape_angle:
+  { \int_use:N \g__zlayout_land_angle_int }
+
+\cs_new:Npn \zlayout_landscape_target_wd:
+  { \dim_use:N \g__zlayout_land_orig_textwidth_dim }
+
+\cs_new:Npn \zlayout_landscape_target_ht:
+  { \dim_use:N \g__zlayout_land_orig_textheight_dim }
+
+\cs_new:Npn \zlayout_landscape_pagestyle:
+  { \tl_use:N \g__zlayout_land_pagestyle_tl }
+
+\prg_new_conditional:Npnn \zlayout_landscape_if_pdf_rotate: { p, T, F, TF }
+  {
+    \bool_if:NTF \g__zlayout_land_pdf_rotate_bool
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+
+\ztex_keys_define:nn { layout / landscape }
+  {
+    angle .choices:nn = { 90, -90, 270 }
+      {
+        \str_case:Vn \l_keys_choice_tl
+          {
+            { 90 }  { \int_set:Nn \l__zlayout_land_angle_int { 90 } }
+            { -90 } { \int_set:Nn \l__zlayout_land_angle_int { -90 } }
+            { 270 } { \int_set:Nn \l__zlayout_land_angle_int { -90 } }
+          }
+      },
+    angle .initial:n = 90,
+    direction .choices:nn = { ccw, cw }
+      {
+        \str_if_eq:VnTF \l_keys_choice_tl { ccw }
+          { \int_set:Nn \l__zlayout_land_angle_int { 90 } }
+          { \int_set:Nn \l__zlayout_land_angle_int { -90 } }
+      },
+    pdf-rotate .bool_set:N = \l__zlayout_land_pdf_rotate_bool,
+    pdf-rotate .default:n  = true,
+    pdf-rotate .initial:n  = false,
+    pagestyle  .tl_set:N   = \l__zlayout_land_pagestyle_tl,
+    unknown .code:n =
+      {
+        \bool_set_false:N \l__zlayout_valid_bool
+        \zlog_error:nnV { layout } { layout-key } \l_keys_key_str
+      },
+  }
+
+\prg_new_protected_conditional:Npnn \__zlayout_landscape_check_flow:nn #1#2 { TF }
+  {
+    \bool_if:NTF \g__zlayout_document_bool
+      {
+        \bool_if:nTF
+          {
+            \g__zlayout_busy_bool || \g__zlayout_publishing_bool
+            || \g__zlayout_sampling_bool || \mode_if_inner_p:
+            || \mode_if_math_p:
+            || \int_compare_p:nNn { \tex_currentgrouplevel:D } > { #2 }
+          }
+          {
+            \zlog_error:nnnn { layout } { layout-operation } { #1 }
+              { the~outer~document~flow,~outside~boxes~and~layout~callbacks }
+            \prg_return_false:
+          }
+          {
+            \bool_set_true:N \l__zlayout_valid_bool
+            \cs_if_exist:NT \l_ztex_columns_active_bool
+              {
+                \bool_if:NT \l_ztex_columns_active_bool
+                  { \bool_set_false:N \l__zlayout_valid_bool }
+              }
+            \bool_if:NTF \l__zlayout_valid_bool
+              { \prg_return_true: }
+              {
+                \zlog_error:nnnn { layout } { layout-operation } { #1 }
+                  { the~outer~document~flow,~outside~zcolumns }
+                \prg_return_false:
+              }
+          }
+      }
+      {
+        \zlog_error:nnnn { layout } { layout-operation } { #1 }
+          { the~document~body }
+        \prg_return_false:
+      }
+  }
+
+\cs_new_protected:Npn \__zlayout_landscape_begin_aux:nn #1#2
+  {
+    \__zlayout_landscape_check_flow:nnTF { landscape-begin } { #2 }
+      {
+        \bool_if:NTF \g__zlayout_landscape_active_bool
+          {
+            \zlog_error:nnn { layout } { layout-landscape-nested }
+              { landscape-begin }
+          }
+          {
+            \bool_set_true:N \l__zlayout_valid_bool
+            \int_set:Nn \l__zlayout_land_angle_int { 90 }
+            \bool_set_false:N \l__zlayout_land_pdf_rotate_bool
+            \tl_clear:N \l__zlayout_land_pagestyle_tl
+            \keys_set:nn { ztex / layout / landscape } { #1 }
+            \bool_if:NT \l__zlayout_valid_bool
+              {
+                % Expose requested pdf-rotate during validation so shipout can check backend support.
+                \bool_gset_eq:NN \g__zlayout_land_pdf_rotate_bool
+                  \l__zlayout_land_pdf_rotate_bool
+                \bool_gset_true:N \g__zlayout_busy_bool
+                \bool_set_true:N \l__zlayout_land_checking_bool
+                \bool_set_false:N \l__zlayout_land_supported_bool
+                \hook_use:n { ztex/layout/landscape/validate }
+                \bool_set_false:N \l__zlayout_land_checking_bool
+                \bool_gset_false:N \g__zlayout_busy_bool
+                \bool_if:NF \l__zlayout_land_supported_bool
+                  {
+                    \bool_set_false:N \l__zlayout_valid_bool
+                    \zlog_error:nnn { layout } { layout-landscape-support }
+                      { Rotated~content~landscape~requires~the~shipout~module }
+                  }
+              }
+            \bool_if:NTF \l__zlayout_valid_bool
+              {
+                \bool_gset_true:N \g__zlayout_busy_bool
+                \clearpage
+                % Record two-column state and switch to single-column for landscape body.
+                \legacy_if:nTF { @twocolumn }
+                  {
+                    \bool_gset_true:N \g__zlayout_land_was_twocol_bool
+                    \onecolumn
+                  }
+                  { \bool_gset_false:N \g__zlayout_land_was_twocol_bool }
+                % Push scope onto layout stack for paired/unclosed verification.
+                \int_gincr:N \g__zlayout_serial_int
+                \tl_set:Ne \l__zlayout_handle_tl
+                  { \int_use:N \g__zlayout_serial_int }
+                \prop_gput:NVn \g__zlayout_scope_types_prop
+                  \l__zlayout_handle_tl { landscape }
+                \seq_gpush:NV \g__zlayout_stack_seq \l__zlayout_handle_tl
+                % Save portrait text-area dimensions.
+                \dim_gset_eq:NN \g__zlayout_land_orig_textwidth_dim  \textwidth
+                \dim_gset_eq:NN \g__zlayout_land_orig_textheight_dim \textheight
+                \dim_gset_eq:NN \g__zlayout_land_orig_hsize_dim      \hsize
+                \dim_gset_eq:NN \g__zlayout_land_orig_vsize_dim      \vsize
+                \dim_gset_eq:NN \g__zlayout_land_orig_linewidth_dim  \linewidth
+                \dim_gset_eq:NN \g__zlayout_land_orig_columnwidth_dim \columnwidth
+                \dim_gset_eq:NN \g__zlayout_land_orig_colht_dim      \@colht
+                \dim_gset_eq:NN \g__zlayout_land_orig_colroom_dim    \@colroom
+                % Swap body measures while keeping \textwidth portrait so headers/footers stay portrait.
+                \dim_gset_eq:NN \vsize       \g__zlayout_land_orig_textwidth_dim
+                \dim_gset_eq:NN \@colht      \g__zlayout_land_orig_textwidth_dim
+                \dim_gset_eq:NN \@colroom    \g__zlayout_land_orig_textwidth_dim
+                \dim_gset_eq:NN \textheight  \g__zlayout_land_orig_textwidth_dim
+                \dim_gset_eq:NN \hsize       \g__zlayout_land_orig_textheight_dim
+                \dim_gset_eq:NN \linewidth   \g__zlayout_land_orig_textheight_dim
+                \dim_gset_eq:NN \columnwidth \g__zlayout_land_orig_textheight_dim
+                % Publish active state and notify shipout/page listeners before switching pagestyle.
+                \int_gset_eq:NN \g__zlayout_land_angle_int \l__zlayout_land_angle_int
+                \tl_gset_eq:NN \g__zlayout_land_pagestyle_tl \l__zlayout_land_pagestyle_tl
+                \bool_gset_true:N \g__zlayout_landscape_active_bool
+                \hook_use:n { ztex/layout/landscape/begin }
+                % Optional temporary page style.
+                \tl_if_blank:VTF \g__zlayout_land_pagestyle_tl
+                  { \bool_gset_false:N \g__zlayout_land_has_pagestyle_bool }
+                  {
+                    \bool_gset_true:N \g__zlayout_land_has_pagestyle_bool
+                    \cs_gset_eq:NN \g__zlayout_land_orig_oddhead_cs  \@oddhead
+                    \cs_gset_eq:NN \g__zlayout_land_orig_evenhead_cs \@evenhead
+                    \cs_gset_eq:NN \g__zlayout_land_orig_oddfoot_cs  \@oddfoot
+                    \cs_gset_eq:NN \g__zlayout_land_orig_evenfoot_cs \@evenfoot
+                    \exp_args:NV \pagestyle \g__zlayout_land_pagestyle_tl
+                  }
+                \zlayout_refresh:
+                \bool_gset_false:N \g__zlayout_busy_bool
+              }
+              { \bool_gset_false:N \g__zlayout_land_pdf_rotate_bool }
+          }
+      }
+      { }
+  }
+
+\cs_new_protected:Npn \__zlayout_landscape_end_aux:n #1
+  {
+    \__zlayout_landscape_check_flow:nnTF { landscape-end } { #1 }
+      {
+        \seq_get_left:NNTF \g__zlayout_stack_seq \l__zlayout_handle_tl
+          {
+            \str_if_eq:eeTF
+              { \prop_item:NV \g__zlayout_scope_types_prop \l__zlayout_handle_tl }
+              { landscape }
+              {
+                \bool_gset_true:N \g__zlayout_busy_bool
+                % Flush all remaining landscape pages and floats while rotation is active.
+                \clearpage
+                \bool_if:NT \g__zlayout_land_has_pagestyle_bool
+                  {
+                    \cs_gset_eq:NN \@oddhead  \g__zlayout_land_orig_oddhead_cs
+                    \cs_gset_eq:NN \@evenhead \g__zlayout_land_orig_evenhead_cs
+                    \cs_gset_eq:NN \@oddfoot  \g__zlayout_land_orig_oddfoot_cs
+                    \cs_gset_eq:NN \@evenfoot \g__zlayout_land_orig_evenfoot_cs
+                    \bool_gset_false:N \g__zlayout_land_has_pagestyle_bool
+                  }
+                \hook_use:n { ztex/layout/landscape/end }
+                \tl_gclear:N \g__zlayout_land_pagestyle_tl
+                \int_gzero:N \g__zlayout_land_angle_int
+                \bool_gset_false:N \g__zlayout_land_pdf_rotate_bool
+                \bool_gset_false:N \g__zlayout_landscape_active_bool
+                % Restore portrait dimensions.
+                \dim_gset_eq:NN \textheight  \g__zlayout_land_orig_textheight_dim
+                \dim_gset_eq:NN \vsize       \g__zlayout_land_orig_vsize_dim
+                \dim_gset_eq:NN \@colht      \g__zlayout_land_orig_colht_dim
+                \dim_gset_eq:NN \@colroom    \g__zlayout_land_orig_colroom_dim
+                \dim_gset_eq:NN \hsize       \g__zlayout_land_orig_hsize_dim
+                \dim_gset_eq:NN \linewidth   \g__zlayout_land_orig_linewidth_dim
+                \dim_gset_eq:NN \columnwidth \g__zlayout_land_orig_columnwidth_dim
+                \bool_if:NT \g__zlayout_land_was_twocol_bool
+                  {
+                    \bool_gset_false:N \g__zlayout_land_was_twocol_bool
+                    \twocolumn
+                  }
+                \seq_gpop:NN \g__zlayout_stack_seq \l__zlayout_handle_tl
+                \prop_gremove:NV \g__zlayout_scope_types_prop \l__zlayout_handle_tl
+                \zlayout_refresh:
+                \bool_gset_false:N \g__zlayout_busy_bool
+              }
+              {
+                \zlog_error:nnne { layout } { layout-scope } { landscape }
+                  { \prop_item:NV \g__zlayout_scope_types_prop \l__zlayout_handle_tl }
+              }
+          }
+          { \zlog_error:nn { layout } { layout-stack } }
+      }
+      { }
+  }
+
+\cs_new_protected:Npn \zlayout_landscape_begin:n #1
+  { \__zlayout_landscape_begin_aux:nn { #1 } { 0 } }
+
+\cs_new_protected:Npn \zlayout_landscape_end:
+  { \__zlayout_landscape_end_aux:n { 0 } }
+
+\NewDocumentCommand \zlayoutlandscapebegin { O{} }
+  { \zlayout_landscape_begin:n { #1 } }
+
+\NewDocumentCommand \zlayoutlandscapeend { }
+  { \zlayout_landscape_end: }
+
+\NewDocumentEnvironment { zlayoutlandscape } { O{} }
+  { \__zlayout_landscape_begin_aux:nn { #1 } { 1 } }
+  { \__zlayout_landscape_end_aux:n { 1 } }

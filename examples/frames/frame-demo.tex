@@ -1,0 +1,120 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuplayout{inner=2.5cm,outer=7.5cm,margin-note-width=14em,margin-note-sep=2em,top=3.2cm,bottom=3.5cm,head-sep=.3cm,foot-skip=1.5cm}
+\zsetuppdf{hyper=true}
+\ztoolloadlib{zdraw}
+\zsetuplayout{paper-width=170mm,paper-height=230mm,
+  left=20mm,right=30mm,top=20mm,bottom=22mm,
+  margin-note-width=18mm,margin-note-sep=5mm}
+% This example changes the page width after the default page style was set.
+\title{原生可分页盒子}
+\author{zTeX}
+\date{}
+
+\ExplSyntaxOn
+\NewDocumentCommand \FrameRoundDecoration {}
+  {
+    \begin{zpic}[unit=1pt]
+      \zdraw_rectangle:nnnnn {radius=7,draw=teal!75!black,line-width=.8pt}
+        {0}{-\dim_to_decimal:n{\zframeheight}}
+        {\dim_to_decimal:n{\zframewidth}}{0}
+    \end{zpic}
+  }
+\NewDocumentCommand \FrameLongText { m }
+  {
+    \int_step_inline:nn {#1}
+      {
+        第~##1~段：分页器先排版正文，再根据页面的实际可用空间切分。
+        边框、背景与文字分别输出；换页不应改变文字颜色，也不应重复正文中的计数与写入。
+        每个分片保留同一个逻辑框标识，首片、中片和末片可以采用不同装饰。\par
+      }
+  }
+\ExplSyntaxOff
+
+\begin{document}
+\maketitle
+\section{跨页、颜色与框尾脚注}
+下面的长框使用分页开口样式。蓝色文字应跨页保持，退出蓝色分组后恢复黑色；
+框结束后仍应保持正文默认字体与颜色。
+
+\begin{zframed}[style=open,rule-color=teal!70!black,background=teal!4]
+  \textbf{长框的标题与正文。}\par\nobreak
+  这里有一个局部脚注\footnote{这是框尾局部脚注，从 1 编号，不进入页面底部的脚注区域。}。
+  {\color{blue!70!black}\FrameLongText{13}}
+  这一段恢复黑色。第二个脚注\footnote{脚注文字在输入时只排版一次；
+    本例的脚注统一出现在长框的末端。}和下方的原位公式都属于同一个逻辑框。
+  \[
+    \int_{\partial M}\omega=\int_M\mathrm{d}\omega.
+  \]
+\end{zframed}
+这里已经离开长框，颜色与段落设置应恢复。
+
+\section{嵌套与列表中的局部宽度}
+\begin{zframed}[style=background,background=orange!7]
+  外层的第一个脚注\footnote{外层脚注 1。}。
+  \begin{zframed}[style=leftbar,rule-color=orange!80!black]
+    内层框不跨页，采用自己的局部编号\footnote{内层脚注 1。}。
+  \end{zframed}
+  外层的下一个脚注\footnote{外层脚注 2，内层没有改变这个序列。}。
+\end{zframed}
+\begin{enumerate}
+  \item 当前列表项的框以列表的 linewidth 为基准。
+    \begin{zframed}[width=.85\linewidth,align=center]
+      这个框使用当前列表宽度的 85\%，并在该宽度内居中。
+      \begin{itemize}\item 框内仍可使用列表。\item 列表结束后恢复正文。\end{itemize}
+    \end{zframed}
+\end{enumerate}
+
+\section{zdraw 装饰与原位图注}
+\begin{zframed}[style=plain,padding=9pt,decoration=\FrameRoundDecoration]
+  这是通过 zdraw 绘制的圆角装饰，正文没有交给绘图命令重新排版。
+  \begin{center}
+    \ExplSyntaxOn
+    \zdraw_begin:n {width=3cm,height=1.2cm}
+      \zdraw_line:nnnnn {draw=teal,line-width=1pt}{0}{.2}{2.8}{.2}
+      \zdraw_line:nnnnn {draw=teal,line-width=1pt}{.3}{0}{.3}{1.1}
+      \zdraw_put:nnnn {1.4}{.6}{}{$f(x)=x^2$}
+    \zdraw_end:
+    \ExplSyntaxOff
+  \end{center}
+  \zcaption{figure}{框内原位图形，不参与浮动队列。}
+\end{zframed}
+\begin{zframed}[style=leftbar]
+\begin{verbatim}
+\begin{zframed}[style=open]
+  Text {with braces} and # characters.
+\end{zframed}
+\end{verbatim}
+\end{zframed}
+
+\clearpage
+\section{脚注策略与编号上下文}
+\renewcommand\thefootnote{\roman{footnote}}
+下面把文档脚注显示为小写罗马数字；正文中的普通脚注仍在页面底部\footnote{页面脚注，
+其放置机制没有被框接管。}。框尾编号与脚注输出位置是独立的选择。
+\begin{zframed}[footnote-numbering=document,style=open]
+  这里使用文档编号和文档脚注格式\footnote{这条正文排在当前外框末尾，编号来自文档。}。
+  \begin{zframed}[footnote-numbering=inherit,style=leftbar]
+    内框继续同一编号序列\footnote{这条正文排在内框末尾，没有移交给外框。}。
+    内框整体不可拆，编号继承不改变分页边界。
+  \end{zframed}
+  外框继续编号\footnote{内框的增量已经保留，文档计数继续前进。}。
+\end{zframed}
+
+\begin{zframed}[style=background,background=teal!5]
+  新的局部序列\footnote{局部 1，不改变文档脚注编号。}。
+  \begin{zframed}[footnote-numbering=inherit,style=leftbar]
+    继承局部序列\footnote{局部 2，正文仍属于内框。}。
+  \end{zframed}
+  明确指定本条为 9\footnote[9]{此条显示 9，但不会把自动序列设置为 9。}；
+  下一条继续为 3\footnote{它跟随共享序列中的 2，而不是显式编号 9。}。
+\end{zframed}
+
+\begin{zframed}[footnotes=discard]
+  本框选择丢弃脚注：这里\footnote{这段脚注不会输出，也不会增加任何编号。}没有引注标记。
+  丢弃选项不执行脚注正文中的引用写入或其他命令。
+\end{zframed}
+\begin{zframed}
+  离开上述配置后恢复默认局部脚注\footnote{默认 keep + local + frame。}。
+\end{zframed}
+\end{document}

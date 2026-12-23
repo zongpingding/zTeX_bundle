@@ -1,251 +1,158 @@
-\ProvidesExplFile{ztex.module.ref.tex}
-  {2025/09/20}{\ztex@versi@n}
-  {ref~module~for~ztex}
-
-
-%%%%%     ref module for ztex     %%%%%
-% ==> package loading
-\bool_if:NT \g__ztex_bib_index_load_bool {            
-  \RequirePackage{indextools}
-  \str_case:Vn \g__ztex_bib_backend_str {
-    {bibtex}{\RequirePackage[backend=bibtex]{biblatex}}
-    {biber}{\RequirePackage[backend=biber]{biblatex}}
-  }
-  \exp_args:Nx \addbibresource{\str_use:N \g__ztex_bib_source_str}
-}
-\bool_if:NT \g__ztex_hyperref_bool 
+% This is file 'ztex.module.ref.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_module:nnn { ref } { 2026/11/30 }
+  { Native~typed~references,~hyperlink~contracts,~and~bib/index~stubs }
+\ztex_require_deps:n
   {
-    \clist_map_inline:Nn \g__ztex_hyper_suppress_clist
-      {
-        \exp_after:wN \def 
-          \cs:w hyper@nopatch@#1 \cs_end: { }
-      }
-    \RequirePackage{hyperref}
-    \SetLinkTargetFilter{ztex@\jobname @#1}
+    module  = { log, color, counter, box, lang, pdfmanage },
+    disable = { cleveref, zref-clever },
   }
 
+\zcolor_register_slot:nnn { ref } { link } { black }
+\zcolor_register_slot:nnn { ref } { cite } { black }
+\zcolor_register_slot:nnn { ref } { url  } { black }
+\zpdf_link_color_set:e { \zcolor_use:n { ref/link } }
+\zpdf_url_color_set:e  { \zcolor_use:n { ref/url  } }
 
-% ==> provide hyper command
-\ProvideDocumentCommand\hypersetup{m}{}
-\ProvideDocumentCommand\hyper@anchor{m}{}
-\ProvideDocumentCommand\hyper@link{mmm}{#3}
-\ProvideDocumentCommand\hyper@linkstart{mm}{}
-\ProvideDocumentCommand\hyper@linkend{}{}
-\ProvideDocumentCommand\hyper@linkfile{mmm}{}
-\ProvideDocumentCommand\MakeLinkTarget{sO{}m}{}
-\ProvideDocumentCommand\LinkTargetOn{}{}
-\ProvideDocumentCommand\LinkTargetOff{}{}
-\ProvideDocumentCommand\NextLinkTarget{m}{}
-\ProvideDocumentCommand\SetLinkTargetFilter{m}{}
-\ProvideDocumentCommand\pdfbookmark{omm}{}
-\ProvideDocumentCommand\texorpdfstring{mm}{#1}
-\cs_new:Npn \ztex_make_link_target:n #1 
-  {
-    \MakeLinkTarget*{#1} 
-  }
+\ztex_code_input:n { module/ref/ztex.ref-links.tex }
+
+\cs_new:Npn \ztex_make_link_target:n #1
+  { \MakeLinkTarget* { #1 } }
 \cs_generate_variant:Nn \ztex_make_link_target:n { e }
-\NewDocumentCommand{\zsetHcnt}{mm}
-  {
-    \exp_after:wN \def\cs:w theH #1\cs_end: 
-      { #2 }
-  }
-\NewDocumentCommand{\ztexlink}{sm}
-  {
-    \IfBooleanTF{#1}{
-      \zboxcollectcustom
-        {
-          \hyper@link{link}{#2}{\box\ztexcollectbox}
-        }
-    }{
-      \hyper@link{link}{#2}
-    }
-  }
 
-% link to title class
-\ztex_msg_set:nn { linkclass@nonexist }
+\NewDocumentCommand { \zsetHcnt } { m m }
+  { \exp_after:wN \def \cs:w theH #1 \cs_end: { #2 } }
+
+\NewDocumentCommand { \zdefinelinkstyle } { m +m }
+  { \zref_define_link_style:nn { #1 } { #2 } }
+
+\cs_new_protected:Npn \__zref_link_dispatch_dest:nnn #1#2#3
   {
-    link~title:'#2'~of~class~'#1'~does~NOT~
-    exsit,~check~it~again.
+    \IfBooleanTF { #1 }
+      { \zboxcollectcustom { \__zref_link_render:Nnnnn \zref_link:nn { dest } { #2 } { #3 } { \box\ztexcollectbox } } }
+      { \__zref_link_render:Nnnnn \zref_link:nn { dest } { #2 } { #3 } }
   }
-\NewDocumentCommand{\ztexlinkclass}{smm}
+\cs_new_protected:Npn \__zref_link_dispatch_label:nnn #1#2#3
   {
-    \edef\ztexlinkclass@curtoclineindex
-      {
-        \ztoc_tocline_index_byclasstitle:nnnN
-          { #2 }{ #3 }{ \c_false_bool }
-          \g_ztoc_keyvaltoc_seq
-      }
-    \exp_args:No \int_compare:nNnTF
-      {
-        \ztexlinkclass@curtoclineindex
-      } < { 0 }
-      {
-        \ztex_msg_warn:nnn
-          { linkclass@nonexist }
-          { #2 }{ #3 }
-      }{
-        \edef\ztexlinkclass@curtocline
-          {
-            \seq_item:Ne \g_ztoc_keyvaltoc_seq
-              {
-                \ztexlinkclass@curtoclineindex
-              }
-          }
-        \IfBooleanTF{#1}
-          { \exp_args:NNe \ztexlink* }
-          { \exp_args:Ne  \ztexlink }
-          {
-            \exp_args:No \prop_item:nn 
-              { \ztexlinkclass@curtocline }{ anchor }
-          }
-      }
+    \IfBooleanTF { #1 }
+      { \zboxcollectcustom { \__zref_link_render:Nnnnn \zref_link:nn { label } { #2 } { #3 } { \box\ztexcollectbox } } }
+      { \__zref_link_render:Nnnnn \zref_link:nn { label } { #2 } { #3 } }
   }
 
-% display style of the link page:
-% \pdf_destination:nn
-
-
-% ==> clever reference for sections, figure and table
-\cs_set:Npn \cref@pl@suffix {\str_if_eq:VnF \g__ztex_lang_str {cn}{s}}
-\str_case:VnF \g__ztex_cref_backend_str 
+\NewDocumentCommand { \zlink } { s O{} d() }
   {
-    {cleveref}{
-      \RequirePackage[nameinlink]{cleveref}
-      \str_case:VnF \g__ztex_lang_str {
-        {en}{
-          \IfClassLoadedTF{book}{
-            \crefname{part}{part}{parts}
-            \crefname{chapter}{chapter}{chapters}
-          }{\relax}
-          \crefname{section}{section}{sections}
-          \crefname{subsection}{subsection}{subsections}
-          \crefname{figure}{figure}{figures}
-          \crefname{table}{table}{tables}
-          \crefname{equation}{equation}{equations}
-          \crefname{ztex@thm@sharecnt}{Result}{Results}
-        }
-        {cn}{
-          \IfClassLoadedTF{book}{
-            \crefname{part}{部分}{部分}
-            \crefname{chapter}{章}{章}
-          }{\relax}
-          \crefname{section}{节}{节}
-          \crefname{subsection}{小节}{小节}
-          \crefname{figure}{图}{图}
-          \crefname{table}{表}{表}
-          \crefname{equation}{方程}{方程}
-          \crefname{ztex@thm@sharecnt}{结果}{结果}
-        }
-      }{\ztex_msg_error:n {option-language}}
-      \creflabelformat{ztex@thm@sharecnt}{#2(#1)#3}
-      \cs_new:Npn \__ztex_cref_math_env:n #1 {
-        \exp_args:Nnff \crefname{#1}
-          {\prop_item:cn {g__ztex_thm_name_prop}{#1}}
-          {\prop_item:cn {g__ztex_thm_name_prop}{#1}\cref@pl@suffix}
-        \creflabelformat{#1}{##2(##1)##3} 
-        % Arg-spec of command \cs{creflabelformat}:
-        %   ##1: the counter, like '2.1';
-        %   ##2/##3: hyperlink scope identifier
-      }
-    }
-    {zref-clever}{
-      \RequirePackage{zref-clever}
-      \exp_args:Ne \zcsetup{
-        nameinlink, 
-        lang = \g__ztex_lang_str,
-        typeset = both, 
-        refbounds = { ,( ,), },
-      }
-      % Pre-defined Language files:
-      %   English, German, French, 
-      %   Portuguese, and Spanish.
-      \zcDeclareLanguageAlias{en}{english}
-      \zcLanguageSetup{english}{
-        type = ztex@thm@sharecnt,
-          name-sg = Result,
-          Name-sg = Result,
-          name-pl = Results,
-          Name-pl = Results,
-      }
-      \zcDeclareLanguage{chinese}
-      \zcDeclareLanguageAlias{cn}{chinese}
-      \zcLanguageSetup{chinese}{
-        type = part,
-          name-sg = 部分,
-          Name-sg = 部分,
-          name-pl = 部分,
-          Name-pl = 部分,
-        type = chapter,
-          name-sg = 章,
-          Name-sg = 章,
-          name-pl = 章,
-          Name-pl = 章,
-        type = section,
-          name-sg = 节,
-          Name-sg = 节,
-          name-pl = 节,
-          Name-pl = 节,
-        type = subsection,
-          name-sg = 小节,
-          Name-sg = 小节,
-          name-pl = 小节,
-          Name-pl = 小节,
-        type = paragraph,
-          name-sg = 段落,
-          Name-sg = 段落,
-          name-pl = 段落,
-          Name-pl = 段落,
-        type = figure,
-          name-sg = 图,
-          Name-sg = 图,
-          name-pl = 图,
-          Name-pl = 图,
-        type = table,
-          name-sg = 表,
-          Name-sg = 表,
-          name-pl = 表,
-          Name-pl = 表,
-        type = equation,
-          name-sg = 方程,
-          Name-sg = 方程,
-          name-pl = 方程,
-          Name-pl = 方程,
-        type = ztex@thm@sharecnt,
-          name-sg = 结果,
-          Name-sg = 结果,
-          name-pl = 结果,
-          Name-pl = 结果,
-      }
-      \cs_new:Npn \__ztex_cref_math_env:n #1
-        {
-          \zcRefTypeSetup {#1}
-            {
-              name-sg = \prop_item:cn {g__ztex_thm_name_prop}{#1},
-              Name-sg = \prop_item:cn {g__ztex_thm_name_prop}{#1},
-              name-pl = \prop_item:cn {g__ztex_thm_name_prop}{#1}\cref@pl@suffix,
-              Name-pl = \prop_item:cn {g__ztex_thm_name_prop}{#1}\cref@pl@suffix,
-            }
-        }
-      \let\cref\zcref
-    }
-  }{
-    \ztex_msg_set:nn {option-backend}{
-      option-backend~invalid,~ztex~currently~only~support~'cleveref'
-      ~or~'zref-clever'~for~option-backend.
-    }
-    \ztex_msg_error:n {option-backend}
+    \IfNoValueTF { #3 }
+      { \__zref_link_dispatch_dest:nnn { #1 } { #2 } }
+      { \__zref_link_dispatch_label:nnn { #1 } { #2 } { #3 } }
   }
 
+\NewDocumentCommand { \zhref } { s O{} m }
+  {
+    \IfBooleanTF { #1 }
+      { \zboxcollectcustom { \__zref_link_render:Nnnnn \zref_href:nn { url } { #2 } { #3 } { \box\ztexcollectbox } } }
+      { \__zref_link_render:Nnnnn \zref_href:nn { url } { #2 } { #3 } }
+  }
 
-% ==> save position
-\NewDocumentCommand\zrefsavepos{m}
+\NewExpandableDocumentCommand { \zlinkinfo } { o d() m }
+  {
+    \IfNoValueTF { #2 }
+      { \IfNoValueF { #1 } { \zref_link_field:nnn { dest } { #1 } { #3 } } }
+      { \zref_link_field:nnn { label } { #2 } { #3 } }
+  }
+\NewExpandableDocumentCommand { \zlinkpage } { s m }
+  { \zref_link_field:nnn { \IfBooleanTF { #1 } { label } { dest } } { #2 } { page } }
+\NewExpandableDocumentCommand { \zlinkabspage } { s m }
+  { \zref_link_field:nnn { \IfBooleanTF { #1 } { label } { dest } } { #2 } { abspage } }
+\NewExpandableDocumentCommand { \zlinksectnum } { s m }
+  { \zref_link_field:nnn { \IfBooleanTF { #1 } { label } { dest } } { #2 } { sect-num } }
+\NewExpandableDocumentCommand { \zlinksecttitle } { s m }
+  { \zref_link_field:nnn { \IfBooleanTF { #1 } { label } { dest } } { #2 } { sect-title } }
+\NewExpandableDocumentCommand { \zlinksect } { s m }
+  { \zref_link_sect:nn { \IfBooleanTF { #1 } { label } { dest } } { #2 } }
+
+\ztex_code_input:n { module/ref/ztex.ref-record.tex }
+\ztex_code_input:n { module/ref/ztex.ref-types.tex }
+\ztex_code_input:n { module/ref/ztex.ref-format.tex }
+
+\NewDocumentCommand \zrefsavepos { m }
   {
     \tex_savepos:D
-    \property_record:nn {ztexref@#1@pos}{xpos, ypos}
+    \property_record:nn { ztexref@#1@pos } { xpos, ypos }
     \tex_savepos:D
   }
-\NewExpandableDocumentCommand\zrefgetpos{mm} % return in 'pt'
+
+\NewExpandableDocumentCommand \zrefgetpos { m m }
+  { \fp_eval:n { \property_ref:nn { ztexref@#1@pos } { #2 } / 65536 } }
+
+% Minimal bibliography and index environment contracts for biblatex/indextools.
+\ProvideDocumentCommand \refname   { } { \zlang_get:n { references } }
+\ProvideDocumentCommand \bibname   { } { \zlang_get:n { references } }
+\ProvideDocumentCommand \indexname { } { \zlang_get:n { index } }
+\ProvideDocumentCommand \newblock  { } { \hskip .11em \@plus .33em \@minus .07em }
+\dim_if_exist:NF \bibindent { \dim_new:N \bibindent }
+\dim_gset:Nn \bibindent { 1.5em }
+\cs_if_exist:NF \@openbib@code { \let \@openbib@code \@empty }
+
+\cs_new_protected:Npn \__zref_unnumbered_heading:n #1
   {
-    \fp_eval:n
-      { \property_ref:nn {ztexref@#1@pos}{#2}/65536 }
+    \cs_if_exist:NTF \section
+      { \section* { #1 } }
+      { \par\addvspace{1.5ex}\noindent\textbf{#1}\par\nobreak\addvspace{1ex} }
   }
+\cs_new_protected:Npn \zref_set_unnumbered_heading:n #1
+  { \cs_gset_protected:Npn \__zref_unnumbered_heading:n ##1 { #1 } }
+
+\DeclareDocumentEnvironment { thebibliography } { m }
+  {
+    \__zref_unnumbered_heading:n { \refname }
+    \list { \@biblabel { \@arabic \c@enumiv } }
+      {
+        \settowidth \labelwidth { \@biblabel { #1 } }
+        \dim_set:Nn \leftmargin { \labelwidth + \labelsep }
+        \@openbib@code
+        \usecounter { enumiv }
+        \let \p@enumiv \@empty
+        \renewcommand \theenumiv { \@arabic \c@enumiv }
+      }
+    \sloppy
+    \clubpenalty 4000
+    \@clubpenalty \clubpenalty
+    \widowpenalty 4000
+    \sfcode `\. \@m
+  }
+  {
+    \def \@noitemerr { \@latex@warning { Empty~`thebibliography'~environment } }
+    \endlist
+  }
+
+\cs_new_protected:Npn \@idxitem   { \par \hangindent 40\p@ }
+\DeclareDocumentCommand \subitem    { } { \@idxitem \hspace* { 20\p@ } }
+\DeclareDocumentCommand \subsubitem { } { \@idxitem \hspace* { 30\p@ } }
+\DeclareDocumentCommand \indexspace { }
+  { \par \vskip 10\p@ \@plus 5\p@ \@minus 3\p@ \relax }
+
+\DeclareDocumentEnvironment { theindex } { }
+  {
+    \legacy_if:nTF { @twocolumn } { \@restonecolfalse } { \@restonecoltrue }
+    \twocolumn [ \__zref_unnumbered_heading:n { \indexname } ]
+    \thispagestyle { plain }
+    \dim_set:Nn \parindent { \z@ }
+    \skip_set:Nn \parskip { \z@ \@plus .3\p@ }
+    \dim_set:Nn \columnseprule { \z@ }
+    \dim_set:Nn \columnsep { 35\p@ }
+    \let \item \@idxitem
+  }
+  { \legacy_if:nTF { @restonecol } { \onecolumn } { \clearpage } }

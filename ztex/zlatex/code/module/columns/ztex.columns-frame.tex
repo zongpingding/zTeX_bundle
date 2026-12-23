@@ -1,0 +1,249 @@
+% This is file 'ztex.columns-frame.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { columns } { frame }
+  { 2026/12/10 } { Streaming~outer~multi-column~frames }
+
+\bool_new:N \l__zcol_frame_active_bool
+\bool_new:N \l__zcol_frame_star_bool
+\int_new:N \g__zcol_frame_segment_int
+\tl_new:N \l__zcol_frame_view_tl
+\str_new:N \l__zcol_frame_policy_str
+\dim_new:N \l__zcol_frame_overhead_dim
+\dim_new:N \l__zcol_frame_continuation_dim
+\dim_new:N \g__zcol_frame_overhead_dim
+\dim_new:N \l__zcol_frame_tail_height_dim
+\box_new:N \l__zcol_frame_row_box
+
+\cs_new_protected:Npn \zcolumns_frame_begin:nnn #1#2#3
+  {
+    \par \group_begin:
+      \bool_if:nT
+        {
+          \mode_if_inner_p: || \l_ztex_columns_active_bool
+          || \zbox_if_multicol_p:
+        }
+        { \zlog_fatal:nnn { columns } { frame-context } { nested~column~hosts } }
+      \__zcol_frame_validate:n { #1 }
+      \__zcol_frame_setup:n { #3 }
+      \bool_if:NTF \l__zcol_frame_star_bool
+        {
+          \begin { zcolumns* }
+            [ before-sep = 0pt, after-sep = 0pt, pre-space = 0pt ] { #2 }
+        }
+        {
+          \begin { zcolumns }
+            [ before-sep = 0pt, after-sep = 0pt, pre-space = 0pt ] { #2 }
+        }
+      \__zframe_hook:n { body / before }
+      \ignorespaces
+  }
+
+\cs_new_protected:Npn \__zcol_frame_validate:n #1
+  {
+    \__zframe_defaults:
+    \keys_set:nn { ztex / box / frame }
+      { footnote-placement = page, footnote-numbering = document, #1 }
+    \str_if_eq:VnF \l__zframe_note_placement_str { page }
+      {
+        \zlog_fatal:nnn { columns } { frame-context }
+          { outer~notes~other~than~page }
+      }
+    \str_if_eq:VnF \l__zframe_note_numbering_str { document }
+      {
+        \zlog_fatal:nnn { columns } { frame-context }
+          { outer~local~note~numbering }
+      }
+    \bool_if:NF \l__zframe_breakable_bool
+      { \zlog_fatal:nnn { columns } { frame-context } { breakable=false } }
+  }
+
+\cs_new_protected:Npn \__zcol_frame_setup:n #1
+  {
+    \__zframe_resolve:
+    \dim_set:Nn \l__zframe_allocation_dim { \linewidth }
+    \dim_set:Nn \l__zframe_origin_dim { \@totalleftmargin }
+    \int_gincr:N \g__zframe_id_int
+    \int_set_eq:NN \l__zframe_id_int \g__zframe_id_int
+    \int_zero:N \l__zframe_segment_int
+    \int_gzero:N \g__zcol_frame_segment_int
+    \str_set:Nn \l__zframe_state_str { collecting }
+    \str_set_eq:NN \l__zcol_frame_policy_str \l__zframe_footnotes_str
+    \__zframe_deferred_view_save:
+    \tl_set_eq:NN \l__zcol_frame_view_tl \l__zframe_deferred_view_tl
+    \__zframe_hook:n { before }
+    \addvspace { \l__zframe_before_tl }
+    \bool_set_true:N \l__zcol_frame_active_bool
+    \bool_set:Nn \l__zcol_frame_star_bool { #1 }
+    \cs_set_eq:NN \__zcol_row_output: \__zcol_frame_row:
+    \cs_set_eq:NN \__zcol_outer_capacity: \__zcol_frame_outer_capacity:
+    \linewidth = \l__zframe_content_width_dim
+    \@totalleftmargin = 0pt
+  }
+
+\cs_new_protected:Npn \zcolumns_frame_end:
+  {
+      \par \__zframe_hook:n { body / after }
+      \bool_if:NTF \l__zcol_frame_star_bool
+        { \end { zcolumns* } }
+        { \end { zcolumns } }
+      \addvspace { \l__zframe_after_tl }
+      \int_set_eq:NN \l__zframe_segment_int \g__zcol_frame_segment_int
+      \__zframe_hook:n { after }
+    \group_end: \ignorespacesafterend
+  }
+
+\cs_new_protected:Npn \__zcol_frame_outer_capacity:
+  {
+    \bool_if:NT \l__zcol_frame_active_bool
+      {
+        \group_begin:
+          \globalcolorsfalse
+          \l__zcol_frame_view_tl
+          \int_compare:nNnTF { \g__zcol_frame_segment_int } = { 0 }
+            { \__zframe_geometry:n { first } }
+            { \__zframe_geometry:n { middle } }
+          \dim_set:Nn \l__zcol_frame_continuation_dim
+            { \l__zframe_top_dim + \l__zframe_bottom_dim }
+          \int_compare:nNnTF { \g__zcol_frame_segment_int } = { 0 }
+            { \__zframe_geometry:n { whole } }
+            { \__zframe_geometry:n { last } }
+          \dim_gset:Nn \g__zcol_frame_overhead_dim
+            {
+              \dim_max:nn { \l__zcol_frame_continuation_dim }
+                { \l__zframe_top_dim + \l__zframe_bottom_dim }
+            }
+        \group_end:
+        \__zcol_frame_apply_overhead:
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_frame_apply_overhead:
+  {
+    \dim_set_eq:NN \l__zcol_frame_overhead_dim \g__zcol_frame_overhead_dim
+    \dim_sub:Nn \l__zcol_capacity_dim { \l__zcol_frame_overhead_dim }
+    \dim_compare:nNnF { \l__zcol_capacity_dim } > { 0pt }
+      {
+        \dim_compare:nNnTF
+          { \box_ht_plus_dp:N \g__zcol_partial_page_box } > { 0pt }
+          { \dim_zero:N \l__zcol_capacity_dim }
+          {
+            \zlog_fatal:nnn { columns } { frame-context }
+              { nonpositive~column~height }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_frame_row:
+  {
+    \bool_if:nT
+      {
+        \l__zcol_frame_star_bool
+        && \g__zcol_end_bool
+        && \seq_if_empty_p:N \g__zcol_records_seq
+      }
+      { \__zcol_frame_natural_tail: }
+    \dim_compare:nNnT { \l__zcol_height_dim } > { 0pt }
+      { \__zcol_frame_render_row: }
+  }
+
+\cs_new_protected:Npn \__zcol_frame_natural_tail:
+  {
+    \dim_zero:N \l__zcol_frame_tail_height_dim
+    \int_step_inline:nn { \l__zcol_count_int }
+      {
+        \vbox_gset:cn { g__zcol_col_##1_box }
+          { \vbox_unpack_drop:c { g__zcol_col_##1_box } }
+        \dim_set:Nn \l__zcol_frame_tail_height_dim
+          {
+            \dim_max:nn { \l__zcol_frame_tail_height_dim }
+              { \box_ht_plus_dp:c { g__zcol_col_##1_box } }
+          }
+      }
+    \bool_if:NF \l__zcol_oversize_bool
+      {
+        \dim_set:Nn \l__zcol_frame_tail_height_dim
+          {
+            \dim_min:nn { \l__zcol_frame_tail_height_dim }
+              { \l__zcol_height_dim }
+          }
+      }
+    \__zcol_frame_repack_tail:
+  }
+
+\cs_new_protected:Npn \__zcol_frame_repack_tail:
+  {
+    \int_step_inline:nn { \l__zcol_count_int }
+      {
+        \vbox_gset_to_ht:cnn { g__zcol_col_##1_box }
+          { \l__zcol_frame_tail_height_dim }
+          {
+            \dim_compare:nNnT
+              { \box_ht_plus_dp:c { g__zcol_col_##1_box } } = { 0pt }
+              { \vfil }
+            \vbox_unpack_drop:c { g__zcol_col_##1_box }
+          }
+      }
+    \dim_set_eq:NN \l__zcol_height_dim \l__zcol_frame_tail_height_dim
+  }
+
+\cs_new_protected:Npn \__zcol_frame_render_row:
+  {
+    \vbox_set:Nn \l__zcol_frame_row_box { \__zcol_assemble_row: }
+    \group_begin:
+      \globalcolorsfalse
+      \l__zcol_frame_view_tl
+      \box_set_eq:NN \l__zframe_piece_box \l__zcol_frame_row_box
+      \bool_if:nTF
+        { \g__zcol_end_bool && \seq_if_empty_p:N \g__zcol_records_seq }
+        {
+          \int_compare:nNnTF { \g__zcol_frame_segment_int } = { 0 }
+            { \__zframe_geometry:n { whole } }
+            { \__zframe_geometry:n { last } }
+        }
+        {
+          \int_compare:nNnTF { \g__zcol_frame_segment_int } = { 0 }
+            { \__zframe_geometry:n { first } }
+            { \__zframe_geometry:n { middle } }
+        }
+      \int_gincr:N \g__zcol_frame_segment_int
+      \int_set_eq:NN \l__zframe_segment_int \g__zcol_frame_segment_int
+      \__zcol_frame_emit_box:
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__zcol_frame_emit_box:
+  {
+    \nointerlineskip
+    \hbox:n
+      {
+        \kern \l__zframe_origin_dim
+        \hbox_to_wd:nn { \l__zframe_allocation_dim }
+          {
+            \str_if_eq:VnF \l__zframe_align_str { left } { \hss }
+            \__zframe_render:
+            \str_if_eq:VnF \l__zframe_align_str { right } { \hss }
+          }
+      }
+    \nointerlineskip
+  }
+
+\NewDocumentEnvironment { zframecolumns } { O{} m }
+  { \zcolumns_frame_begin:nnn { #1 } { #2 } { \c_false_bool } }
+  { \zcolumns_frame_end: }
+
+\NewDocumentEnvironment { zframecolumns* } { O{} m }
+  { \zcolumns_frame_begin:nnn { #1 } { #2 } { \c_true_bool } }
+  { \zcolumns_frame_end: }

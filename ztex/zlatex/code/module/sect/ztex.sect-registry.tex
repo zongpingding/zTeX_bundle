@@ -1,0 +1,428 @@
+% This is file 'ztex.sect-registry.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { sect } { registry }
+  { 2026/11/27 } { registry~for~sect }
+
+\tl_new:N \g__zsect_title_style_tl
+\tl_gset:Nn \g__zsect_title_style_tl { ltx }
+\bool_new:N \g__zsect_dump_ptable_bool
+\prg_new_conditional:Npnn \zsect_if_class_defined:n #1 { p, T, F, TF }
+  {
+    \prop_if_in:NnTF \g_zsect_level_prop { #1 }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+
+\ztool_library_load:n { file-io }
+
+\newdimen\zsect@dim@a
+\newdimen\zsect@dim@b
+\newdimen\zsect@dim@c
+\box_new:N \l__ztoc_name_box
+\box_new:N \l__ztoc_title_box
+\box_new:N \@zsectmpboxa
+\scan_new:N \s__ztoc_ignore_empty_mark
+\bool_new:N \l__ztoc_standalone_bool
+\bool_new:N \l__ztoc_nested_bool
+\bool_new:N \l__ztoc_local_root_bool
+\int_new:N \l__ztoc_table_depth_int
+\tl_new:N \l__ztoc_source_table_tl
+
+% Nested traversals use local assignments to preserve caller bindings.
+\cs_new:Npn \__ztoc_context_assign:NN #1#2
+  { \bool_if:NTF \l__ztoc_nested_bool { #1 } { #2 } }
+
+\tl_new:N \l__zsect_level_keyval_tl
+\tl_new:N \l__zsect_level_clist_tl
+\tl_new:N \l__zsect_level_tl
+\tl_new:N \l__zsect_tmp_tl
+\int_new:N \g_zsect_level_int
+\int_new:N \l__zsect_class_type_int
+\int_new:N \l__zsect_depth_tmp_int
+\int_new:N \g__zsect_synced_secnumdepth_int
+\int_new:N \g__zsect_synced_tocdepth_int
+\tl_new:N \g__zsect_num_depth_tl
+\tl_new:N \g__zsect_toc_depth_tl
+\prop_new:N \g_zsect_level_prop
+\prop_new:N \g__zsect_explicit_level_prop
+\prop_new:N \g_ztoc_special_level_prop
+\prop_new:N \g_ztoc_table_types_prop
+\prop_new:N \g__ztoc_class_pathmap_prop
+\clist_new:N \g_zsect_level_clist
+\clist_new:N \g_ztoc_special_level_clist
+\clist_new:N \g_ztoc_table_types_clist
+\clist_new:N \g__zsect_mark_user_clist
+\clist_new:N \g__ztoc_lcmd_registered_clist
+\tl_new:N \g_zsect_level_tl
+\seq_new:N \g__zsect_active_classes_seq
+\seq_new:N \l__zsect_insert_tmp_seq
+\seq_new:N \l__zsect_path_classes_seq
+\tl_new:N \l__zsect_path_tl
+\bool_new:N \l__zsect_inserted_bool
+\cs_generate_variant:Nn \cs_set:Npn { Npo }
+
+\zcnt_safe_new:nn { secnumdepth } { }
+\zcnt_safe_new:nn { tocdepth } { }
+
+\cs_new_protected:Npn \zsect_init_child_counter:nn #1#2
+  {
+    \zcnt_safe_new:nn { #1 } { }
+    \zcnt_set_within:nnn { #1 } { #2 } { false }
+  }
+
+\int_new:N \l__zsect_set_cursor_int
+\bool_new:N \l__zsect_set_has_explicit_bool
+\cs_new_protected:Npn \__zsect_set_class_bare:n #1
+  {
+    \int_incr:N \l__zsect_set_cursor_int
+    \seq_gput_right:Nn \g__zsect_active_classes_seq { #1 }
+    \bool_if:NT \l__zsect_set_has_explicit_bool
+      {
+        \prop_gput:Nne \g__zsect_explicit_level_prop { #1 }
+          { \int_use:N \l__zsect_set_cursor_int }
+      }
+  }
+\cs_new_protected:Npn \__zsect_set_class_kv:nn #1#2
+  {
+    \bool_set_true:N \l__zsect_set_has_explicit_bool
+    \int_set:Nn \l__zsect_set_cursor_int { #2 }
+    \seq_gput_right:Nn \g__zsect_active_classes_seq { #1 }
+    \prop_gput:Nne \g__zsect_explicit_level_prop { #1 }
+      { \int_use:N \l__zsect_set_cursor_int }
+    \__zsect_mark_user_sync:n { #1 }
+  }
+\cs_new_protected:Npn \zsect_set_classes:n #1
+  {
+    \seq_gclear:N \g__zsect_active_classes_seq
+    \prop_gclear:N \g__zsect_explicit_level_prop
+    \int_zero:N \l__zsect_set_cursor_int
+    \bool_set_false:N \l__zsect_set_has_explicit_bool
+    \keyval_parse:NNn
+      \__zsect_set_class_bare:n
+      \__zsect_set_class_kv:nn
+      { #1 }
+    \__zsect_rebuild_levels:
+    \seq_map_inline:Nn \g__zsect_active_classes_seq
+      { \hook_use:n { ztex / sect / define / ##1 / after } }
+  }
+
+\cs_new_protected:Npn \__zsect_collect_level:n #1
+  {
+    \int_incr:N \l__zsect_class_type_int
+    \tl_put_right:Ne \l__zsect_level_keyval_tl
+      { #1 = \int_use:N \l__zsect_class_type_int, }
+    \tl_put_right:Ne \l__zsect_level_clist_tl { #1, }
+    \tl_put_right:Ne \l__zsect_level_tl { {#1} }
+  }
+
+\cs_new_protected:Npn \__zsect_apply_explicit_level:nn #1#2
+  { \prop_gput:Nnn \g_zsect_level_prop { #1 } { #2 } }
+
+\cs_new_protected:Npn \__zsect_build_level_tables:
+  {
+    \int_zero:N \l__zsect_class_type_int
+    \tl_clear:N \l__zsect_level_keyval_tl
+    \tl_clear:N \l__zsect_level_clist_tl
+    \tl_clear:N \l__zsect_level_tl
+    \seq_map_function:NN \g__zsect_active_classes_seq
+      \__zsect_collect_level:n
+    \prop_gclear:N \g_zsect_level_prop
+    \exp_args:NNo \prop_gset_from_keyval:Nn \g_zsect_level_prop
+      { \l__zsect_level_keyval_tl }
+    \prop_map_function:NN \g__zsect_explicit_level_prop
+      \__zsect_apply_explicit_level:nn
+    \clist_gset:Ne \g_zsect_level_clist { \l__zsect_level_clist_tl }
+    \tl_gset:Ne \g_zsect_level_tl { \l__zsect_level_tl }
+    \int_gset:Nn \g_zsect_level_int { \l__zsect_class_type_int }
+  }
+\__zsect_build_level_tables:
+
+\clist_gset:Nn \g_ztoc_special_level_clist
+  { theorem, algorithm, glossary, index, lstlisting }
+
+\prop_gset_from_keyval:Nn \g_ztoc_special_level_prop
+  {
+    theorem    = 3,
+    algorithm  = 3,
+    glossary   = 3,
+    index      = 3,
+    lstlisting = 3,
+  }
+
+\clist_gset:Nn \g_ztoc_table_types_clist
+  { toc, lom, tog, toi, loa, lol }
+
+\prop_gset_from_keyval:Nn \g_ztoc_table_types_prop
+  {
+    sect       = toc,
+    theorem    = lom,
+    algorithm  = loa,
+    glossary   = tog,
+    index      = toi,
+    lstlisting = lol,
+  }
+
+\prop_const_from_keyval:Nn \c_zsect_level_leagcy_prop
+  {
+    volume        = -3,
+    book          = -2,
+    part          = -1,
+    chapter       = 0,
+    section       = 1,
+    subsection    = 2,
+    subsubsection = 3,
+    paragraph     = 4,
+    subparagraph  = 5,
+  }
+
+\cs_new_protected:Npn \zsect_class_pathmap_update:
+  {
+    \group_begin:
+      \seq_clear:N \l__zsect_path_classes_seq
+      \clist_map_inline:Nn \g_zsect_level_clist
+        { \seq_put_right:Nn \l__zsect_path_classes_seq { ##1 } }
+      \seq_sort:Nn \l__zsect_path_classes_seq
+        {
+          \int_compare:nNnTF
+            { \prop_item:Nn \g_zsect_level_prop { ##1 } }
+            > { \prop_item:Nn \g_zsect_level_prop { ##2 } }
+            { \sort_return_swapped: } { \sort_return_same: }
+        }
+      \prop_gclear:N \g__ztoc_class_pathmap_prop
+      \seq_map_inline:Nn \l__zsect_path_classes_seq
+        { \__zsect_build_path_for:n { ##1 } }
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__zsect_build_path_for:n #1
+  {
+    \tl_clear:N \l__zsect_path_tl
+    \seq_map_inline:Nn \l__zsect_path_classes_seq
+      {
+        \int_compare:nNnT
+          { \prop_item:Nn \g_zsect_level_prop { ##1 } }
+          < { \prop_item:Nn \g_zsect_level_prop { #1 } }
+          { \tl_put_right:Nn \l__zsect_path_tl { ##1/ } }
+      }
+    \prop_gput:NnV \g__ztoc_class_pathmap_prop { #1 } \l__zsect_path_tl
+  }
+
+\cs_new:Npn \zsect_class_path:n #1
+  { \prop_item:Nn \g__ztoc_class_pathmap_prop { #1 } }
+\cs_generate_variant:Nn \zsect_class_path:n { e }
+\zsect_class_pathmap_update:
+
+\zlog_define:nnn { sect } { depth-unknown }
+  { Unknown~sectioning~depth~'#1'. }
+
+\prg_new_conditional:Npnn \__zsect_resolve_depth:nN #1#2 { TF }
+  {
+    \str_if_eq:nnTF { #1 } { none }
+      { \int_zero:N #2 \prg_return_true: }
+      {
+        \prop_get:NnNTF \g_zsect_level_prop { #1 } \l__zsect_tmp_tl
+          { \int_set:NV #2 \l__zsect_tmp_tl \prg_return_true: }
+          {
+            \regex_match:nnTF { \A [\+\-]? [0-9]+ \Z } { #1 }
+              { \int_set:Nn #2 { #1 } \prg_return_true: }
+              { \prg_return_false: }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zsect_sync_one_depth:nNN #1#2#3
+  {
+    \int_compare:nNnT { \value { #1 } } = { #3 }
+      {
+        \exp_args:NV \__zsect_resolve_depth:nNTF #2 \l__zsect_depth_tmp_int
+          {
+            \setcounter { #1 } { \l__zsect_depth_tmp_int }
+            \int_gset_eq:NN #3 \l__zsect_depth_tmp_int
+          }
+          { }
+      }
+  }
+
+\cs_new_protected:Npn \__zsect_sync_depths:
+  {
+    \__zsect_sync_one_depth:nNN { secnumdepth }
+      \g__zsect_num_depth_tl \g__zsect_synced_secnumdepth_int
+    \__zsect_sync_one_depth:nNN { tocdepth }
+      \g__zsect_toc_depth_tl \g__zsect_synced_tocdepth_int
+  }
+
+\cs_new_protected:Npn \__zsect_set_num_depth:n #1
+  {
+    \tl_gset:Nn \g__zsect_num_depth_tl { #1 }
+    \__zsect_resolve_depth:nNTF { #1 } \l__zsect_depth_tmp_int
+      {
+        \setcounter { secnumdepth } { \l__zsect_depth_tmp_int }
+        \int_gset_eq:NN \g__zsect_synced_secnumdepth_int
+          \l__zsect_depth_tmp_int
+      }
+      { \int_gset:Nn \g__zsect_synced_secnumdepth_int { \value { secnumdepth } } }
+  }
+
+\cs_new_protected:Npn \__zsect_set_toc_depth:n #1
+  {
+    \tl_gset:Nn \g__zsect_toc_depth_tl { #1 }
+    \__zsect_resolve_depth:nNTF { #1 } \l__zsect_depth_tmp_int
+      {
+        \setcounter { tocdepth } { \l__zsect_depth_tmp_int }
+        \int_gset_eq:NN \g__zsect_synced_tocdepth_int
+          \l__zsect_depth_tmp_int
+      }
+      { \int_gset:Nn \g__zsect_synced_tocdepth_int { \value { tocdepth } } }
+  }
+
+\cs_new_protected:Npn \__zsect_commit_depths:
+  {
+    \__zsect_sync_depths:
+    \tl_if_empty:NF \g__zsect_num_depth_tl
+      {
+        \int_compare:nNnT { \value { secnumdepth } } = { \g__zsect_synced_secnumdepth_int }
+          {
+            \exp_args:NV \__zsect_resolve_depth:nNTF \g__zsect_num_depth_tl
+              \l__zsect_depth_tmp_int
+              { }
+              { \zlog_error:nnV { sect } { depth-unknown } \g__zsect_num_depth_tl }
+          }
+      }
+    \tl_if_empty:NF \g__zsect_toc_depth_tl
+      {
+        \int_compare:nNnT { \value { tocdepth } } = { \g__zsect_synced_tocdepth_int }
+          {
+            \exp_args:NV \__zsect_resolve_depth:nNTF \g__zsect_toc_depth_tl
+              \l__zsect_depth_tmp_int
+              { }
+              { \zlog_error:nnV { sect } { depth-unknown } \g__zsect_toc_depth_tl }
+          }
+      }
+  }
+\ztex_commit_hook_gput:nnn { structure } { ztex/sect/depths }
+  { \__zsect_commit_depths: }
+
+\cs_new_protected:Npn \zsect_class_level_remap:n #1
+  {
+    \keyval_parse:NNn
+      \__zsect_level_prop_empty_handle:n
+      \zsect_config_sync:nn
+      { #1 }
+  }
+
+\cs_new_protected:Npn \zsect_config_sync:nn #1#2
+  {
+    \clist_if_in:NnTF \g_ztoc_special_level_clist { #1 }
+      {
+        \prop_gput:Nnn \g_ztoc_special_level_prop { #1 } { #2 }
+        \__ztoc_special_lcmd_sync:nn { #1 } { #2 }
+      }
+      { \__zsect_sync_normal_class:nn { #1 } { #2 } }
+    \__ztoc_gparser_var_setup:n { #1 }
+    \int_if_exist:cF { g__toc_filter_#1_int }
+      { \int_new:c { g__toc_filter_#1_int } }
+    \zsect_class_pathmap_update:
+  }
+
+\cs_new_protected:Npn \__zsect_sync_normal_class:nn #1#2
+  {
+    \clist_if_in:NnF \g_zsect_level_clist { #1 }
+      {
+        \int_gincr:N \g_zsect_level_int
+        \clist_gput_right:Nn \g_zsect_level_clist { #1 }
+        \tl_gput_right:Nn \g_zsect_level_tl { {#1} }
+        \seq_if_in:NnF \g__zsect_active_classes_seq { #1 }
+          { \seq_gput_right:Nn \g__zsect_active_classes_seq { #1 } }
+      }
+    \prop_gput:Nnn \g__zsect_explicit_level_prop { #1 } { #2 }
+    \prop_gput:Nnn \g_zsect_level_prop { #1 } { #2 }
+    \__zsect_mark_user_sync:n { #1 }
+    \ztoc_lcmd_setup:nn { #1 } { #2 }
+  }
+
+\zlog_define:nnn { sect } { levelprop-empty }
+  { Level~re-mapping~invalid:~there~is~no~value~for~'#1'. }
+\cs_new:Npn \__zsect_level_prop_empty_handle:n #1
+  { \zlog_error:nnn { sect } { levelprop-empty } { #1 } }
+
+\cs_new:Npn \__zsect_mark_user_sync:n #1
+  {
+    \clist_if_in:NnF \g__zsect_mark_user_clist { #1 }
+      {
+        \clist_gput_right:Nn \g__zsect_mark_user_clist { #1 }
+        \zsect_mark_new_class_safe:nn { \c_true_bool } { ztex-user-#1 }
+      }
+  }
+
+\NewDocumentCommand{\zseclevelmap}{m}
+  { \zsect_class_level_remap:n { #1 } }
+\@onlypreamble\zseclevelmap
+
+\cs_new_protected:Npn \__zsect_rebuild_levels:
+  {
+    \__zsect_build_level_tables:
+    \prop_map_inline:Nn \g_zsect_level_prop
+      {
+        \ztoc_lcmd_setup:nn { ##1 } { ##2 }
+        \__ztoc_gparser_var_setup:n { ##1 }
+        \int_if_exist:cF { g__toc_filter_##1_int }
+          { \int_new:c { g__toc_filter_##1_int } }
+      }
+    \zsect_class_pathmap_update:
+    \__zsect_sync_depths:
+  }
+
+\zlog_define:nnn { sect } { insert-anchor-missing }
+  { Relative~section~insertion~anchor~'#1'~not~found. }
+
+\cs_new_protected:Npn \__zsect_insert_step:nnnn #1#2#3#4
+  {
+    \str_if_eq:nnF { #4 } { #1 }
+      {
+        \bool_if:nT
+          { \str_if_eq_p:nn { #4 } { #3 } && \str_if_eq_p:nn { #2 } { before } }
+          {
+            \seq_put_right:Nn \l__zsect_insert_tmp_seq { #1 }
+            \bool_set_true:N \l__zsect_inserted_bool
+          }
+        \seq_put_right:Nn \l__zsect_insert_tmp_seq { #4 }
+        \bool_if:nT
+          { \str_if_eq_p:nn { #4 } { #3 } && \str_if_eq_p:nn { #2 } { after } }
+          {
+            \seq_put_right:Nn \l__zsect_insert_tmp_seq { #1 }
+            \bool_set_true:N \l__zsect_inserted_bool
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zsect_insert_class:nnn #1#2#3
+  {
+    \seq_clear:N \l__zsect_insert_tmp_seq
+    \bool_set_false:N \l__zsect_inserted_bool
+    \seq_map_inline:Nn \g__zsect_active_classes_seq
+      { \__zsect_insert_step:nnnn { #1 } { #2 } { #3 } { ##1 } }
+    \bool_if:NF \l__zsect_inserted_bool
+      {
+        \zlog_error:nnn { sect } { insert-anchor-missing } { #3 }
+        \seq_put_right:Nn \l__zsect_insert_tmp_seq { #1 }
+      }
+    \seq_gset_eq:NN \g__zsect_active_classes_seq \l__zsect_insert_tmp_seq
+    \prop_gremove:Nn \g__zsect_explicit_level_prop { #1 }
+    \__zsect_mark_user_sync:n { #1 }
+    \__zsect_rebuild_levels:
+    \hook_use:n { ztex / sect / define / #1 / after }
+  }
+\cs_generate_variant:Nn \__zsect_insert_class:nnn { enV }

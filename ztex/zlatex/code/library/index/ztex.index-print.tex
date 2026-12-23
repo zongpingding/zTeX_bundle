@@ -1,0 +1,208 @@
+% This is file 'ztex.index-print.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { index } { print } { 2026/12/09 }
+  { Index~heading,~zcolumns~layout,~and~theindex~environment }
+
+\tl_new:N \l__zidx_title_tl
+\tl_new:N \l__zidx_level_tl
+\tl_new:N \l__zidx_headers_tl
+\tl_new:N \l__zidx_firstps_tl
+\tl_new:N \l__zidx_prologue_tl
+\tl_new:N \l__zidx_colopts_tl
+\tl_new:N \l__zidx_before_tl
+\tl_new:N \l__zidx_after_tl
+\int_new:N \l__zidx_cols_int
+\bool_new:N \l__zidx_use_cols_bool
+\bool_new:N \l__zidx_bare_bool
+\seq_new:N \l__zidx_hdr_seq
+\tl_new:N \l__zidx_hdr_l_tl
+\tl_new:N \l__zidx_hdr_r_tl
+
+\cs_if_exist:NF \@idxitem
+  { \cs_new_protected:Npn \@idxitem { \par \hangindent 40pt } }
+\cs_if_exist:NF \subitem
+  { \cs_new_protected:Npn \subitem { \@idxitem \hspace*{ 20pt } } }
+\cs_if_exist:NF \subsubitem
+  { \cs_new_protected:Npn \subsubitem { \@idxitem \hspace*{ 30pt } } }
+\cs_if_exist:NF \indexspace
+  { \cs_new_protected:Npn \indexspace { \par \vskip 10pt plus 5pt minus 3pt } }
+
+\cs_new_protected:Npn \__zidx_do_clearpage:
+  {
+    \str_case:en { \__zidx_cfg:n { clearpage } }
+      {
+        { clear }  { \clearpage }
+        { double } { \cleardoublepage }
+        { auto }
+          {
+            \cs_if_exist:NTF \chapter
+              {
+                \legacy_if:nTF { @openright }
+                  { \cleardoublepage } { \clearpage }
+              }
+              { \clearpage }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zidx_resolve_level:
+  {
+    \tl_set:Ne \l__zidx_level_tl { \__zidx_cfg:n { level } }
+    \str_if_eq:VnT \l__zidx_level_tl { auto }
+      {
+        \cs_if_exist:NTF \chapter
+          { \tl_set:Nn \l__zidx_level_tl { chapter } }
+          { \tl_set:Nn \l__zidx_level_tl { section } }
+      }
+  }
+
+\cs_new_protected:Npn \__zidx_emit_heading:n #1
+  {
+    \__zidx_resolve_level:
+    \str_if_eq:VnF \l__zidx_level_tl { none }
+      {
+        \str_if_eq:eeT { \__zidx_cfg:n { intoc } } { true }
+          { \zpdf_dest_raised:n { zindex.#1 } }
+        \use:c { \l__zidx_level_tl } * { \l__zidx_title_tl }
+        \str_if_eq:eeT { \__zidx_cfg:n { intoc } } { true }
+          {
+            \exp_args:NnVV \addcontentsline
+              { toc } \l__zidx_level_tl \l__zidx_title_tl
+          }
+      }
+  }
+\cs_generate_variant:Nn \__zidx_emit_heading:n { V }
+
+\cs_new_protected:Npn \__zidx_apply_headers:
+  {
+    \seq_set_from_clist:NV \l__zidx_hdr_seq \l__zidx_headers_tl
+    \int_compare:nNnT { \seq_count:N \l__zidx_hdr_seq } > { 0 }
+      {
+        \seq_get_left:NN \l__zidx_hdr_seq \l__zidx_hdr_l_tl
+        \int_compare:nNnTF { \seq_count:N \l__zidx_hdr_seq } > { 1 }
+          {
+            \tl_set:Ne \l__zidx_hdr_r_tl
+              { \seq_item:Nn \l__zidx_hdr_seq { 2 } }
+          }
+          { \tl_set_eq:NN \l__zidx_hdr_r_tl \l__zidx_hdr_l_tl }
+        \exp_args:NVV \markboth \l__zidx_hdr_l_tl \l__zidx_hdr_r_tl
+      }
+  }
+
+\cs_new_protected:Npn \__zidx_apply_page_chrome:
+  {
+    \__zidx_cfg_get:nN { firstpagestyle } \l__zidx_firstps_tl
+    \tl_if_blank:VF \l__zidx_firstps_tl
+      { \thispagestyle { \l__zidx_firstps_tl } }
+    \__zidx_cfg_get:nN { headers } \l__zidx_headers_tl
+    \str_case:VnF \l__zidx_headers_tl
+      {
+        { none } { }
+        { auto } { \@mkboth { \l__zidx_title_tl } { \l__zidx_title_tl } }
+      }
+      { \__zidx_apply_headers: }
+  }
+
+\cs_new_protected:Npn \__zidx_build_colopts:
+  {
+    \tl_set:Ne \l__zidx_colopts_tl
+      {
+        sep = \__zidx_cfg:n { columnsep },
+        rule = \__zidx_cfg:n { column-rule },
+      }
+    \__zidx_cfg_get:nN { columns-options } \l__zidx_tmpa_tl
+    \tl_if_blank:VF \l__zidx_tmpa_tl
+      { \tl_put_right:NV \l__zidx_colopts_tl \l__zidx_tmpa_tl }
+  }
+
+\cs_new_protected:Npn \__zidx_emit_prologue:
+  {
+    \tl_if_blank:VF \l__zidx_prologue_tl
+      {
+        \group_begin: \small \l__zidx_prologue_tl \par \bigskip \group_end:
+      }
+  }
+
+\cs_new_protected:Npn \__zidx_theindex_begin:
+  {
+    \bool_if:NF \l__zidx_bare_bool
+      {
+        \__zidx_emit_heading:V \l__zidx_name_tl
+        \__zidx_apply_page_chrome:
+        \__zidx_emit_prologue:
+      }
+    \int_set:Nn \l__zidx_cols_int { \__zidx_cfg:n { columns } }
+    \bool_set:Nn \l__zidx_use_cols_bool
+      { \int_compare_p:nNn { \l__zidx_cols_int } > { 1 } }
+    \bool_if:NT \l__zidx_use_cols_bool
+      {
+        \__zidx_build_colopts:
+        \exp_args:NVV \zcolumns_begin:nnn \l__zidx_colopts_tl
+          \l__zidx_cols_int \c_false_bool
+      }
+    \dim_zero:N \parindent
+    \skip_set:Nn \parskip { 0pt plus 0.3pt }
+    \raggedright
+    \cs_set_eq:NN \item \@idxitem
+    \__zidx_cfg_get:nN { before } \l__zidx_before_tl
+    \tl_use:N \l__zidx_before_tl
+  }
+
+\cs_new_protected:Npn \__zidx_theindex_end:
+  {
+    \__zidx_cfg_get:nN { after } \l__zidx_after_tl
+    \tl_use:N \l__zidx_after_tl
+    \bool_if:NT \l__zidx_use_cols_bool
+      { \zcolumns_end: \aftergroup \__zcol_after_exit: }
+  }
+
+\cs_new_protected:Npn \__zidx_prepare_title_and_prologue:
+  {
+    \__zidx_cfg_get:nN { title } \l__zidx_title_tl
+    \tl_if_blank:VT \l__zidx_title_tl
+      { \tl_set:Nn \l__zidx_title_tl { \zlang_get:n { index } } }
+    \__zidx_cfg_get:nN { prologue } \l__zidx_prologue_tl
+  }
+
+\cs_new_protected:Npn \zindex_print:nn #1#2
+  {
+    \__zidx_normalize_name:n { #1 }
+    \zindex_if_exist:VTF \l__zidx_name_tl
+      {
+        \group_begin:
+          \__zidx_load_cfg:V \l__zidx_name_tl
+          \__zidx_parse_kv:n { #2 }
+          \__zidx_merge_stage_into:N \l__zidx_active_prop
+          \bool_set:Nn \l__zidx_bare_bool
+            { \str_if_eq_p:ee { \__zidx_cfg:n { bare } } { true } }
+          \__zidx_cfg_get:nN { footnote-style } \l__zidx_fn_style_tl
+          \__zidx_cfg_get:nN { footnote-num-sep } \l__zidx_fn_sep_tl
+          \bool_if:NF \l__zidx_bare_bool { \__zidx_do_clearpage: }
+          \__zidx_finish_and_run:V \l__zidx_name_tl
+          \__zidx_prepare_title_and_prologue:
+          \cs_set_eq:NN \theindex \__zidx_theindex_begin:
+          \cs_set_eq:NN \endtheindex \__zidx_theindex_end:
+          \tl_set:Ne \l__zidx_file_tl { \__zidx_cfg:n { file } }
+          \file_if_exist:nTF { \l__zidx_file_tl .ind }
+            { \file_input:n { \l__zidx_file_tl .ind } }
+            { \zlog_warn:nnV { index } { missing-ind } \l__zidx_file_tl }
+        \group_end:
+      }
+      { \zlog_error:nnV { index } { undefined-index } \l__zidx_name_tl }
+  }
+
+\NewDocumentCommand \zprintindex { O{default} O{} }
+  { \zindex_print:nn { #1 } { #2 } }

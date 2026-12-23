@@ -1,0 +1,359 @@
+\ProvidesExplFile{ztool.zdraw-measure.tex}{2026/11/18}{2.3.0}{Reusable~Bezier~length~tables~and~local~cuts}
+
+% All coordinates and lengths below are frozen numbers in physical pt.
+% A table leaf is {t0}{t1}{cumulative length}{cumulative error}{controls}.
+% The table contains only internal geometry, never user code or styles.
+\clist_map_inline:nn
+  {xa,ya,xb,yb,xc,yc,xd,yd,qxa,qya,qxb,qyb,qxc,qyc,rxa,rya,rxb,ryb,
+   sx,sy,t,s,low,high,total,error,target,lo,hi,mid,prefix,prefixerror,
+   localtarget,localtotal,localerror,leafstart,leafend,cuterror,goal,resolution,tolerance,fasttarget,fasttolerance,candidate,estimate,fastlow,fasthigh,dx,dy,normsq,speed}
+  { \fp_new:c {l__zdraw_m_#1_fp} }
+\fp_set:Nn \l__zdraw_m_resolution_fp {.001}
+\fp_set:Nn \l__zdraw_m_tolerance_fp {.002}
+\tl_new:N \l__zdraw_m_fast_curve_tl
+\bool_new:N \l__zdraw_m_fast_bool
+\int_new:N \l__zdraw_m_fast_steps_int
+\tl_new:N \l__zdraw_m_curve_tl
+\tl_new:N \l__zdraw_m_leaf_tl
+\tl_new:N \l__zdraw_m_table_tl
+\tl_new:N \l__zdraw_m_left_tl
+\tl_new:N \l__zdraw_m_right_tl
+\seq_new:N \l__zdraw_m_stack_seq
+\int_new:N \l__zdraw_m_steps_int
+\int_new:N \l__zdraw_m_cut_steps_int
+\bool_new:N \l__zdraw_m_valid_bool
+\bool_new:N \l__zdraw_m_found_bool
+\msg_new:nnn {zdraw}{measure-limit}
+  {Curve~length~or~cut~exceeded~the~accuracy/resource~limit.~Arrow~processing~was~cancelled.}
+
+\cs_new_protected:Npn \__zdraw_m_load:nnnnnnnn #1#2#3#4#5#6#7#8
+  {
+    \fp_set:Nn \l__zdraw_m_xa_fp {#1}
+    \fp_set:Nn \l__zdraw_m_ya_fp {#2}
+    \fp_set:Nn \l__zdraw_m_xb_fp {#3}
+    \fp_set:Nn \l__zdraw_m_yb_fp {#4}
+    \fp_set:Nn \l__zdraw_m_xc_fp {#5}
+    \fp_set:Nn \l__zdraw_m_yc_fp {#6}
+    \fp_set:Nn \l__zdraw_m_xd_fp {#7}
+    \fp_set:Nn \l__zdraw_m_yd_fp {#8}
+  }
+
+% de Casteljau, written out to avoid dynamic variable-name construction in
+% the subdivision hot path. Both results retain cubic geometry.
+\cs_new_protected:Npn \__zdraw_m_split:nn #1#2
+  {
+    \__zdraw_m_load:nnnnnnnn #1
+    \fp_set:Nn \l__zdraw_m_t_fp {#2}
+    \fp_set:Nn \l__zdraw_m_s_fp {1-\l__zdraw_m_t_fp}
+    \fp_set:Nn \l__zdraw_m_qxa_fp
+      {\l__zdraw_m_s_fp*\l__zdraw_m_xa_fp+\l__zdraw_m_t_fp*\l__zdraw_m_xb_fp}
+    \fp_set:Nn \l__zdraw_m_qya_fp
+      {\l__zdraw_m_s_fp*\l__zdraw_m_ya_fp+\l__zdraw_m_t_fp*\l__zdraw_m_yb_fp}
+    \fp_set:Nn \l__zdraw_m_qxb_fp
+      {\l__zdraw_m_s_fp*\l__zdraw_m_xb_fp+\l__zdraw_m_t_fp*\l__zdraw_m_xc_fp}
+    \fp_set:Nn \l__zdraw_m_qyb_fp
+      {\l__zdraw_m_s_fp*\l__zdraw_m_yb_fp+\l__zdraw_m_t_fp*\l__zdraw_m_yc_fp}
+    \fp_set:Nn \l__zdraw_m_qxc_fp
+      {\l__zdraw_m_s_fp*\l__zdraw_m_xc_fp+\l__zdraw_m_t_fp*\l__zdraw_m_xd_fp}
+    \fp_set:Nn \l__zdraw_m_qyc_fp
+      {\l__zdraw_m_s_fp*\l__zdraw_m_yc_fp+\l__zdraw_m_t_fp*\l__zdraw_m_yd_fp}
+    \fp_set:Nn \l__zdraw_m_rxa_fp
+      {\l__zdraw_m_s_fp*\l__zdraw_m_qxa_fp+\l__zdraw_m_t_fp*\l__zdraw_m_qxb_fp}
+    \fp_set:Nn \l__zdraw_m_rya_fp
+      {\l__zdraw_m_s_fp*\l__zdraw_m_qya_fp+\l__zdraw_m_t_fp*\l__zdraw_m_qyb_fp}
+    \fp_set:Nn \l__zdraw_m_rxb_fp
+      {\l__zdraw_m_s_fp*\l__zdraw_m_qxb_fp+\l__zdraw_m_t_fp*\l__zdraw_m_qxc_fp}
+    \fp_set:Nn \l__zdraw_m_ryb_fp
+      {\l__zdraw_m_s_fp*\l__zdraw_m_qyb_fp+\l__zdraw_m_t_fp*\l__zdraw_m_qyc_fp}
+    \fp_set:Nn \l__zdraw_m_sx_fp
+      {\l__zdraw_m_s_fp*\l__zdraw_m_rxa_fp+\l__zdraw_m_t_fp*\l__zdraw_m_rxb_fp}
+    \fp_set:Nn \l__zdraw_m_sy_fp
+      {\l__zdraw_m_s_fp*\l__zdraw_m_rya_fp+\l__zdraw_m_t_fp*\l__zdraw_m_ryb_fp}
+    \tl_set:Ne \l__zdraw_m_left_tl
+      {{\fp_use:N \l__zdraw_m_xa_fp}{\fp_use:N \l__zdraw_m_ya_fp}
+       {\fp_use:N \l__zdraw_m_qxa_fp}{\fp_use:N \l__zdraw_m_qya_fp}
+       {\fp_use:N \l__zdraw_m_rxa_fp}{\fp_use:N \l__zdraw_m_rya_fp}
+       {\fp_use:N \l__zdraw_m_sx_fp}{\fp_use:N \l__zdraw_m_sy_fp}}
+    \tl_set:Ne \l__zdraw_m_right_tl
+      {{\fp_use:N \l__zdraw_m_sx_fp}{\fp_use:N \l__zdraw_m_sy_fp}
+       {\fp_use:N \l__zdraw_m_rxb_fp}{\fp_use:N \l__zdraw_m_ryb_fp}
+       {\fp_use:N \l__zdraw_m_qxc_fp}{\fp_use:N \l__zdraw_m_qyc_fp}
+       {\fp_use:N \l__zdraw_m_xd_fp}{\fp_use:N \l__zdraw_m_yd_fp}}
+  }
+
+\cs_new_protected:Npn \__zdraw_m_chord:n #1
+  { \__zdraw_m_chord:nnnnnnnn #1 }
+\cs_new_protected:Npn \__zdraw_m_chord:nnnnnnnn #1#2#3#4#5#6#7#8
+  {
+    \fp_set:Nn \l__zdraw_m_low_fp
+      {sqrt(((#7)-(#1))*((#7)-(#1))+((#8)-(#2))*((#8)-(#2)))}
+  }
+
+\cs_new_protected:Npn \__zdraw_m_bounds:n #1
+  {
+    \__zdraw_m_load:nnnnnnnn #1
+    \fp_set:Nn \l__zdraw_m_low_fp
+      {sqrt((\l__zdraw_m_xd_fp-\l__zdraw_m_xa_fp)*(\l__zdraw_m_xd_fp-\l__zdraw_m_xa_fp)
+           +(\l__zdraw_m_yd_fp-\l__zdraw_m_ya_fp)*(\l__zdraw_m_yd_fp-\l__zdraw_m_ya_fp))}
+    \fp_set:Nn \l__zdraw_m_high_fp
+      {sqrt((\l__zdraw_m_xb_fp-\l__zdraw_m_xa_fp)*(\l__zdraw_m_xb_fp-\l__zdraw_m_xa_fp)
+           +(\l__zdraw_m_yb_fp-\l__zdraw_m_ya_fp)*(\l__zdraw_m_yb_fp-\l__zdraw_m_ya_fp))
+       +sqrt((\l__zdraw_m_xc_fp-\l__zdraw_m_xb_fp)*(\l__zdraw_m_xc_fp-\l__zdraw_m_xb_fp)
+            +(\l__zdraw_m_yc_fp-\l__zdraw_m_yb_fp)*(\l__zdraw_m_yc_fp-\l__zdraw_m_yb_fp))
+       +sqrt((\l__zdraw_m_xd_fp-\l__zdraw_m_xc_fp)*(\l__zdraw_m_xd_fp-\l__zdraw_m_xc_fp)
+            +(\l__zdraw_m_yd_fp-\l__zdraw_m_yc_fp)*(\l__zdraw_m_yd_fp-\l__zdraw_m_yc_fp))}
+  }
+
+% Build the table once, in parameter order. Each child receives half of
+% its parent's interval-width budget; accumulated errors are half-widths.
+\cs_new_protected:Npn \__zdraw_m_length:nn #1#2
+  { \__zdraw_m_prefix:nnn {#1}{#2}{inf} }
+
+% Stop once the retained prefix's lower length bound reaches the requested
+% distance. Unvisited middle/end geometry does not need a fine length table.
+\cs_new_protected:Npn \__zdraw_m_prefix:nnn #1#2#3
+  {
+    \fp_zero:N \l__zdraw_m_total_fp
+    \fp_zero:N \l__zdraw_m_error_fp
+    \int_zero:N \l__zdraw_m_steps_int
+    \fp_set:Nn \l__zdraw_m_goal_fp {#3}
+    \tl_clear:N \l__zdraw_m_table_tl
+    \seq_clear:N \l__zdraw_m_stack_seq
+    \seq_put_right:Nn \l__zdraw_m_stack_seq {{#1}{#2}{0}{0}{1}}
+    \bool_while_do:nn
+      {!\seq_if_empty_p:N \l__zdraw_m_stack_seq && \l__zdraw_m_valid_bool &&
+       \fp_compare_p:n {\l__zdraw_m_total_fp-\l__zdraw_m_error_fp<\l__zdraw_m_goal_fp}}
+      {
+        \seq_pop_right:NN \l__zdraw_m_stack_seq \l_tmpa_tl
+        \exp_after:wN \__zdraw_m_piece:nnnnn \l_tmpa_tl
+      }
+  }
+
+\cs_new_protected:Npn \__zdraw_m_piece:nnnnn #1#2#3#4#5
+  {
+    \int_incr:N \l__zdraw_m_steps_int
+    \__zdraw_m_bounds:n {#1}
+    \fp_compare:nTF {\l__zdraw_m_high_fp-\l__zdraw_m_low_fp <= (#2)}
+      {
+        \fp_add:Nn \l__zdraw_m_total_fp
+          {(\l__zdraw_m_high_fp+\l__zdraw_m_low_fp)/2}
+        \fp_add:Nn \l__zdraw_m_error_fp
+          {(\l__zdraw_m_high_fp-\l__zdraw_m_low_fp)/2}
+        \tl_put_right:Ne \l__zdraw_m_table_tl
+          {{{#4}{#5}{\fp_use:N \l__zdraw_m_total_fp}
+            {\fp_use:N \l__zdraw_m_error_fp}{\exp_not:n {#1}}}}
+      }
+      {
+        \bool_lazy_or:nnTF
+          {\int_compare_p:n {#3>=24}}
+          {\int_compare_p:n {\l__zdraw_m_steps_int>8192}}
+          { \__zdraw_m_fail: }
+          {
+            \__zdraw_m_split:nn {#1}{.5}
+            \seq_put_right:Ne \l__zdraw_m_stack_seq
+              {{\exp_not:V \l__zdraw_m_right_tl}{\fp_eval:n {(#2)/2}}
+               {\int_eval:n {#3+1}}{\fp_eval:n {((#4)+(#5))/2}}{#5}}
+            \seq_put_right:Ne \l__zdraw_m_stack_seq
+              {{\exp_not:V \l__zdraw_m_left_tl}{\fp_eval:n {(#2)/2}}
+               {\int_eval:n {#3+1}}{#4}{\fp_eval:n {((#4)+(#5))/2}}}
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zdraw_m_fail:
+  {
+    \bool_set_false:N \l__zdraw_m_valid_bool
+    \msg_warning:nn {zdraw}{measure-limit}
+  }
+
+% Locate a prefix distance in an existing table. Even a collinear leaf may
+% have nonuniform parameter speed (e.g. x=100t^3), so invert its geometry.
+% Only that leaf is queried; no new full-curve length table is constructed.
+\cs_new_protected:Npn \__zdraw_m_cut:nnn #1#2#3
+  {
+    \tl_set:Nn \l__zdraw_m_curve_tl {#1}
+    \fp_set:Nn \l__zdraw_m_target_fp {#2}
+    \fp_zero:N \l__zdraw_m_prefix_fp
+    \fp_zero:N \l__zdraw_m_prefixerror_fp
+    \bool_set_false:N \l__zdraw_m_found_bool
+    \tl_map_inline:nn {#3}
+      { \__zdraw_m_locate:nnnnn ##1 }
+    \bool_if:NTF \l__zdraw_m_found_bool
+      { \__zdraw_m_cut_leaf: }
+      { \__zdraw_m_fail: }
+  }
+
+\cs_new_protected:Npn \__zdraw_m_locate:nnnnn #1#2#3#4#5
+  {
+    \fp_compare:nTF {\l__zdraw_m_target_fp <= (#3)}
+      {
+        \fp_set:Nn \l__zdraw_m_leafstart_fp {#1}
+        \fp_set:Nn \l__zdraw_m_leafend_fp {#2}
+        \fp_set:Nn \l__zdraw_m_localtarget_fp
+          {max(0,\l__zdraw_m_target_fp-\l__zdraw_m_prefix_fp)}
+        \tl_set:Nn \l__zdraw_m_leaf_tl {#5}
+        \bool_set_true:N \l__zdraw_m_found_bool
+        \tl_map_break:
+      }
+      {
+        \fp_set:Nn \l__zdraw_m_prefix_fp {#3}
+        \fp_set:Nn \l__zdraw_m_prefixerror_fp {#4}
+      }
+  }
+
+\cs_new_protected:Npn \__zdraw_m_cut_leaf:
+  {
+    \fp_zero:N \l__zdraw_m_lo_fp
+    \fp_set:Nn \l__zdraw_m_hi_fp {1}
+    \bool_set_false:N \l__zdraw_m_found_bool
+    \int_zero:N \l__zdraw_m_cut_steps_int
+    \bool_while_do:nn
+      {\l__zdraw_m_valid_bool && !\l__zdraw_m_found_bool &&
+       \int_compare_p:n {\l__zdraw_m_cut_steps_int<32}}
+      {
+        \int_incr:N \l__zdraw_m_cut_steps_int
+        \fp_set:Nn \l__zdraw_m_mid_fp
+          {(\l__zdraw_m_lo_fp+\l__zdraw_m_hi_fp)/2}
+        \exp_args:NV \__zdraw_m_split:nn
+          \l__zdraw_m_leaf_tl {\l__zdraw_m_mid_fp}
+        \exp_args:NV \__zdraw_m_bounds:n \l__zdraw_m_left_tl
+        \fp_set:Nn \l__zdraw_m_localtotal_fp
+          {(\l__zdraw_m_high_fp+\l__zdraw_m_low_fp)/2}
+        \fp_set:Nn \l__zdraw_m_localerror_fp
+          {(\l__zdraw_m_high_fp-\l__zdraw_m_low_fp)/2}
+        \fp_compare:nTF
+          {abs(\l__zdraw_m_localtotal_fp-\l__zdraw_m_localtarget_fp)
+           +\l__zdraw_m_localerror_fp <= \l__zdraw_m_resolution_fp}
+          { \bool_set_true:N \l__zdraw_m_found_bool }
+          {
+            \fp_compare:nNnTF
+              {\l__zdraw_m_localtotal_fp}<{\l__zdraw_m_localtarget_fp}
+              { \fp_set_eq:NN \l__zdraw_m_lo_fp \l__zdraw_m_mid_fp }
+              { \fp_set_eq:NN \l__zdraw_m_hi_fp \l__zdraw_m_mid_fp }
+          }
+      }
+    \fp_set:Nn \l__zdraw_m_cuterror_fp
+      {abs(\l__zdraw_m_localtotal_fp-\l__zdraw_m_localtarget_fp)
+       +\l__zdraw_m_localerror_fp+\l__zdraw_m_prefixerror_fp}
+    \bool_lazy_and:nnTF
+      {\l__zdraw_m_found_bool}
+      {\fp_compare_p:n {\l__zdraw_m_cuterror_fp<=\l__zdraw_m_tolerance_fp}}
+      {
+        \fp_set:Nn \l__zdraw_m_mid_fp
+          {\l__zdraw_m_leafstart_fp
+           +(\l__zdraw_m_leafend_fp-\l__zdraw_m_leafstart_fp)*\l__zdraw_m_mid_fp}
+        \exp_args:NV \__zdraw_m_split:nn
+          \l__zdraw_m_curve_tl {\l__zdraw_m_mid_fp}
+      }
+      { \__zdraw_m_fail: }
+  }
+
+% Try a small near-end prefix without a length table. Guesses and Newton
+% steps do not establish accuracy: only the chord/polygon interval accepts
+% a result. Uncertain curvature or a stalled solve returns to the table.
+\cs_new_protected:Npn \__zdraw_m_endpoint:nnn #1#2#3
+  {
+    \tl_set:Nn \l__zdraw_m_fast_curve_tl {#1}
+    \fp_set:Nn \l__zdraw_m_fasttarget_fp {#2}
+    \fp_set:Nn \l__zdraw_m_fasttolerance_fp {#3}
+    \bool_set_false:N \l__zdraw_m_fast_bool
+    \int_zero:N \l__zdraw_m_fast_steps_int
+    \__zdraw_m_chord:n {#1}
+    % This also excludes zero and fully consumed segments.
+    \fp_compare:nT {0<\l__zdraw_m_fasttarget_fp<\l__zdraw_m_low_fp}
+      {
+        \__zdraw_m_load:nnnnnnnn #1
+        \fp_zero:N \l__zdraw_m_fastlow_fp
+        \fp_set:Nn \l__zdraw_m_fasthigh_fp {1}
+        \__zdraw_m_endpoint_guess:
+        \bool_while_do:nn
+          {!\l__zdraw_m_fast_bool &&
+           \int_compare_p:n {\l__zdraw_m_fast_steps_int<4}}
+          { \__zdraw_m_endpoint_trial: }
+      }
+  }
+
+% First nonzero term of B(t)-B(0): linear, quadratic or cubic. The latter
+% two are essential when the starting control point(s) coincide.
+\cs_new_protected:Npn \__zdraw_m_endpoint_guess:
+  {
+    \fp_set:Nn \l__zdraw_m_dx_fp {\l__zdraw_m_xb_fp-\l__zdraw_m_xa_fp}
+    \fp_set:Nn \l__zdraw_m_dy_fp {\l__zdraw_m_yb_fp-\l__zdraw_m_ya_fp}
+    \fp_set:Nn \l__zdraw_m_normsq_fp
+      {\l__zdraw_m_dx_fp*\l__zdraw_m_dx_fp+\l__zdraw_m_dy_fp*\l__zdraw_m_dy_fp}
+    \fp_compare:nNnTF {\l__zdraw_m_normsq_fp}>{0}
+      {
+        \fp_set:Nn \l__zdraw_m_candidate_fp
+          {\l__zdraw_m_fasttarget_fp/(3*sqrt(\l__zdraw_m_normsq_fp))}
+      }
+      {
+        \fp_set:Nn \l__zdraw_m_dx_fp {\l__zdraw_m_xc_fp-\l__zdraw_m_xa_fp}
+        \fp_set:Nn \l__zdraw_m_dy_fp {\l__zdraw_m_yc_fp-\l__zdraw_m_ya_fp}
+        \fp_set:Nn \l__zdraw_m_normsq_fp
+          {\l__zdraw_m_dx_fp*\l__zdraw_m_dx_fp+\l__zdraw_m_dy_fp*\l__zdraw_m_dy_fp}
+        \fp_compare:nNnTF {\l__zdraw_m_normsq_fp}>{0}
+          {
+            \fp_set:Nn \l__zdraw_m_candidate_fp
+              {sqrt(\l__zdraw_m_fasttarget_fp/(3*sqrt(\l__zdraw_m_normsq_fp)))}
+          }
+          {
+            \fp_set:Nn \l__zdraw_m_candidate_fp
+              {(\l__zdraw_m_fasttarget_fp/\l__zdraw_m_low_fp)^(1/3)}
+          }
+      }
+    \fp_set:Nn \l__zdraw_m_candidate_fp {min(1,\l__zdraw_m_candidate_fp)}
+  }
+
+\cs_new_protected:Npn \__zdraw_m_endpoint_trial:
+  {
+    \int_incr:N \l__zdraw_m_fast_steps_int
+    \exp_args:NV \__zdraw_m_split:nn
+      \l__zdraw_m_fast_curve_tl {\l__zdraw_m_candidate_fp}
+    \exp_args:NV \__zdraw_m_bounds:n \l__zdraw_m_left_tl
+    \fp_set:Nn \l__zdraw_m_estimate_fp
+      {(\l__zdraw_m_low_fp+\l__zdraw_m_high_fp)/2}
+    \fp_set:Nn \l__zdraw_m_cuterror_fp
+      {abs(\l__zdraw_m_estimate_fp-\l__zdraw_m_fasttarget_fp)
+       +(\l__zdraw_m_high_fp-\l__zdraw_m_low_fp)/2}
+    \fp_compare:nTF {\l__zdraw_m_cuterror_fp<=\l__zdraw_m_fasttolerance_fp}
+      {
+        \bool_set_true:N \l__zdraw_m_fast_bool
+        \fp_set_eq:NN \l__zdraw_m_mid_fp \l__zdraw_m_candidate_fp
+      }
+      {
+        \fp_compare:nTF
+          {\l__zdraw_m_low_fp<=\l__zdraw_m_fasttarget_fp<=\l__zdraw_m_high_fp}
+          { \int_set:Nn \l__zdraw_m_fast_steps_int {4} }
+          {
+            \fp_compare:nNnTF {\l__zdraw_m_high_fp}<{\l__zdraw_m_fasttarget_fp}
+              { \fp_set_eq:NN \l__zdraw_m_fastlow_fp \l__zdraw_m_candidate_fp }
+              { \fp_set_eq:NN \l__zdraw_m_fasthigh_fp \l__zdraw_m_candidate_fp }
+            \__zdraw_m_endpoint_step:
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zdraw_m_endpoint_step:
+  {
+    % The split's penultimate points give B'(t)/3 without re-evaluation.
+    \fp_set:Nn \l__zdraw_m_dx_fp {\l__zdraw_m_rxb_fp-\l__zdraw_m_rxa_fp}
+    \fp_set:Nn \l__zdraw_m_dy_fp {\l__zdraw_m_ryb_fp-\l__zdraw_m_rya_fp}
+    \fp_set:Nn \l__zdraw_m_speed_fp
+      {3*sqrt(\l__zdraw_m_dx_fp*\l__zdraw_m_dx_fp+\l__zdraw_m_dy_fp*\l__zdraw_m_dy_fp)}
+    \fp_compare:nNnTF {\l__zdraw_m_speed_fp}>{0}
+      {
+        \fp_set:Nn \l__zdraw_m_candidate_fp
+          {\l__zdraw_m_candidate_fp
+           +(\l__zdraw_m_fasttarget_fp-\l__zdraw_m_estimate_fp)/\l__zdraw_m_speed_fp}
+        \fp_compare:nF
+          {\l__zdraw_m_fastlow_fp<\l__zdraw_m_candidate_fp<\l__zdraw_m_fasthigh_fp}
+          {
+            \fp_set:Nn \l__zdraw_m_candidate_fp
+              {(\l__zdraw_m_fastlow_fp+\l__zdraw_m_fasthigh_fp)/2}
+          }
+      }
+      {
+        \fp_set:Nn \l__zdraw_m_candidate_fp
+          {(\l__zdraw_m_fastlow_fp+\l__zdraw_m_fasthigh_fp)/2}
+      }
+  }

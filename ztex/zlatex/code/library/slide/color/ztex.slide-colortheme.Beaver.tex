@@ -1,0 +1,50 @@
+% This is file 'ztex.slide-colortheme.Beaver.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ExplSyntaxOn
+\ztex_provide_sublibrary:nnnn { slide } { colortheme.Beaver }
+  { 2026/11/27 } { slide~colortheme~Beaver~sublibrary }
+\ExplSyntaxOff
+% Beaver color component. Contains colors only; no layout or metadata.
+\definecolor{Ann-bea-I}{HTML}{a30000}
+\definecolor{Ann-bea-II}{HTML}{e0e0e0}
+\definecolor{Ann-bea-III}{HTML}{f0f0f0}
+\zdefineslidecolortheme{Beaver}
+  {
+    normal={fg=black,bg=white},
+    accent={fg=Ann-bea-I},
+    frametitle={fg=Ann-bea-I,bg=Ann-bea-III},
+    headline={fg=Ann-bea-II,bg=Ann-bea-I},
+    head-left={fg=Ann-bea-II,bg=Ann-bea-I},
+    head-right={fg=Ann-bea-I,bg=Ann-bea-II},
+    footline={fg=Ann-bea-I,bg=Ann-bea-II},
+    foot-left={fg=Ann-bea-II,bg=Ann-bea-I},
+    foot-center={fg=Ann-bea-I,bg=Ann-bea-III},
+    foot-right={fg=Ann-bea-I,bg=Ann-bea-II},
+    titlepage={fg=black,bg=zslide@title@color},
+    divider={fg=black,bg=white},
+    sidebar={fg=Ann-bea-II,bg=Ann-bea-I},
+    navigation={fg=Ann-bea-II,bg=Ann-bea-I},
+    navigation-inactive={fg=Ann-bea-II!40!white,bg=Ann-bea-I},
+    logo={fg=Ann-bea-II,bg=Ann-bea-I},
+    progress={fg=Ann-bea-I,bg=Ann-bea-I!50!black!30},
+    block-title={fg=Ann-bea-II,bg=Ann-bea-I},
+    block-body={fg=black,bg=Ann-bea-I!10!white},
+    alerted-title={fg=white,bg=red!75!black},
+    alerted-body={fg=black,bg=red!10!white},
+    example-title={fg=white,bg=green!50!black},
+    example-body={fg=black,bg=green!10!white}
+  }
+\endinput

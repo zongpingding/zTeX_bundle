@@ -1,0 +1,99 @@
+% This is file 'ztex.slide-pages.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { slide } { pages }
+  { 2026/11/20 } { Slide~page~counts~and~destinations }
+\prop_new:N \g__zslide_counts_old_prop
+\prop_new:N \g__zslide_counts_live_prop
+\bool_new:N \g__zslide_counts_read_bool
+\bool_gset_true:N \g__zslide_counts_read_bool
+\int_new:N \g__zslide_content_int
+\tl_new:N \l__zslide_page_scope_tl
+\tl_new:N \l__zslide_page_format_tl
+\cs_new_protected:Npn \zslideCountRecord #1#2
+  {\bool_if:NT \g__zslide_counts_read_bool
+    {\prop_gput:Nnn \g__zslide_counts_old_prop {#1}{#2}}}
+\cs_new:Npn \__zslide_count_get:Nn #1#2
+  {\prop_if_in:NeTF #1{#2}{\prop_item:Ne #1{#2}}{0}}
+\cs_new:Npn \__zslide_count_key:n #1
+  {\str_if_eq:nnTF {#1}{group}
+    {group.\int_use:N \g__zslide_group_int}{#1}}
+\cs_new:Npn \zslide_count:nn #1#2
+  {\str_if_eq:nnTF {#2}{total}
+    {\__zslide_count_get:Nn \g__zslide_counts_old_prop
+      {\__zslide_count_key:n {#1}}}
+    {\str_case:nn {#1}
+      {{document}{\bool_if:NTF \l__zslide_output_bool
+         {\zslidecontext{absolute-page}}{\int_eval:n {\ReadonlyShipoutCounter+1}}}
+       {content}{\bool_if:NTF \g__zslide_cover_bool {0}
+         {\bool_if:NTF \l__zslide_output_bool
+           {\zslidecontext{content-index}}{\int_eval:n {\g__zslide_content_int+1}}}}
+       {group}{\bool_if:NTF \g__zslide_cover_bool {0}
+         {\bool_if:NTF \l__zslide_output_bool
+           {\zslidecontext{frame-index}}{\int_use:N \g__ztex_slide_framecnt_int}}}}}}
+\NewExpandableDocumentCommand \zslideprogress {m}
+  {\int_compare:nNnTF {\zslide_count:nn {#1}{total}}>{0}
+    {\fp_eval:n {min(1,max(0,\zslide_count:nn {#1}{current}/
+       \zslide_count:nn {#1}{total}))}}{0}}
+\ztex_keys_define:nn { slide/page-number }
+  {scope .choices:nn = {content,document,group}
+     {\tl_set_eq:NN \l__zslide_page_scope_tl \l_keys_choice_tl},
+   format .choices:nn = {current,total}
+     {\tl_set_eq:NN \l__zslide_page_format_tl \l_keys_choice_tl}}
+\NewDocumentCommand \zslidepagenumber {O{}}
+  {\group_begin:
+     \keys_set:nn {ztex/slide/page-number}{scope=content,format=total,#1}
+     \bool_if:nF {\g__zslide_cover_bool &&
+       !\str_if_eq_p:Vn \l__zslide_page_scope_tl {document}}
+       {\exp_args:NV \zslide_count:nn \l__zslide_page_scope_tl {current}
+        \str_if_eq:VnT \l__zslide_page_format_tl {total}
+          {/\int_compare:nNnTF
+             {\exp_args:NV \zslide_count:nn \l__zslide_page_scope_tl {total}}>{0}
+             {\exp_args:NV \zslide_count:nn \l__zslide_page_scope_tl {total}}
+             {??}}}
+   \group_end:}
+\cs_new_protected:Npn \__zslide_count_commit:
+  {
+    \prop_gput:Nne \g__zslide_counts_live_prop {document}
+      {\zslidecontext{absolute-page}}
+    \bool_if:NF \g__zslide_cover_bool
+      {\int_gincr:N \g__zslide_content_int
+       \prop_gput:Nne \g__zslide_counts_live_prop {content}
+         {\int_use:N \g__zslide_content_int}
+       \prop_gput:Nee \g__zslide_counts_live_prop
+         {group.\zslidecontext{group}}{\zslidecontext{frame-index}}
+       \prop_gput:Nee \g__zslide_counts_live_prop
+         {target.\zslidecontext{group}.\zslidecontext{frame-index}}
+         {\prop_item:Nn \g__zpage_record_snapshot_prop {page-target}}
+       \tl_if_empty:NF \g__zslide_section_alias_tl
+         {\prop_gput:Nee \g__zslide_counts_live_prop
+           {alias.\g__zslide_chapter_tl.\g__zslide_section_alias_tl}
+           {\zslidecontext{frame-index}}}
+       \int_gincr:N \g__ztex_slide_framecnt_int}
+    \bool_gset_false:N \g_new_sec_bool
+    \bool_gset_false:N \g_new_manual_sec_bool
+  }
+\cs_new:Npn \zslide_page_target:nn #1#2
+  {\prop_if_in:NeTF \g__zslide_counts_old_prop {target.#1.#2}
+    {\prop_item:Ne \g__zslide_counts_old_prop {target.#1.#2}}{}}
+\AddToHook{begindocument}[zslide/page-counts]
+  {\bool_gset_false:N \g__zslide_counts_read_bool}
+\AddToHook{enddocument/afterlastpage}[zslide/page-counts]
+  {\if@filesw
+     \prop_map_inline:Nn \g__zslide_counts_live_prop
+       {\iow_now:Nn \@auxout {\zslideCountRecord{#1}{#2}}}
+     \tl_if_eq:NNF \g__zslide_counts_old_prop \g__zslide_counts_live_prop
+       {\zlog_warn:nn { ref } { ref-rerun }}
+   \fi}

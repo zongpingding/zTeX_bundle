@@ -1,0 +1,1237 @@
+% This is file 'ztool.library.replace.tex' of ztool package.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+
+% Expandable high-performance token-list replacement (pdfTeX / XeTeX / LuaTeX).
+% Combines:
+%   1) Zero-copy input-stream scanning (no O(N^2) tail copying),
+%   2) Automatic O(1) single-token fast path & count-limited short-circuiting,
+%   3) Compile-time TeX delimited-macro fast path with safe fallback for {}/#.
+
+\scan_new:N \s__ztool_rep_stop
+\cs_new_eq:NN \__ztool_rep_unexp:w \exp_not:n
+\cs_new_eq:NN \__ztool_rep_exp:w \tex_expanded:D
+
+% Exact token equality (same string representation AND same meaning/catcode).
+\prg_new_conditional:Npnn \__ztool_rep_tok_eq:NN #1#2 { TF }
+  {
+    \token_if_eq_meaning:NNTF #1 #2
+      {
+        \str_if_eq:eeTF { \token_to_str:N #1 } { \token_to_str:N #2 }
+          { \prg_return_true: }
+          { \prg_return_false: }
+      }
+      { \prg_return_false: }
+  }
+
+% Fast private-sentinel head predicates (input must not contain \s__ztool_rep_stop).
+\cs_new:Npn \__ztool_rep_empty:nTF #1
+  {
+    \__ztool_rep_empty_aux:w \s__ztool_rep_stop #1 \s__ztool_rep_stop
+      \use_i:nn \use_ii:nn
+  }
+\cs_new:Npn \__ztool_rep_empty_aux:w #1 \s__ztool_rep_stop #2 \s__ztool_rep_stop
+  { \__ztool_rep_empty_chk:w #2 \s__ztool_rep_stop \use_ii:nn }
+\cs_new:Npn \__ztool_rep_empty_chk:w #1 \s__ztool_rep_stop
+  { \tl_if_empty:nTF {#1} { \use_i:nnn } { \use_ii:nnn } }
+
+\group_begin:
+  \cs_set:Npn \__ztool_rep_tmp:n #1
+    {
+      \cs_new:Npn \__ztool_rep_if_space:nTF ##1
+        {
+          \__ztool_rep_sp_scan:w
+            \s__ztool_rep_stop ##1 \s__ztool_rep_stop \__ztool_rep_sp_true:w
+            \s__ztool_rep_stop #1 \s__ztool_rep_stop \use_ii:nn
+        }
+      \cs_new:Npn \__ztool_rep_sp_scan:w ##1 \s__ztool_rep_stop #1 ##2 \s__ztool_rep_stop
+        { }
+      \cs_new:Npn \__ztool_rep_sp_true:w \s__ztool_rep_stop #1 \s__ztool_rep_stop \use_ii:nn ##1##2
+        { ##1 }
+      \cs_new:Npn \__ztool_rep_rm_space:w #1 { }
+      \cs_new:Npn \__ztool_rep_act:w ##1 \s__ztool_rep_stop ##2##3##4##5##6
+        {
+          \__ztool_rep_act_if_sp:w
+            \s__ztool_rep_stop ##1 \s__ztool_rep_stop \__ztool_rep_act_sp:w {##4}
+            \s__ztool_rep_stop #1 \s__ztool_rep_stop
+          \__ztool_rep_if_group:nT {##1} \__ztool_rep_act_grp:w
+          \__ztool_rep_act_norm:w {##3} {##5}
+          {##2} ##1 \s__ztool_rep_stop {##2} {##3} {##4} {##5} {##6}
+        }
+      \cs_new:Npn \__ztool_rep_act_if_sp:w ##1 \s__ztool_rep_stop #1 ##2 \s__ztool_rep_stop { }
+      \cs_new:Npn \__ztool_rep_act_sp:w
+          ##1 \s__ztool_rep_stop #1 \s__ztool_rep_stop
+          \__ztool_rep_if_group:nT ##2 \__ztool_rep_act_grp:w \__ztool_rep_act_norm:w ##3 ##4
+          ##5 #1
+        { ##1 {##5} \__ztool_rep_act:w }
+    }
+  \__ztool_rep_tmp:n { ~ }
+\group_end:
+
+\cs_new:Npn \__ztool_rep_if_group:nTF #1
+  {
+    \exp_after:wN \use_none:n \exp_after:wN
+      {
+        \exp_after:wN { \token_to_str:N #1 ? }
+        \exp_after:wN \use_iii:nnnn \token_to_str:N
+      }
+    \use_ii:nn
+  }
+\cs_new:Npn \__ztool_rep_if_group:nT #1
+  {
+    \exp_after:wN \use_none:n \exp_after:wN
+      {
+        \exp_after:wN { \token_to_str:N #1 ? }
+        \exp_after:wN \use_iii:nnn \token_to_str:N
+      }
+    \use_none:n
+  }
+
+\cs_new:Npn \__ztool_rep_if_N_type:nTF #1
+  {
+    \tl_if_empty:nTF {#1}
+      { \use_ii:nn }
+      {
+        \__ztool_rep_if_space:nTF {#1}
+          { \use_ii:nn }
+          {
+            \__ztool_rep_if_group:nTF {#1}
+              { \use_ii:nn }
+              { \use_i:nn }
+          }
+      }
+  }
+
+\cs_new:Npn \__ztool_rep_split_first:w #1 { \__ztool_rep_unexp:w { {#1} } \__ztool_rep_split_rest:w }
+\cs_new:Npn \__ztool_rep_split_rest:w #1 \s__ztool_rep_stop { \__ztool_rep_unexp:w { {#1} } }
+\cs_new:Npn \__ztool_rep_split_head_tail:n #1
+  { \__ztool_rep_split_first:w #1 \s__ztool_rep_stop }
+
+% Exact deep token-list equality (used when pattern contains braced groups).
+\prg_new_conditional:Npnn \__ztool_rep_tl_eq:nn #1#2 { TF }
+  {
+    \tl_if_empty:nTF {#1}
+      { \tl_if_empty:nTF {#2} { \prg_return_true: } { \prg_return_false: } }
+      {
+        \tl_if_empty:nTF {#2}
+          { \prg_return_false: }
+          { \__ztool_rep_tl_eq_step:nn {#1} {#2} }
+      }
+  }
+\cs_new:Npn \__ztool_rep_tl_eq_step:nn #1#2
+  {
+    \__ztool_rep_if_space:nTF {#1}
+      {
+        \__ztool_rep_if_space:nTF {#2}
+          {
+            \exp_args:Nee \__ztool_rep_tl_eq:nnTF
+              { \__ztool_rep_unexp:w \exp_after:wN { \__ztool_rep_rm_space:w #1 } }
+              { \__ztool_rep_unexp:w \exp_after:wN { \__ztool_rep_rm_space:w #2 } }
+              { \prg_return_true: }
+              { \prg_return_false: }
+          }
+          { \prg_return_false: }
+      }
+      {
+        \__ztool_rep_if_space:nTF {#2}
+          { \prg_return_false: }
+          { \__ztool_rep_tl_eq_nonsp:nn {#1} {#2} }
+      }
+  }
+\cs_new:Npn \__ztool_rep_tl_eq_nonsp:nn #1#2
+  {
+    \__ztool_rep_if_group:nTF {#1}
+      {
+        \__ztool_rep_if_group:nTF {#2}
+          {
+            \exp_after:wN \__ztool_rep_tl_eq_grp_a:nnn
+              \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#1} } {#2}
+          }
+          { \prg_return_false: }
+      }
+      {
+        \__ztool_rep_if_group:nTF {#2}
+          { \prg_return_false: }
+          {
+            \exp_after:wN \__ztool_rep_tl_eq_tok_a:Nnn
+              \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#1} } {#2}
+          }
+      }
+  }
+\cs_new:Npn \__ztool_rep_tl_eq_grp_a:nnn #1#2#3
+  {
+    \exp_after:wN \__ztool_rep_tl_eq_grp_b:nnnn
+      \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#3} } {#1} {#2}
+  }
+\cs_new:Npn \__ztool_rep_tl_eq_grp_b:nnnn #1#2#3#4
+  {
+    \__ztool_rep_tl_eq:nnTF {#3} {#1}
+      { \__ztool_rep_tl_eq:nnTF {#4} {#2} { \prg_return_true: } { \prg_return_false: } }
+      { \prg_return_false: }
+  }
+\cs_new:Npn \__ztool_rep_tl_eq_tok_a:Nnn #1#2#3
+  {
+    \exp_after:wN \__ztool_rep_tl_eq_tok_b:NnNn
+      \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#3} } #1 {#2}
+  }
+\cs_new:Npn \__ztool_rep_tl_eq_tok_b:NnNn #1#2#3#4
+  {
+    \__ztool_rep_tok_eq:NNTF #3 #1
+      { \__ztool_rep_tl_eq:nnTF {#4} {#2} { \prg_return_true: } { \prg_return_false: } }
+      { \prg_return_false: }
+  }
+
+% Streaming input scanner core.
+\cs_new:Npn \__ztool_rep_run:nnnnnn #1#2#3#4#5#6
+  {
+    \__ztool_rep_unexp:w \__ztool_rep_exp:w
+      {
+        {
+          \__ztool_rep_act:w #6 { \s__ztool_rep_stop } . \s__ztool_rep_stop
+            {#5} {#1} {#2} {#3} {#4}
+        }
+      }
+  }
+
+\cs_new:Npn \__ztool_rep_act_norm:w #1#2#3#4
+  { #1 {#3} #4 \__ztool_rep_act:w }
+
+\cs_new:Npn \__ztool_rep_act_grp:w \__ztool_rep_act_norm:w #1#2#3#4
+  {
+    \__ztool_rep_act_if_end:w #4 \use_i:nn \__ztool_rep_act_end:w \s__ztool_rep_stop
+    #2 {#3} {#4} \__ztool_rep_act:w
+  }
+\cs_new:Npn \__ztool_rep_act_if_end:w #1 \s__ztool_rep_stop { }
+\cs_new:Npn \__ztool_rep_act_end:w #1 \s__ztool_rep_stop #2#3#4#5#6
+  { #6 {#2} }
+
+\cs_new:Npn \__ztool_rep_next:nn #1#2 \__ztool_rep_act:w #3 \s__ztool_rep_stop #4
+  { \__ztool_rep_act:w #2 #3 \s__ztool_rep_stop {#1} }
+
+\cs_new:Npn \__ztool_rep_halt: \__ztool_rep_act:w #1#
+  {
+    \__ztool_rep_unexp:w {#1}
+    \__ztool_rep_halt_grp:n
+  }
+\cs_new:Npn \__ztool_rep_halt_loop:w #1#
+  {
+    \__ztool_rep_unexp:w {#1}
+    \__ztool_rep_halt_grp:n
+  }
+\cs_new:Npn \__ztool_rep_halt_grp:n #1
+  {
+    \__ztool_rep_act_if_end:w #1 \use_i:nn \__ztool_rep_halt_done:w \s__ztool_rep_stop
+    \__ztool_rep_unexp:w { {#1} }
+    \__ztool_rep_halt_loop:w
+  }
+\cs_new:Npn \__ztool_rep_halt_done:w #1 \s__ztool_rep_stop #2#3#4#5#6 { }
+
+\cs_new:Npn \__ztool_rep_emit_sp:n #1
+  { \__ztool_rep_unexp:w {~} }
+
+\cs_new:Npn \__ztool_rep_emit_grp:nn #1#2
+  { \__ztool_rep_unexp:w { {#2} } }
+
+% Single-token streaming fast path (zero backtracking).
+% State = {<target-N>} {<repl>} {<cnt>}
+\cs_new:Npn \__ztool_rep_tok_N:nN #1 { \__ztool_rep_tok_N_aux:NnnN #1 }
+\cs_new:Npn \__ztool_rep_tok_N_aux:NnnN #1#2#3#4
+  {
+    \__ztool_rep_tok_eq:NNTF #1 #4
+      {
+        \__ztool_rep_unexp:w {#2}
+        \int_compare:nNnF {#3} < { 0 }
+          {
+            \int_compare:nNnTF {#3} = { 1 }
+              { \__ztool_rep_halt: }
+              {
+                \exp_args:Ne \__ztool_rep_tok_next:nnn
+                  { \int_eval:n { #3 - 1 } } {#1} {#2}
+              }
+          }
+      }
+      { \__ztool_rep_unexp:w {#4} }
+  }
+\cs_new:Npn \__ztool_rep_tok_next:nnn #1#2#3
+  { \__ztool_rep_next:nn { {#2} {#3} {#1} } {} }
+
+\cs_new:Npn \__ztool_rep_tok_grp_deep:nn #1#2
+  { \__ztool_rep_tok_grp_deep_aux:Nnnn #1 {#2} }
+\cs_new:Npn \__ztool_rep_tok_grp_deep_aux:Nnnn #1#2#3#4
+  {
+    \exp_after:wN \__ztool_rep_unexp:w
+      \__ztool_rep_exp:w { { { \ztool_tl_replace_token_all_deep:nNn {#4} #1 {#2} } } }
+  }
+
+\cs_new:Npn \ztool_tl_replace_token_all:nNn #1#2#3
+  {
+    \tl_if_empty:nF {#1}
+      {
+        \__ztool_rep_run:nnnnnn
+          \__ztool_rep_tok_N:nN
+          \__ztool_rep_emit_sp:n
+          \__ztool_rep_emit_grp:nn
+          \use_none:n
+          { {#2} {#3} {-1} }
+          {#1}
+      }
+  }
+
+\cs_new:Npn \ztool_tl_replace_token_once:nNn #1#2#3
+  {
+    \tl_if_empty:nF {#1}
+      {
+        \__ztool_rep_run:nnnnnn
+          \__ztool_rep_tok_N:nN
+          \__ztool_rep_emit_sp:n
+          \__ztool_rep_emit_grp:nn
+          \use_none:n
+          { {#2} {#3} {1} }
+          {#1}
+      }
+  }
+
+\cs_new:Npn \ztool_tl_replace_token_cnt:nnNn #1#2#3#4
+  {
+    \int_compare:nNnTF {#1} > { 0 }
+      {
+        \tl_if_empty:nF {#2}
+          {
+            \__ztool_rep_run:nnnnnn
+              \__ztool_rep_tok_N:nN
+              \__ztool_rep_emit_sp:n
+              \__ztool_rep_emit_grp:nn
+              \use_none:n
+              { {#3} {#4} {#1} }
+              {#2}
+          }
+      }
+      { \__ztool_rep_unexp:w {#2} }
+  }
+
+\cs_new:Npn \ztool_tl_replace_token_all_deep:nNn #1#2#3
+  {
+    \tl_if_empty:nF {#1}
+      {
+        \__ztool_rep_run:nnnnnn
+          \__ztool_rep_tok_N:nN
+          \__ztool_rep_emit_sp:n
+          \__ztool_rep_tok_grp_deep:nn
+          \use_none:n
+          { {#2} {#3} {-1} }
+          {#1}
+      }
+  }
+
+% Multi-token / group / space streaming engine.
+% State = {<pat-rem>} {<pat-full>} {<delayed>} {<repl>} {<cnt>}
+\cs_new:Npn \__ztool_rep_put_back:nnnn #1#2#3#4
+  {
+    \__ztool_rep_if_space:nTF {#1}
+      {
+        \__ztool_rep_unexp:w {~}
+        \exp_args:Nne \__ztool_rep_next:nn
+          { {#2} {#2} {} {#3} {#4} }
+          { \__ztool_rep_unexp:w \exp_after:wN { \__ztool_rep_rm_space:w #1 } }
+      }
+      {
+        \__ztool_rep_if_group:nTF {#1}
+          { \exp_after:wN \__ztool_rep_pb_grp:nnnnn }
+          { \exp_after:wN \__ztool_rep_pb_tok:Nnnnn }
+          \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#1} }
+          {#2} {#3} {#4}
+      }
+  }
+\cs_new:Npn \__ztool_rep_pb_grp:nnnnn #1#2#3#4#5
+  {
+    \__ztool_rep_unexp:w { {#1} }
+    \__ztool_rep_next:nn { {#3} {#3} {} {#4} {#5} } {#2}
+  }
+\cs_new:Npn \__ztool_rep_pb_tok:Nnnnn #1#2#3#4#5
+  {
+    \__ztool_rep_unexp:w {#1}
+    \__ztool_rep_next:nn { {#3} {#3} {} {#4} {#5} } {#2}
+  }
+
+\cs_new:Npn \__ztool_rep_put_back_deep:nnnn #1#2#3#4
+  {
+    \__ztool_rep_if_space:nTF {#1}
+      {
+        \__ztool_rep_unexp:w {~}
+        \exp_args:Nne \__ztool_rep_next:nn
+          { {#2} {#2} {} {#3} {#4} }
+          { \__ztool_rep_unexp:w \exp_after:wN { \__ztool_rep_rm_space:w #1 } }
+      }
+      {
+        \__ztool_rep_if_group:nTF {#1}
+          { \exp_after:wN \__ztool_rep_pb_grp_deep:nnnnn }
+          { \exp_after:wN \__ztool_rep_pb_tok:Nnnnn }
+          \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#1} }
+          {#2} {#3} {#4}
+      }
+  }
+\cs_new:Npn \__ztool_rep_pb_grp_deep:nnnnn #1#2#3#4#5
+  {
+    \exp_after:wN \__ztool_rep_unexp:w
+      \__ztool_rep_exp:w { { { \ztool_tl_replace_all_deep:nnn {#1} {#3} {#4} } } }
+    \__ztool_rep_next:nn { {#3} {#3} {} {#4} {#5} } {#2}
+  }
+
+\cs_new:Npn \__ztool_rep_hit:nnn #1#2#3
+  {
+    \__ztool_rep_unexp:w {#2}
+    \int_compare:nNnTF {#3} = { 1 }
+      { \__ztool_rep_halt: }
+      {
+        \exp_args:Ne \__ztool_rep_hit_next:nnn
+          { \int_compare:nNnTF {#3} < { 0 } { -1 } { \int_eval:n { #3 - 1 } } }
+          {#1} {#2}
+      }
+  }
+\cs_new:Npn \__ztool_rep_hit_next:nnn #1#2#3
+  { \__ztool_rep_next:nn { {#2} {#2} {} {#3} {#1} } {} }
+
+\cs_new:Npn \__ztool_rep_multi_N:nN #1 { \__ztool_rep_multi_N_a:nnnnnN #1 }
+\cs_new:Npn \__ztool_rep_multi_N_a:nnnnnN #1#2#3#4#5#6
+  {
+    \__ztool_rep_if_N_type:nTF {#1}
+      {
+        \exp_after:wN \__ztool_rep_multi_N_b:NnnnnnN
+          \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#1} }
+          {#2} {#3} {#4} {#5} #6
+      }
+      {
+        \tl_if_empty:nTF {#3}
+          { \__ztool_rep_unexp:w {#6} }
+          { \__ztool_rep_put_back:nnnn { #3 #6 } {#2} {#4} {#5} }
+      }
+  }
+\cs_new:Npn \__ztool_rep_multi_N_b:NnnnnnN #1#2#3#4#5#6#7
+  {
+    \__ztool_rep_tok_eq:NNTF #1 #7
+      {
+        \tl_if_empty:nTF {#2}
+          { \__ztool_rep_hit:nnn {#3} {#5} {#6} }
+          { \__ztool_rep_next:nn { {#2} {#3} { #4 #7 } {#5} {#6} } {} }
+      }
+      {
+        \tl_if_empty:nTF {#4}
+          { \__ztool_rep_unexp:w {#7} }
+          { \__ztool_rep_put_back:nnnn { #4 #7 } {#3} {#5} {#6} }
+      }
+  }
+
+\cs_new:Npn \__ztool_rep_multi_sp:n #1 { \__ztool_rep_multi_sp_a:nnnnn #1 }
+\cs_new:Npn \__ztool_rep_multi_sp_a:nnnnn #1#2#3#4#5
+  {
+    \__ztool_rep_if_space:nTF {#1}
+      {
+        \exp_args:Ne \__ztool_rep_multi_sp_b:nnnnn
+          { \__ztool_rep_unexp:w \exp_after:wN { \__ztool_rep_rm_space:w #1 } }
+          {#2} {#3} {#4} {#5}
+      }
+      {
+        \tl_if_empty:nTF {#3}
+          { \__ztool_rep_unexp:w {~} }
+          { \__ztool_rep_put_back:nnnn { #3 ~ } {#2} {#4} {#5} }
+      }
+  }
+\cs_new:Npn \__ztool_rep_multi_sp_b:nnnnn #1#2#3#4#5
+  {
+    \tl_if_empty:nTF {#1}
+      { \__ztool_rep_hit:nnn {#2} {#4} {#5} }
+      { \__ztool_rep_next:nn { {#1} {#2} { #3 ~ } {#4} {#5} } {} }
+  }
+
+\cs_new:Npn \__ztool_rep_multi_grp:nn #1 { \__ztool_rep_multi_grp_a:nnnnnn #1 }
+\cs_new:Npn \__ztool_rep_multi_grp_a:nnnnnn #1#2#3#4#5#6
+  {
+    \__ztool_rep_if_group:nTF {#1}
+      {
+        \exp_after:wN \__ztool_rep_multi_grp_b:nnnnnnn
+          \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#1} }
+          {#2} {#3} {#4} {#5} {#6}
+      }
+      {
+        \tl_if_empty:nTF {#3}
+          { \__ztool_rep_unexp:w { {#6} } }
+          { \__ztool_rep_put_back:nnnn { #3 {#6} } {#2} {#4} {#5} }
+      }
+  }
+\cs_new:Npn \__ztool_rep_multi_grp_b:nnnnnnn #1#2#3#4#5#6#7
+  {
+    \__ztool_rep_tl_eq:nnTF {#1} {#7}
+      {
+        \tl_if_empty:nTF {#2}
+          { \__ztool_rep_hit:nnn {#3} {#5} {#6} }
+          { \__ztool_rep_next:nn { {#2} {#3} { #4 {#7} } {#5} {#6} } {} }
+      }
+      { \__ztool_rep_put_back:nnnn { #4 {#7} } {#3} {#5} {#6} }
+  }
+
+% Deep multi-token variant callbacks.
+\cs_new:Npn \__ztool_rep_deep_N:nN #1 { \__ztool_rep_deep_N_a:nnnnnN #1 }
+\cs_new:Npn \__ztool_rep_deep_N_a:nnnnnN #1#2#3#4#5#6
+  {
+    \__ztool_rep_if_N_type:nTF {#1}
+      {
+        \exp_after:wN \__ztool_rep_deep_N_b:NnnnnnN
+          \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#1} }
+          {#2} {#3} {#4} {#5} #6
+      }
+      { \__ztool_rep_put_back_deep:nnnn { #3 #6 } {#2} {#4} {#5} }
+  }
+\cs_new:Npn \__ztool_rep_deep_N_b:NnnnnnN #1#2#3#4#5#6#7
+  {
+    \__ztool_rep_tok_eq:NNTF #1 #7
+      {
+        \tl_if_empty:nTF {#2}
+          { \__ztool_rep_hit:nnn {#3} {#5} {#6} }
+          { \__ztool_rep_next:nn { {#2} {#3} { #4 #7 } {#5} {#6} } {} }
+      }
+      { \__ztool_rep_put_back_deep:nnnn { #4 #7 } {#3} {#5} {#6} }
+  }
+
+\cs_new:Npn \__ztool_rep_deep_sp:n #1 { \__ztool_rep_deep_sp_a:nnnnn #1 }
+\cs_new:Npn \__ztool_rep_deep_sp_a:nnnnn #1#2#3#4#5
+  {
+    \__ztool_rep_if_space:nTF {#1}
+      {
+        \exp_args:Ne \__ztool_rep_multi_sp_b:nnnnn
+          { \__ztool_rep_unexp:w \exp_after:wN { \__ztool_rep_rm_space:w #1 } }
+          {#2} {#3} {#4} {#5}
+      }
+      { \__ztool_rep_put_back_deep:nnnn { #3 ~ } {#2} {#4} {#5} }
+  }
+
+\cs_new:Npn \__ztool_rep_deep_grp:nn #1 { \__ztool_rep_deep_grp_a:nnnnnn #1 }
+\cs_new:Npn \__ztool_rep_deep_grp_a:nnnnnn #1#2#3#4#5#6
+  {
+    \__ztool_rep_if_group:nTF {#1}
+      {
+        \exp_after:wN \__ztool_rep_deep_grp_b:nnnnnnn
+          \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#1} }
+          {#2} {#3} {#4} {#5} {#6}
+      }
+      { \__ztool_rep_put_back_deep:nnnn { #3 {#6} } {#2} {#4} {#5} }
+  }
+\cs_new:Npn \__ztool_rep_deep_grp_b:nnnnnnn #1#2#3#4#5#6#7
+  {
+    \__ztool_rep_tl_eq:nnTF {#1} {#7}
+      {
+        \tl_if_empty:nTF {#2}
+          { \__ztool_rep_hit:nnn {#3} {#5} {#6} }
+          { \__ztool_rep_next:nn { {#2} {#3} { #4 {#7} } {#5} {#6} } {} }
+      }
+      { \__ztool_rep_put_back_deep:nnnn { #4 {#7} } {#3} {#5} {#6} }
+  }
+
+\cs_new:Npn \__ztool_rep_multi_end:n #1 { \__ztool_rep_multi_end_a:nnnnn #1 }
+\cs_new:Npn \__ztool_rep_multi_end_a:nnnnn #1#2#3#4#5
+  { \__ztool_rep_unexp:w {#3} }
+
+\cs_new:Npn \__ztool_rep_deep_end:n #1 { \__ztool_rep_deep_end_a:nnnnn #1 }
+\cs_new:Npn \__ztool_rep_deep_end_a:nnnnn #1#2#3#4#5
+  {
+    \tl_if_empty:nF {#3}
+      { \__ztool_rep_deep_flush:nnn {#3} {#2} {#4} }
+  }
+\cs_new:Npn \__ztool_rep_deep_flush:nnn #1#2#3
+  {
+    \tl_if_empty:nF {#1}
+      {
+        \__ztool_rep_if_space:nTF {#1}
+          {
+            \__ztool_rep_unexp:w {~}
+            \exp_args:Ne \__ztool_rep_deep_flush:nnn
+              { \__ztool_rep_unexp:w \exp_after:wN { \__ztool_rep_rm_space:w #1 } }
+              {#2} {#3}
+          }
+          {
+            \__ztool_rep_if_group:nTF {#1}
+              { \exp_after:wN \__ztool_rep_deep_flush_grp:nnnn }
+              { \exp_after:wN \__ztool_rep_deep_flush_tok:Nnnn }
+              \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#1} }
+              {#2} {#3}
+          }
+      }
+  }
+\cs_new:Npn \__ztool_rep_deep_flush_grp:nnnn #1#2#3#4
+  {
+    \exp_after:wN \__ztool_rep_unexp:w
+      \__ztool_rep_exp:w { { { \ztool_tl_replace_all_deep:nnn {#1} {#3} {#4} } } }
+    \__ztool_rep_deep_flush:nnn {#2} {#3} {#4}
+  }
+\cs_new:Npn \__ztool_rep_deep_flush_tok:Nnnn #1#2#3#4
+  {
+    \__ztool_rep_unexp:w {#1}
+    \__ztool_rep_deep_flush:nnn {#2} {#3} {#4}
+  }
+
+% Automatic O(1) single-token fast-path dispatch for dynamic APIs.
+\cs_new:Npn \__ztool_rep_dispatch:nnnn #1#2#3#4
+  {
+    \bool_lazy_or:nnTF
+      { \int_compare_p:nNn {#1} = { 0 } }
+      { \tl_if_empty_p:n {#3} }
+      { \__ztool_rep_unexp:w {#2} }
+      {
+        \tl_if_empty:nF {#2}
+          {
+            \__ztool_rep_if_N_type:nTF {#3}
+              {
+                \exp_after:wN \__ztool_rep_dispatch_N:Nnnnnn
+                  \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#3} }
+                  {#1} {#2} {#3} {#4}
+              }
+              {
+                \__ztool_rep_run:nnnnnn
+                  \__ztool_rep_multi_N:nN
+                  \__ztool_rep_multi_sp:n
+                  \__ztool_rep_multi_grp:nn
+                  \__ztool_rep_multi_end:n
+                  { {#3} {#3} {} {#4} {#1} }
+                  {#2}
+              }
+          }
+      }
+  }
+\cs_new:Npn \__ztool_rep_dispatch_N:Nnnnnn #1#2#3#4#5#6
+  {
+    \tl_if_empty:nTF {#2}
+      {
+        \__ztool_rep_run:nnnnnn
+          \__ztool_rep_tok_N:nN
+          \__ztool_rep_emit_sp:n
+          \__ztool_rep_emit_grp:nn
+          \use_none:n
+          { {#1} {#6} {#3} }
+          {#4}
+      }
+      {
+        \__ztool_rep_run:nnnnnn
+          \__ztool_rep_multi_N:nN
+          \__ztool_rep_multi_sp:n
+          \__ztool_rep_multi_grp:nn
+          \__ztool_rep_multi_end:n
+          { {#5} {#5} {} {#6} {#3} }
+          {#4}
+      }
+  }
+
+\cs_new:Npn \ztool_tl_replace_all:nnn #1#2#3
+  { \__ztool_rep_dispatch:nnnn {-1} {#1} {#2} {#3} }
+
+\cs_new:Npn \ztool_tl_replace_once:nnn #1#2#3
+  { \__ztool_rep_dispatch:nnnn {1} {#1} {#2} {#3} }
+
+\cs_new:Npn \ztool_tl_replace_cnt:nnnn #1#2#3#4
+  {
+    \exp_args:Ne \__ztool_rep_dispatch:nnnn
+      { \int_max:nn { 0 } {#1} } {#2} {#3} {#4}
+  }
+
+\cs_new:Npn \ztool_tl_replace_all_deep:nnn #1#2#3
+  {
+    \tl_if_empty:nTF {#2}
+      { \__ztool_rep_unexp:w {#1} }
+      {
+        \tl_if_empty:nF {#1}
+          {
+            \__ztool_rep_if_N_type:nTF {#2}
+              {
+                \exp_after:wN \__ztool_rep_dispatch_deep_N:Nnnnn
+                  \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#2} }
+                  {#1} {#2} {#3}
+              }
+              {
+                \__ztool_rep_run:nnnnnn
+                  \__ztool_rep_deep_N:nN
+                  \__ztool_rep_deep_sp:n
+                  \__ztool_rep_deep_grp:nn
+                  \__ztool_rep_deep_end:n
+                  { {#2} {#2} {} {#3} {-1} }
+                  {#1}
+              }
+          }
+      }
+  }
+\cs_new:Npn \__ztool_rep_dispatch_deep_N:Nnnnn #1#2#3#4#5
+  {
+    \tl_if_empty:nTF {#2}
+      { \ztool_tl_replace_token_all_deep:nNn {#3} #1 {#5} }
+      {
+        \__ztool_rep_run:nnnnnn
+          \__ztool_rep_deep_N:nN
+          \__ztool_rep_deep_sp:n
+          \__ztool_rep_deep_grp:nn
+          \__ztool_rep_deep_end:n
+          { {#4} {#4} {} {#5} {-1} }
+          {#3}
+      }
+  }
+
+% Precompiled ultra-fast delimited-macro replacers (C-engine parameter scanning).
+% Scoped helper per target function name (zero global pattern-string collisions).
+% Automatically falls back to streaming scanner if <search> contains { } or #,
+% and safely defines a no-op if <search> is empty.
+\bool_new:N \l__ztool_rep_delim_safe_bool
+\tl_new:N \l__ztool_rep_chk_tl
+
+\cs_new_protected:Npn \__ztool_rep_check_delim_safe:n #1
+  {
+    \bool_set_true:N \l__ztool_rep_delim_safe_bool
+    \tl_analysis_map_inline:nn {#1}
+      {
+        \str_case:nn { ##3 }
+          {
+            { 1 } { \bool_set_false:N \l__ztool_rep_delim_safe_bool }
+            { 2 } { \bool_set_false:N \l__ztool_rep_delim_safe_bool }
+            { 6 } { \bool_set_false:N \l__ztool_rep_delim_safe_bool }
+          }
+      }
+  }
+
+\cs_new:Npn \__ztool_rep_pre_wrap:w #1 \s__ztool_rep_stop
+  { \__ztool_rep_unexp:w \exp_after:wN { \use_none:nn #1 } }
+\cs_new:Npn \__ztool_rep_pre_once:w #1#2 #3 \s__ztool_rep_stop
+  { \__ztool_rep_unexp:w \exp_after:wN { \use_none:nn #3 } }
+\cs_new:Npn \__ztool_rep_pre_done:w
+  { \exp_after:wN \use_none:n \exp_after:wN { \if_false: } \fi: }
+
+\cs_new_protected:Npn \__ztool_rep_pre_def_aux:Nn #1#2
+  {
+    \cs_gset:Npn #1 ##1##2 ##3#2
+      {
+        \__ztool_rep_pre_wrap:w ##3 \s__ztool_rep_stop \__ztool_rep_unexp:w {##2}
+        ##1 #1 {##2} {}{}
+      }
+  }
+
+\cs_new_protected:Npn \ztool_tl_new_replace_all:Nn #1#2
+  {
+    \tl_if_empty:nTF {#2}
+      { \cs_new:Npn #1 ##1##2 { \__ztool_rep_unexp:w {##1} } }
+      {
+        \__ztool_rep_check_delim_safe:n {#2}
+        \bool_if:NTF \l__ztool_rep_delim_safe_bool
+          {
+            \exp_args:Nc \__ztool_rep_pre_def_aux:Nn
+              { __ztool_rep_pre_ \cs_to_str:N #1 :Nnw } {#2}
+            \exp_args:Nc \__ztool_rep_pre_bind_all:NNn
+              { __ztool_rep_pre_ \cs_to_str:N #1 :Nnw } #1 {#2}
+          }
+          {
+            \cs_new:Npn #1 ##1##2
+              { \ztool_tl_replace_all:nnn {##1} {#2} {##2} }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztool_rep_pre_bind_all:NNn #1#2#3
+  {
+    \cs_new:Npn #2 ##1##2
+      {
+        \__ztool_rep_unexp:w \__ztool_rep_exp:w
+          {
+            {
+              \if_false: { \fi:
+                #1 #1 {##2} {}{} ##1 \s__ztool_rep_stop
+                \__ztool_rep_pre_done:w #3
+              }
+            }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \ztool_tl_new_replace_once:Nn #1#2
+  {
+    \tl_if_empty:nTF {#2}
+      { \cs_new:Npn #1 ##1##2 { \__ztool_rep_unexp:w {##1} } }
+      {
+        \__ztool_rep_check_delim_safe:n {#2}
+        \bool_if:NTF \l__ztool_rep_delim_safe_bool
+          {
+            \exp_args:Nc \__ztool_rep_pre_def_aux:Nn
+              { __ztool_rep_pre_ \cs_to_str:N #1 :Nnw } {#2}
+            \exp_args:Nc \__ztool_rep_pre_bind_once:NNn
+              { __ztool_rep_pre_ \cs_to_str:N #1 :Nnw } #1 {#2}
+          }
+          {
+            \cs_new:Npn #1 ##1##2
+              { \ztool_tl_replace_once:nnn {##1} {#2} {##2} }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztool_rep_pre_bind_once:NNn #1#2#3
+  {
+    \cs_new:Npn #2 ##1##2
+      {
+        \__ztool_rep_unexp:w \__ztool_rep_exp:w
+          {
+            {
+              \if_false: { \fi:
+                #1 \__ztool_rep_pre_once:w {##2} {}{} ##1 \s__ztool_rep_stop
+                \__ztool_rep_pre_done:w #3
+              }
+            }
+          }
+      }
+  }
+
+\cs_generate_variant:Nn \ztool_tl_replace_all:nnn { o, e, V, noo, nee, eee }
+\cs_generate_variant:Nn \ztool_tl_replace_once:nnn { o, e, V, noo, nee, eee }
+\cs_generate_variant:Nn \ztool_tl_replace_cnt:nnnn { no, ne, nooo, neee, eeee }
+\cs_generate_variant:Nn \ztool_tl_replace_all_deep:nnn { o, e, V, noo, nee, eee }
+\cs_generate_variant:Nn \ztool_tl_replace_token_all:nNn { o, e, V }
+\cs_generate_variant:Nn \ztool_tl_replace_token_once:nNn { o, e, V }
+\cs_generate_variant:Nn \ztool_tl_replace_token_all_deep:nNn { o, e, V }
+
+% Expandable high-performance string replacement (str_replace family).
+% Strings contain only catcode-12 characters and catcode-10 spaces:
+%   - Zero group ({/}) checks or recursive deep descent,
+%   - Single-primitive character equality (\token_if_eq_meaning:NNTF),
+%   - 100% C-engine delimited-macro coverage for precompiled replacers
+%     (including unbalanced braces, #, %, and control-sequence text).
+
+\str_new:N \l__ztool_srep_tmp_str
+
+\group_begin:
+  \cs_set:Npn \__ztool_srep_tmp:n #1
+    {
+      \cs_new:Npn \__ztool_srep_act:w ##1 \s__ztool_rep_stop ##2##3##4##5
+        {
+          \__ztool_srep_act_if_sp:w
+            \s__ztool_rep_stop ##1 \s__ztool_rep_stop \__ztool_srep_act_sp:w {##4}
+            \s__ztool_rep_stop #1 \s__ztool_rep_stop
+          \__ztool_srep_act_norm:w {##3}
+          {##2} ##1 \s__ztool_rep_stop {##2} {##3} {##4} {##5}
+        }
+      \cs_new:Npn \__ztool_srep_act_if_sp:w ##1 \s__ztool_rep_stop #1 ##2 \s__ztool_rep_stop { }
+      \cs_new:Npn \__ztool_srep_act_sp:w
+          ##1 \s__ztool_rep_stop #1 \s__ztool_rep_stop
+          \__ztool_srep_act_norm:w ##2
+          ##3 #1
+        { ##1 {##3} \__ztool_srep_act:w }
+    }
+  \__ztool_srep_tmp:n { ~ }
+\group_end:
+
+\scan_new:N \s__ztool_srep_end
+\cs_new:Npn \__ztool_srep_act_norm:w #1#2#3
+  {
+    \token_if_eq_meaning:NNTF #3 \s__ztool_srep_end
+      { \__ztool_srep_finish:w }
+      { #1 {#2} #3 \__ztool_srep_act:w }
+  }
+\cs_new:Npn \__ztool_srep_finish:w \s__ztool_rep_stop #1#2#3#4
+  { #4 {#1} }
+
+\cs_new:Npn \__ztool_srep_next:nn #1#2 \__ztool_srep_act:w #3 \s__ztool_rep_stop #4
+  { \__ztool_srep_act:w #2 #3 \s__ztool_rep_stop {#1} }
+
+\cs_new:Npn \__ztool_srep_halt: \__ztool_srep_act:w #1 \s__ztool_srep_end \s__ztool_rep_stop #2#3#4#5
+  { \__ztool_rep_unexp:w {#1} }
+
+\cs_new:Npn \__ztool_srep_run:nnnnn #1#2#3#4#5
+  {
+    \__ztool_rep_unexp:w \__ztool_rep_exp:w
+      {
+        {
+          \__ztool_srep_act:w #5
+            \s__ztool_srep_end \s__ztool_rep_stop
+            {#4} {#1} {#2} {#3}
+        }
+      }
+  }
+
+% Single-character fast path (non-space char).
+\cs_new:Npn \__ztool_srep_emit_sp:n #1
+  { \__ztool_rep_unexp:w {~} }
+
+\cs_new:Npn \__ztool_srep_char_N:nN #1 { \__ztool_srep_char_N_aux:NnnN #1 }
+\cs_new:Npn \__ztool_srep_char_N_aux:NnnN #1#2#3#4
+  {
+    \token_if_eq_meaning:NNTF #1 #4
+      {
+        \__ztool_rep_unexp:w {#2}
+        \int_compare:nNnF {#3} < { 0 }
+          {
+            \int_compare:nNnTF {#3} = { 1 }
+              { \__ztool_srep_halt: }
+              {
+                \exp_args:Ne \__ztool_srep_char_next:nnn
+                  { \int_eval:n { #3 - 1 } } {#1} {#2}
+              }
+          }
+      }
+      { \__ztool_rep_unexp:w {#4} }
+  }
+\cs_new:Npn \__ztool_srep_char_next:nnn #1#2#3
+  { \__ztool_srep_next:nn { {#2} {#3} {#1} } {} }
+
+% Single-space fast path (non-space chars bypass equality test completely).
+\cs_new:Npn \__ztool_srep_emit_N:nN #1#2
+  { \__ztool_rep_unexp:w {#2} }
+
+\cs_new:Npn \__ztool_srep_sp_only:n #1 { \__ztool_srep_sp_only_aux:nn #1 }
+\cs_new:Npn \__ztool_srep_sp_only_aux:nn #1#2
+  {
+    \__ztool_rep_unexp:w {#1}
+    \int_compare:nNnF {#2} < { 0 }
+      {
+        \int_compare:nNnTF {#2} = { 1 }
+          { \__ztool_srep_halt: }
+          {
+            \exp_args:Ne \__ztool_srep_sp_only_next:nn
+              { \int_eval:n { #2 - 1 } } {#1}
+          }
+      }
+  }
+\cs_new:Npn \__ztool_srep_sp_only_next:nn #1#2
+  { \__ztool_srep_next:nn { {#2} {#1} } {} }
+
+% Multi-character streaming engine (zero group checks).
+% State = {<pat-rem>} {<pat-full>} {<delayed>} {<repl>} {<cnt>}
+\cs_new:Npn \__ztool_srep_put_back:nnnn #1#2#3#4
+  {
+    \__ztool_rep_if_space:nTF {#1}
+      {
+        \__ztool_rep_unexp:w {~}
+        \exp_args:Nne \__ztool_srep_next:nn
+          { {#2} {#2} {} {#3} {#4} }
+          { \__ztool_rep_unexp:w \exp_after:wN { \__ztool_rep_rm_space:w #1 } }
+      }
+      {
+        \exp_after:wN \__ztool_srep_pb_char:Nnnnn
+          \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#1} }
+          {#2} {#3} {#4}
+      }
+  }
+\cs_new:Npn \__ztool_srep_pb_char:Nnnnn #1#2#3#4#5
+  {
+    \__ztool_rep_unexp:w {#1}
+    \__ztool_srep_next:nn { {#3} {#3} {} {#4} {#5} } {#2}
+  }
+
+\cs_new:Npn \__ztool_srep_hit:nnn #1#2#3
+  {
+    \__ztool_rep_unexp:w {#2}
+    \int_compare:nNnTF {#3} = { 1 }
+      { \__ztool_srep_halt: }
+      {
+        \exp_args:Ne \__ztool_srep_hit_next:nnn
+          { \int_compare:nNnTF {#3} < { 0 } { -1 } { \int_eval:n { #3 - 1 } } }
+          {#1} {#2}
+      }
+  }
+\cs_new:Npn \__ztool_srep_hit_next:nnn #1#2#3
+  { \__ztool_srep_next:nn { {#2} {#2} {} {#3} {#1} } {} }
+
+\cs_new:Npn \__ztool_srep_multi_N:nN #1 { \__ztool_srep_multi_N_a:nnnnnN #1 }
+\cs_new:Npn \__ztool_srep_multi_N_a:nnnnnN #1#2#3#4#5#6
+  {
+    \__ztool_rep_if_space:nTF {#1}
+      {
+        \tl_if_empty:nTF {#3}
+          { \__ztool_rep_unexp:w {#6} }
+          { \__ztool_srep_put_back:nnnn { #3 #6 } {#2} {#4} {#5} }
+      }
+      {
+        \exp_after:wN \__ztool_srep_multi_N_b:NnnnnnN
+          \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#1} }
+          {#2} {#3} {#4} {#5} #6
+      }
+  }
+\cs_new:Npn \__ztool_srep_multi_N_b:NnnnnnN #1#2#3#4#5#6#7
+  {
+    \token_if_eq_meaning:NNTF #1 #7
+      {
+        \tl_if_empty:nTF {#2}
+          { \__ztool_srep_hit:nnn {#3} {#5} {#6} }
+          { \__ztool_srep_next:nn { {#2} {#3} { #4 #7 } {#5} {#6} } {} }
+      }
+      {
+        \tl_if_empty:nTF {#4}
+          { \__ztool_rep_unexp:w {#7} }
+          { \__ztool_srep_put_back:nnnn { #4 #7 } {#3} {#5} {#6} }
+      }
+  }
+
+\cs_new:Npn \__ztool_srep_multi_sp:n #1 { \__ztool_srep_multi_sp_a:nnnnn #1 }
+\cs_new:Npn \__ztool_srep_multi_sp_a:nnnnn #1#2#3#4#5
+  {
+    \__ztool_rep_if_space:nTF {#1}
+      {
+        \exp_args:Ne \__ztool_srep_multi_sp_b:nnnnn
+          { \__ztool_rep_unexp:w \exp_after:wN { \__ztool_rep_rm_space:w #1 } }
+          {#2} {#3} {#4} {#5}
+      }
+      {
+        \tl_if_empty:nTF {#3}
+          { \__ztool_rep_unexp:w {~} }
+          { \__ztool_srep_put_back:nnnn { #3 ~ } {#2} {#4} {#5} }
+      }
+  }
+\cs_new:Npn \__ztool_srep_multi_sp_b:nnnnn #1#2#3#4#5
+  {
+    \tl_if_empty:nTF {#1}
+      { \__ztool_srep_hit:nnn {#2} {#4} {#5} }
+      { \__ztool_srep_next:nn { {#1} {#2} { #3 ~ } {#4} {#5} } {} }
+  }
+
+\cs_new:Npn \__ztool_srep_multi_end:n #1 { \__ztool_srep_multi_end_a:nnnnn #1 }
+\cs_new:Npn \__ztool_srep_multi_end_a:nnnnn #1#2#3#4#5
+  { \__ztool_rep_unexp:w {#3} }
+
+% Dispatcher: normalize all inputs to str, then pick single-space / single-char / multi-char.
+\cs_new:Npn \__ztool_srep_dispatch:nnnn #1#2#3#4
+  {
+    \exp_args:Nneee \__ztool_srep_dispatch_str:nnnn
+      {#1}
+      { \tl_to_str:n {#2} }
+      { \tl_to_str:n {#3} }
+      { \tl_to_str:n {#4} }
+  }
+\cs_new:Npn \__ztool_srep_dispatch_str:nnnn #1#2#3#4
+  {
+    \int_compare:nNnTF {#1} = { 0 }
+      { \__ztool_rep_unexp:w {#2} }
+      {
+        \tl_if_empty:nTF {#3}
+          { \__ztool_rep_unexp:w {#2} }
+          {
+            \tl_if_empty:nF {#2}
+              {
+                \__ztool_rep_if_space:nTF {#3}
+                  {
+                    \exp_args:Ne \__ztool_srep_dispatch_sp:nnnnn
+                      { \__ztool_rep_unexp:w \exp_after:wN { \__ztool_rep_rm_space:w #3 } }
+                      {#1} {#2} {#3} {#4}
+                  }
+                  {
+                    \exp_after:wN \__ztool_srep_dispatch_N:Nnnnnn
+                      \__ztool_rep_exp:w { \__ztool_rep_split_head_tail:n {#3} }
+                      {#1} {#2} {#3} {#4}
+                  }
+              }
+          }
+      }
+  }
+\cs_new:Npn \__ztool_srep_dispatch_sp:nnnnn #1#2#3#4#5
+  {
+    \tl_if_empty:nTF {#1}
+      {
+        \__ztool_srep_run:nnnnn
+          \__ztool_srep_emit_N:nN
+          \__ztool_srep_sp_only:n
+          \use_none:n
+          { {#5} {#2} }
+          {#3}
+      }
+      {
+        \__ztool_srep_run:nnnnn
+          \__ztool_srep_multi_N:nN
+          \__ztool_srep_multi_sp:n
+          \__ztool_srep_multi_end:n
+          { {#4} {#4} {} {#5} {#2} }
+          {#3}
+      }
+  }
+\cs_new:Npn \__ztool_srep_dispatch_N:Nnnnnn #1#2#3#4#5#6
+  {
+    \tl_if_empty:nTF {#2}
+      {
+        \__ztool_srep_run:nnnnn
+          \__ztool_srep_char_N:nN
+          \__ztool_srep_emit_sp:n
+          \use_none:n
+          { {#1} {#6} {#3} }
+          {#4}
+      }
+      {
+        \__ztool_srep_run:nnnnn
+          \__ztool_srep_multi_N:nN
+          \__ztool_srep_multi_sp:n
+          \__ztool_srep_multi_end:n
+          { {#5} {#5} {} {#6} {#3} }
+          {#4}
+      }
+  }
+
+\cs_new:Npn \ztool_str_replace_all:nnn #1#2#3
+  { \__ztool_srep_dispatch:nnnn {-1} {#1} {#2} {#3} }
+
+\cs_new:Npn \ztool_str_replace_once:nnn #1#2#3
+  { \__ztool_srep_dispatch:nnnn {1} {#1} {#2} {#3} }
+
+\cs_new:Npn \ztool_str_replace_cnt:nnnn #1#2#3#4
+  {
+    \exp_args:Ne \__ztool_srep_dispatch:nnnn
+      { \int_max:nn { 0 } {#1} } {#2} {#3} {#4}
+  }
+
+% Precompiled C-engine delimited-macro string replacers (100% coverage, zero fallback).
+\cs_new_protected:Npn \__ztool_srep_pre_def_aux:Nn #1#2
+  {
+    \cs_gset:Npn #1 ##1##2 ##3#2
+      {
+        \__ztool_rep_pre_wrap:w ##3 \s__ztool_rep_stop \__ztool_rep_unexp:w {##2}
+        ##1 #1 {##2} {}{}
+      }
+  }
+\cs_generate_variant:Nn \__ztool_srep_pre_def_aux:Nn { ce }
+
+\cs_new:Npn \__ztool_srep_pre_run_all:Nnnn #1#2#3#4
+  {
+    \__ztool_rep_unexp:w \__ztool_rep_exp:w
+      {
+        {
+          \if_false: { \fi:
+            #1 #1 {#4} {}{} #3 \s__ztool_rep_stop
+            \__ztool_rep_pre_done:w #2
+          }
+        }
+      }
+  }
+\cs_new:Npn \__ztool_srep_pre_run_once:Nnnn #1#2#3#4
+  {
+    \__ztool_rep_unexp:w \__ztool_rep_exp:w
+      {
+        {
+          \if_false: { \fi:
+            #1 \__ztool_rep_pre_once:w {#4} {}{} #3 \s__ztool_rep_stop
+            \__ztool_rep_pre_done:w #2
+          }
+        }
+      }
+  }
+\cs_generate_variant:Nn \__ztool_srep_pre_run_all:Nnnn { Nnee }
+\cs_generate_variant:Nn \__ztool_srep_pre_run_once:Nnnn { Nnee }
+\cs_new_protected:Npn \__ztool_srep_pre_bind_all:NNn #1#2#3
+  {
+    \cs_new:Npn #2 ##1##2
+      {
+        \__ztool_srep_pre_run_all:Nnee
+          #1 {#3} { \tl_to_str:n {##1} } { \tl_to_str:n {##2} }
+      }
+  }
+\cs_generate_variant:Nn \__ztool_srep_pre_bind_all:NNn { cNe }
+
+\cs_new_protected:Npn \__ztool_srep_pre_bind_once:NNn #1#2#3
+  {
+    \cs_new:Npn #2 ##1##2
+      {
+        \__ztool_srep_pre_run_once:Nnee
+          #1 {#3} { \tl_to_str:n {##1} } { \tl_to_str:n {##2} }
+      }
+  }
+\cs_generate_variant:Nn \__ztool_srep_pre_bind_once:NNn { cNe }
+
+\cs_new_protected:Npn \ztool_str_new_replace_all:Nn #1#2
+  {
+    \tl_if_empty:nTF {#2}
+      { \cs_new:Npn #1 ##1##2 { \tl_to_str:n {##1} } }
+      {
+        \__ztool_srep_pre_def_aux:ce
+          { __ztool_srep_pre_ \cs_to_str:N #1 :Nnw } { \tl_to_str:n {#2} }
+        \__ztool_srep_pre_bind_all:cNe
+          { __ztool_srep_pre_ \cs_to_str:N #1 :Nnw } #1 { \tl_to_str:n {#2} }
+      }
+  }
+
+\cs_new_protected:Npn \ztool_str_new_replace_once:Nn #1#2
+  {
+    \tl_if_empty:nTF {#2}
+      { \cs_new:Npn #1 ##1##2 { \tl_to_str:n {##1} } }
+      {
+        \__ztool_srep_pre_def_aux:ce
+          { __ztool_srep_pre_ \cs_to_str:N #1 :Nnw } { \tl_to_str:n {#2} }
+        \__ztool_srep_pre_bind_once:cNe
+          { __ztool_srep_pre_ \cs_to_str:N #1 :Nnw } #1 { \tl_to_str:n {#2} }
+      }
+  }
+
+% Zero-detokenize fast variants for callers whose inputs are already strings.
+\cs_new_protected:Npn \__ztool_srep_pre_bind_all_raw:NNn #1#2#3
+  {
+    \cs_new:Npn #2 ##1##2
+      {
+        \__ztool_rep_unexp:w \__ztool_rep_exp:w
+          {
+            {
+              \if_false: { \fi:
+                #1 #1 {##2} {}{} ##1 \s__ztool_rep_stop
+                \__ztool_rep_pre_done:w #3
+              }
+            }
+          }
+      }
+  }
+\cs_generate_variant:Nn \__ztool_srep_pre_bind_all_raw:NNn { cNe }
+
+\cs_new_protected:Npn \__ztool_srep_pre_bind_once_raw:NNn #1#2#3
+  {
+    \cs_new:Npn #2 ##1##2
+      {
+        \__ztool_rep_unexp:w \__ztool_rep_exp:w
+          {
+            {
+              \if_false: { \fi:
+                #1 \__ztool_rep_pre_once:w {##2} {}{} ##1 \s__ztool_rep_stop
+                \__ztool_rep_pre_done:w #3
+              }
+            }
+          }
+      }
+  }
+\cs_generate_variant:Nn \__ztool_srep_pre_bind_once_raw:NNn { cNe }
+
+\cs_new_protected:Npn \ztool_str_new_replace_all_raw:Nn #1#2
+  {
+    \tl_if_empty:nTF {#2}
+      { \cs_new:Npn #1 ##1##2 { \__ztool_rep_unexp:w {##1} } }
+      {
+        \__ztool_srep_pre_def_aux:ce
+          { __ztool_srep_pre_ \cs_to_str:N #1 :Nnw } { \tl_to_str:n {#2} }
+        \__ztool_srep_pre_bind_all_raw:cNe
+          { __ztool_srep_pre_ \cs_to_str:N #1 :Nnw } #1 { \tl_to_str:n {#2} }
+      }
+  }
+
+\cs_new_protected:Npn \ztool_str_new_replace_once_raw:Nn #1#2
+  {
+    \tl_if_empty:nTF {#2}
+      { \cs_new:Npn #1 ##1##2 { \__ztool_rep_unexp:w {##1} } }
+      {
+        \__ztool_srep_pre_def_aux:ce
+          { __ztool_srep_pre_ \cs_to_str:N #1 :Nnw } { \tl_to_str:n {#2} }
+        \__ztool_srep_pre_bind_once_raw:cNe
+          { __ztool_srep_pre_ \cs_to_str:N #1 :Nnw } #1 { \tl_to_str:n {#2} }
+      }
+  }
+
+\cs_generate_variant:Nn \ztool_str_replace_all:nnn { o, e, V, noo, nne, nee, eee, Vne, Vee }
+\cs_generate_variant:Nn \ztool_str_replace_once:nnn { o, e, V, noo, nee, eee }
+\cs_generate_variant:Nn \ztool_str_replace_cnt:nnnn { no, ne, nooo, neee, eeee }
+
+% Non-expandable bridge: string-replace a tl variable, then rescan under explicit catcode setup.
+\cs_new_protected:Npn \ztool_tl_replace_via_str:Nnnn #1#2#3#4
+  {
+    \str_set:Ne \l__ztool_srep_tmp_str
+      { \ztool_str_replace_all:Vnn #1 {#3} {#4} }
+    \tl_set_rescan:Nno #1 {#2} \l__ztool_srep_tmp_str
+  }
+\cs_generate_variant:Nn \ztool_tl_replace_via_str:Nnnn { Nnne, Nnee }

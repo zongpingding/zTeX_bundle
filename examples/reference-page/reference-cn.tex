@@ -1,0 +1,29 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuplayout{sides=twoside}
+\zsetuppdf{hyper=true}
+\title{引用与页面记录}\author{zTeX}\date{}
+\zsetupthm{share=true}
+\begin{document}
+\maketitle
+\section{类型与编号}\label{cn:section}
+\begin{theorem}\label{cn:theorem}
+定理与引理共用编号，但引用时仍显示各自的名称。
+\end{theorem}
+\begin{lemma}\label{cn:lemma}这是一个引理。\end{lemma}
+\begin{equation}\label{cn:equation} a^2+b^2=c^2 \end{equation}
+对象引用：\zref{cn:section,cn:theorem,cn:lemma,cn:equation}。
+\par 页面引用：\zpageref{cn:theorem,cn:lemma}，同页只显示一次。
+\par 不带链接：\zref*{cn:theorem,cn:lemma}。
+\section*{不编号的补充说明}\label{cn:star}
+无编号对象使用标题：\zref{cn:star}。
+\clearpage
+\setcounter{page}{1}
+\section{实际页面与显示页码}\label{cn:later}
+\zpagerecord{cn:position}
+这里把逻辑页码重设为 1，但它仍是后面的实际页面。
+\par 首页：\zpagerecordref{first}；封面：\zpagerecordref{cover}；末页：\zpagerecordref{last}。
+\par 当前位置的显示页码为 \zpagevalue{cn:position}{page-label}，
+实际页序号为 \zpagevalue{cn:position}{absolute-page}。
+\par 两个实际页面：\zpageref{cn:section,cn:later}。
+\end{document}

@@ -1,0 +1,472 @@
+% This is file 'ztex.pdfmanage-outline.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { pdfmanage } { outline }
+  { 2026/12/08 } { Native~single-pass~PDF~outline~tree~(bookmark~engine) }
+
+\int_new:N  \g__zpdf_bkm_count_int
+\int_new:N  \g__zpdf_bkm_depth_int
+\int_gset:Nn \g__zpdf_bkm_depth_int { 999 }
+\int_new:N  \g__zpdf_bkm_openlevel_int
+\int_gset:Nn \g__zpdf_bkm_openlevel_int { 999 }
+\int_new:N  \g__zpdf_bkm_last_level_int
+\bool_new:N \g__zpdf_bkm_open_bool
+\bool_gset_true:N \g__zpdf_bkm_open_bool
+\bool_new:N \g__zpdf_bkm_numbered_bool
+\bool_new:N \g__zpdf_bkm_styled_bool
+\bool_new:N \g__zpdf_bkm_keeplevel_bool
+\seq_new:N  \g__zpdf_bkm_stack_seq
+
+\int_new:N  \l__zpdf_bkm_level_int
+\int_new:N  \l__zpdf_bkm_rellevel_int
+\int_new:N  \l__zpdf_bkm_page_int
+\int_new:N  \l__zpdf_bkm_parent_int
+\int_new:N  \l__zpdf_bkm_prev_int
+\int_new:N  \l__zpdf_bkm_flags_int
+\int_new:N  \l__zpdf_bkm_sub_int
+\int_new:N  \l__zpdf_bkm_child_int
+\bool_new:N \l__zpdf_bkm_item_open_bool
+\bool_new:N \l__zpdf_bkm_open_set_bool
+\bool_new:N \l__zpdf_bkm_bold_bool
+\bool_new:N \l__zpdf_bkm_italic_bool
+\bool_new:N \l__zpdf_bkm_rel_set_bool
+\bool_new:N \l__zpdf_bkm_level_set_bool
+\bool_new:N \l__zpdf_bkm_startroot_bool
+\bool_new:N \l__zpdf_bkm_keep_bool
+\tl_new:N   \l__zpdf_bkm_color_tl
+\tl_new:N   \l__zpdf_bkm_rgb_tl
+\tl_new:N   \l__zpdf_bkm_dest_tl
+\tl_new:N   \l__zpdf_bkm_view_tl
+\tl_new:N   \l__zpdf_bkm_uri_tl
+\tl_new:N   \l__zpdf_bkm_rawaction_tl
+\tl_new:N   \l__zpdf_bkm_title_hex_tl
+\tl_new:N   \l__zpdf_bkm_dict_tl
+\tl_new:N   \l__zpdf_bkm_action_tl
+\str_new:N  \l__zpdf_bkm_uri_esc_str
+\tl_new:N   \l__zpdf_bkm_top_tl
+
+\ztex_keys_define:nn { pdf / bookmark }
+  {
+    open        .bool_gset:N = \g__zpdf_bkm_open_bool,
+    open        .default:n   = { true },
+    openlevel   .int_gset:N  = \g__zpdf_bkm_openlevel_int,
+    depth       .int_gset:N  = \g__zpdf_bkm_depth_int,
+    numbered    .bool_gset:N = \g__zpdf_bkm_numbered_bool,
+    numbered    .default:n   = { true },
+    styled      .bool_gset:N = \g__zpdf_bkm_styled_bool,
+    styled      .default:n   = { true },
+    keeplevel   .bool_gset:N = \g__zpdf_bkm_keeplevel_bool,
+    keeplevel   .default:n   = { true },
+    pagemode    .code:n      = { \__zpdf_set_pagemode:n { #1 } },
+    startatroot .code:n      = { \zpdf_outline_start_at_root: },
+    startatroot .value_forbidden:n = true,
+  }
+
+\ztex_keys_define:nn { pdf / bookmark / item }
+  {
+    level       .code:n      =
+      {
+        \int_set:Nn \l__zpdf_bkm_level_int { #1 }
+        \bool_set_true:N \l__zpdf_bkm_level_set_bool
+      },
+    rellevel    .code:n      =
+      {
+        \int_set:Nn \l__zpdf_bkm_rellevel_int { #1 }
+        \bool_set_true:N \l__zpdf_bkm_rel_set_bool
+      },
+    open        .choices:nn  = { true, false }
+      {
+        \str_if_eq:VnTF \l_keys_choice_tl { true }
+          { \bool_set_true:N \l__zpdf_bkm_item_open_bool }
+          { \bool_set_false:N \l__zpdf_bkm_item_open_bool }
+        \bool_set_true:N \l__zpdf_bkm_open_set_bool
+      },
+    open        .default:n   = { true },
+    bold        .bool_set:N  = \l__zpdf_bkm_bold_bool,
+    bold        .default:n   = { true },
+    italic      .bool_set:N  = \l__zpdf_bkm_italic_bool,
+    italic      .default:n   = { true },
+    color       .tl_set:N    = \l__zpdf_bkm_color_tl,
+    dest        .tl_set:N    = \l__zpdf_bkm_dest_tl,
+    page        .int_set:N   = \l__zpdf_bkm_page_int,
+    view        .tl_set:N    = \l__zpdf_bkm_view_tl,
+    uri         .tl_set:N    = \l__zpdf_bkm_uri_tl,
+    rawaction   .tl_set:N    = \l__zpdf_bkm_rawaction_tl,
+    startatroot .bool_set:N  = \l__zpdf_bkm_startroot_bool,
+    startatroot .default:n   = { true },
+    keeplevel   .bool_set:N  = \l__zpdf_bkm_keep_bool,
+    keeplevel   .default:n   = { true },
+  }
+
+\cs_new_protected:Npn \zpdf_outline_start_at_root:
+  { \seq_gclear:N \g__zpdf_bkm_stack_seq }
+
+\cs_new_protected:Npn \__zpdf_bkm_put:nnn #1#2#3
+  {
+    \tl_if_exist:cF { g__zpdf_bkm_node_ #1 / #2 _tl }
+      { \tl_new:c { g__zpdf_bkm_node_ #1 / #2 _tl } }
+    \tl_gset:ce { g__zpdf_bkm_node_ #1 / #2 _tl } { #3 }
+  }
+
+\cs_new:Npn \__zpdf_bkm_get:nn #1#2
+  {
+    \tl_if_exist:cT { g__zpdf_bkm_node_ #1 / #2 _tl }
+      { \tl_use:c { g__zpdf_bkm_node_ #1 / #2 _tl } }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_pop_to_parent:n #1
+  {
+    \seq_if_empty:NF \g__zpdf_bkm_stack_seq
+      {
+        \int_compare:nNnF
+          {
+            \__zpdf_bkm_get:nn
+              { \seq_item:Nn \g__zpdf_bkm_stack_seq { -1 } } { level }
+          }
+          < { #1 }
+          {
+            \seq_gpop_right:NN \g__zpdf_bkm_stack_seq \l__zpdf_bkm_top_tl
+            \__zpdf_bkm_pop_to_parent:n { #1 }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_link_node:nn #1#2
+  {
+    \__zpdf_bkm_pop_to_parent:n { #2 }
+    \seq_if_empty:NTF \g__zpdf_bkm_stack_seq
+      { \int_set:Nn \l__zpdf_bkm_parent_int { 0 } }
+      {
+        \int_set:Nn \l__zpdf_bkm_parent_int
+          { \seq_item:Nn \g__zpdf_bkm_stack_seq { -1 } }
+      }
+    \tl_set:Ne \l__zpdf_bkm_top_tl
+      { \__zpdf_bkm_get:nn { \int_use:N \l__zpdf_bkm_parent_int } { last } }
+    \int_set:Nn \l__zpdf_bkm_prev_int
+      { \tl_if_empty:NTF \l__zpdf_bkm_top_tl { 0 } { \l__zpdf_bkm_top_tl } }
+    \__zpdf_bkm_put:nnn { #1 } { parent } { \int_use:N \l__zpdf_bkm_parent_int }
+    \__zpdf_bkm_put:nnn { #1 } { prev }   { \int_use:N \l__zpdf_bkm_prev_int }
+    \__zpdf_bkm_put:nnn { #1 } { next }   { 0 }
+    \__zpdf_bkm_put:nnn { #1 } { first }  { 0 }
+    \__zpdf_bkm_put:nnn { #1 } { last }   { 0 }
+    \int_compare:nNnTF { \l__zpdf_bkm_prev_int } = { 0 }
+      {
+        \__zpdf_bkm_put:nnn
+          { \int_use:N \l__zpdf_bkm_parent_int } { first } { #1 }
+      }
+      { \__zpdf_bkm_put:nnn { \int_use:N \l__zpdf_bkm_prev_int } { next } { #1 } }
+    \__zpdf_bkm_put:nnn { \int_use:N \l__zpdf_bkm_parent_int } { last } { #1 }
+    \seq_gput_right:Ne \g__zpdf_bkm_stack_seq { #1 }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_build_uri_or_dest:
+  {
+    \tl_if_empty:NF \l__zpdf_bkm_uri_tl
+      {
+        \__zpdf_escape_uri:nN { \l__zpdf_bkm_uri_tl } \l__zpdf_bkm_uri_esc_str
+        \tl_set:Ne \l__zpdf_bkm_action_tl
+          { /A~<< /Type~/Action~/S~/URI~/URI~(\l__zpdf_bkm_uri_esc_str) >> }
+      }
+    \tl_if_empty:NT \l__zpdf_bkm_action_tl
+      {
+        \int_compare:nNnTF { \l__zpdf_bkm_page_int } > { 0 }
+          {
+            \tl_set:Ne \l__zpdf_bkm_action_tl
+              { /Dest~(page.\int_use:N \l__zpdf_bkm_page_int) }
+          }
+          {
+            \tl_if_empty:NF \l__zpdf_bkm_dest_tl
+              {
+                \tl_set:Ne \l__zpdf_bkm_action_tl
+                  { /Dest~(\tl_to_str:V \l__zpdf_bkm_dest_tl) }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_build_action:
+  {
+    \tl_clear:N \l__zpdf_bkm_action_tl
+    \tl_if_empty:NTF \l__zpdf_bkm_rawaction_tl
+      { \__zpdf_bkm_build_uri_or_dest: }
+      { \tl_set:Ne \l__zpdf_bkm_action_tl { /A~<< \l__zpdf_bkm_rawaction_tl >> } }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_record_style:n #1
+  {
+    \int_set:Nn \l__zpdf_bkm_flags_int
+      {
+        ( \bool_if:NTF \l__zpdf_bkm_italic_bool { 1 } { 0 } )
+        + ( \bool_if:NTF \l__zpdf_bkm_bold_bool { 2 } { 0 } )
+      }
+    \__zpdf_bkm_put:nnn { #1 } { flags } { \int_use:N \l__zpdf_bkm_flags_int }
+    \exp_args:NV \__zpdf_link_export_rgb:nN
+      \l__zpdf_bkm_color_tl \l__zpdf_bkm_rgb_tl
+    \__zpdf_bkm_put:nnn { #1 } { color } { \exp_not:V \l__zpdf_bkm_rgb_tl }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_record_open:nn #1#2
+  {
+    \__zpdf_bkm_put:nnn { #1 } { open }
+      {
+        \bool_if:NTF \l__zpdf_bkm_open_set_bool
+          { \bool_if:NTF \l__zpdf_bkm_item_open_bool { 1 } { 0 } }
+          {
+            \bool_lazy_and:nnTF
+              { \g__zpdf_bkm_open_bool }
+              { \int_compare_p:nNn { #2 } < { \g__zpdf_bkm_openlevel_int } }
+              { 1 } { 0 }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_record_node:nn #1#2
+  {
+    \int_compare:nNnF { #1 } > { \g__zpdf_bkm_depth_int }
+      {
+        \int_gincr:N \g__zpdf_bkm_count_int
+        \zpdf_pdfstring_encode:nN { #2 } \l__zpdf_bkm_title_hex_tl
+        \__zpdf_bkm_put:nnn { \int_use:N \g__zpdf_bkm_count_int }
+          { title } { \exp_not:V \l__zpdf_bkm_title_hex_tl }
+        \__zpdf_bkm_put:nnn { \int_use:N \g__zpdf_bkm_count_int }
+          { level } { #1 }
+        \__zpdf_bkm_record_open:nn { \int_use:N \g__zpdf_bkm_count_int } { #1 }
+        \__zpdf_bkm_build_action:
+        \__zpdf_bkm_put:nnn { \int_use:N \g__zpdf_bkm_count_int }
+          { action } { \exp_not:V \l__zpdf_bkm_action_tl }
+        \__zpdf_bkm_record_style:n { \int_use:N \g__zpdf_bkm_count_int }
+        \__zpdf_bkm_link_node:nn { \int_use:N \g__zpdf_bkm_count_int } { #1 }
+        \bool_if:NF \l__zpdf_bkm_keep_bool
+          { \int_gset:Nn \g__zpdf_bkm_last_level_int { #1 } }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_reset_item:
+  {
+    \bool_set_false:N \l__zpdf_bkm_level_set_bool
+    \bool_set_false:N \l__zpdf_bkm_rel_set_bool
+    \bool_set_false:N \l__zpdf_bkm_open_set_bool
+    \bool_set_false:N \l__zpdf_bkm_bold_bool
+    \bool_set_false:N \l__zpdf_bkm_italic_bool
+    \bool_set_false:N \l__zpdf_bkm_startroot_bool
+    \bool_set_eq:NN \l__zpdf_bkm_keep_bool \g__zpdf_bkm_keeplevel_bool
+    \int_zero:N \l__zpdf_bkm_page_int
+    \tl_clear:N \l__zpdf_bkm_color_tl
+    \tl_clear:N \l__zpdf_bkm_dest_tl
+    \tl_clear:N \l__zpdf_bkm_uri_tl
+    \tl_clear:N \l__zpdf_bkm_rawaction_tl
+  }
+
+\cs_new_protected:Npn \zpdf_outline_add:nnn #1#2#3
+  {
+    \bool_if:NT \g__zpdf_hyper_bool
+      {
+        \group_begin:
+          \__zpdf_bkm_reset_item:
+          \tl_set:Ne \l__zpdf_bkm_dest_tl { \tl_to_str:e { #3 } }
+          \__zpdf_bkm_record_node:nn { #1 } { #2 }
+        \group_end:
+      }
+  }
+\cs_generate_variant:Nn \zpdf_outline_add:nnn { ene, eee, nne }
+
+\cs_new_protected:Npn \__zpdf_bkm_resolve_user_target:
+  {
+    \bool_if:NTF \l__zpdf_bkm_rel_set_bool
+      {
+        \int_set:Nn \l__zpdf_bkm_level_int
+          { \g__zpdf_bkm_last_level_int + \l__zpdf_bkm_rellevel_int }
+      }
+      {
+        \bool_if:NF \l__zpdf_bkm_level_set_bool
+          { \int_set_eq:NN \l__zpdf_bkm_level_int \g__zpdf_bkm_last_level_int }
+      }
+    \bool_lazy_all:nT
+      {
+        { \tl_if_empty_p:N \l__zpdf_bkm_dest_tl }
+        { \tl_if_empty_p:N \l__zpdf_bkm_uri_tl }
+        { \tl_if_empty_p:N \l__zpdf_bkm_rawaction_tl }
+        { \int_compare_p:nNn { \l__zpdf_bkm_page_int } = { 0 } }
+      }
+      {
+        \MakeLinkTarget [ zbookmark ] { }
+        \tl_set:Ne \l__zpdf_bkm_dest_tl { \use:c { @currentHref } }
+      }
+  }
+
+\cs_new_protected:Npn \zpdf_outline_user_add:nn #1#2
+  {
+    \bool_if:NT \g__zpdf_hyper_bool
+      {
+        \group_begin:
+          \__zpdf_bkm_reset_item:
+          \ztex_keys_set:nn { pdf / bookmark / item } { #1 }
+          \bool_if:NT \l__zpdf_bkm_startroot_bool
+            { \zpdf_outline_start_at_root: }
+          \__zpdf_bkm_resolve_user_target:
+          \__zpdf_bkm_record_node:nn { \int_use:N \l__zpdf_bkm_level_int } { #2 }
+        \group_end:
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_compute_counts:
+  {
+    \int_step_inline:nnnn { \g__zpdf_bkm_count_int } { -1 } { 0 }
+      {
+        \int_zero:N \l__zpdf_bkm_sub_int
+        \int_set:Nn \l__zpdf_bkm_child_int { \__zpdf_bkm_get:nn { ##1 } { first } }
+        \int_while_do:nNnn { \l__zpdf_bkm_child_int } > { 0 }
+          {
+            \int_incr:N \l__zpdf_bkm_sub_int
+            \int_compare:nNnT
+              { \__zpdf_bkm_get:nn { \int_use:N \l__zpdf_bkm_child_int } { open } }
+              = { 1 }
+              {
+                \int_add:Nn \l__zpdf_bkm_sub_int
+                  {
+                    \__zpdf_bkm_get:nn
+                      { \int_use:N \l__zpdf_bkm_child_int } { subcount }
+                  }
+              }
+            \int_set:Nn \l__zpdf_bkm_child_int
+              { \__zpdf_bkm_get:nn { \int_use:N \l__zpdf_bkm_child_int } { next } }
+          }
+        \__zpdf_bkm_put:nnn { ##1 } { subcount } { \int_use:N \l__zpdf_bkm_sub_int }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_append_siblings:n #1
+  {
+    \int_compare:nNnT { \__zpdf_bkm_get:nn { #1 } { prev } } > { 0 }
+      {
+        \tl_put_right:Ne \l__zpdf_bkm_dict_tl
+          {
+            \c_space_tl /Prev~\pdf_object_ref_indexed:nn { zpdf/bkm }
+              { \__zpdf_bkm_get:nn { #1 } { prev } }
+          }
+      }
+    \int_compare:nNnT { \__zpdf_bkm_get:nn { #1 } { next } } > { 0 }
+      {
+        \tl_put_right:Ne \l__zpdf_bkm_dict_tl
+          {
+            \c_space_tl /Next~\pdf_object_ref_indexed:nn { zpdf/bkm }
+              { \__zpdf_bkm_get:nn { #1 } { next } }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_append_children:n #1
+  {
+    \int_compare:nNnT { \__zpdf_bkm_get:nn { #1 } { first } } > { 0 }
+      {
+        \tl_put_right:Ne \l__zpdf_bkm_dict_tl
+          {
+            \c_space_tl /First~\pdf_object_ref_indexed:nn { zpdf/bkm }
+              { \__zpdf_bkm_get:nn { #1 } { first } }
+            \c_space_tl /Last~\pdf_object_ref_indexed:nn { zpdf/bkm }
+              { \__zpdf_bkm_get:nn { #1 } { last } }
+            \c_space_tl /Count~
+            \int_compare:nNnTF { \__zpdf_bkm_get:nn { #1 } { open } } = { 1 }
+              { \__zpdf_bkm_get:nn { #1 } { subcount } }
+              { -\__zpdf_bkm_get:nn { #1 } { subcount } }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_append_style:n #1
+  {
+    \bool_if:NT \g__zpdf_bkm_styled_bool
+      {
+        \int_compare:nNnT { \__zpdf_bkm_get:nn { #1 } { flags } } > { 0 }
+          {
+            \tl_put_right:Ne \l__zpdf_bkm_dict_tl
+              { \c_space_tl /F~\__zpdf_bkm_get:nn { #1 } { flags } }
+          }
+        \tl_set:Ne \l__zpdf_bkm_rgb_tl { \__zpdf_bkm_get:nn { #1 } { color } }
+        \tl_if_empty:NF \l__zpdf_bkm_rgb_tl
+          {
+            \tl_put_right:Ne \l__zpdf_bkm_dict_tl
+              { \c_space_tl /C~[\l__zpdf_bkm_rgb_tl] }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_write_one:n #1
+  {
+    \tl_set:Ne \l__zpdf_bkm_dict_tl
+      {
+        /Title~\__zpdf_bkm_get:nn { #1 } { title }
+        \c_space_tl /Parent~
+        \int_compare:nNnTF { \__zpdf_bkm_get:nn { #1 } { parent } } = { 0 }
+          { \pdf_object_ref:n { zpdf/outlines } }
+          {
+            \pdf_object_ref_indexed:nn { zpdf/bkm }
+              { \__zpdf_bkm_get:nn { #1 } { parent } }
+          }
+      }
+    \__zpdf_bkm_append_siblings:n { #1 }
+    \__zpdf_bkm_append_children:n { #1 }
+    \tl_put_right:Ne \l__zpdf_bkm_dict_tl
+      { \c_space_tl \__zpdf_bkm_get:nn { #1 } { action } }
+    \__zpdf_bkm_append_style:n { #1 }
+    \exp_args:NnnnV \pdf_object_write_indexed:nnnn
+      { zpdf/bkm } { #1 } { dict } \l__zpdf_bkm_dict_tl
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_write_root:
+  {
+    \tl_set:Ne \l__zpdf_bkm_dict_tl
+      {
+        /Type~/Outlines
+        \c_space_tl /First~\pdf_object_ref_indexed:nn { zpdf/bkm }
+          { \__zpdf_bkm_get:nn { 0 } { first } }
+        \c_space_tl /Last~\pdf_object_ref_indexed:nn { zpdf/bkm }
+          { \__zpdf_bkm_get:nn { 0 } { last } }
+        \c_space_tl /Count~\__zpdf_bkm_get:nn { 0 } { subcount }
+      }
+    \exp_args:NnnV \pdf_object_write:nnn
+      { zpdf/outlines } { dict } \l__zpdf_bkm_dict_tl
+  }
+
+\cs_new_protected:Npn \__zpdf_bkm_flush:
+  {
+    \bool_lazy_and:nnT
+      { \g__zpdf_active_bool }
+      { \int_compare_p:nNn { \g__zpdf_bkm_count_int } > { 0 } }
+      {
+        \cs_if_exist:NT \pdf_object_new_indexed:nn
+          {
+            \__zpdf_bkm_compute_counts:
+            \pdf_object_new:n { zpdf/outlines }
+            \int_step_inline:nnn { 1 } { \g__zpdf_bkm_count_int }
+              { \pdf_object_new_indexed:nn { zpdf/bkm } { ##1 } }
+            \__zpdf_bkm_write_root:
+            \int_step_inline:nnn { 1 } { \g__zpdf_bkm_count_int }
+              { \__zpdf_bkm_write_one:n { ##1 } }
+            \pdfmanagement_add:nne { Catalog } { Outlines }
+              { \pdf_object_ref:n { zpdf/outlines } }
+            \str_if_empty:NT \g__zpdf_pagemode_str
+              { \pdfmanagement_add:nnn { Catalog } { PageMode } { /UseOutlines } }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_outline_activate:
+  {
+    \__zpdf_bkm_put:nnn { 0 } { first } { 0 }
+    \__zpdf_bkm_put:nnn { 0 } { last }  { 0 }
+    \hook_gput_code:nnn { shipout / lastpage } { ztex/pdfmanage/outlines }
+      { \__zpdf_bkm_flush: }
+  }

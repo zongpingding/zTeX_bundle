@@ -1,0 +1,121 @@
+% This is file 'ztex.class-thm-math.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztex.class-thm-math.tex}{2026/12/02}{1.3}
+  {Shared~standard~mathematical~theorem~environments~for~zTeX~classes}
+
+\ztex_thm_create:nn { theorem }
+  {
+    axiom, definition, theorem, lemma,
+    corollary, proposition, remark,
+  }
+\ztex_thm_create:nn { proof }
+  {
+    proof, exercise, example, solution, problem,
+  }
+
+\ztex_thm_name_set:nn { en }
+  {
+    axiom       = Axiom,
+    definition  = Definition,
+    theorem     = Theorem,
+    lemma       = Lemma,
+    corollary   = Corollary,
+    proposition = Proposition,
+    remark      = Remark,
+    proof       = Proof,
+    exercise    = Exercise,
+    example     = Example,
+    solution    = Solution,
+    problem     = Problem,
+  }
+\ztex_thm_name_set:nn { cn }
+  {
+    axiom       = 公理,
+    definition  = 定义,
+    theorem     = 定理,
+    lemma       = 引理,
+    corollary   = 推论,
+    proposition = 命题,
+    remark      = 注记,
+    proof       = 证明,
+    exercise    = 练习,
+    example     = 示例,
+    solution    = 解,
+    problem     = 问题,
+  }
+\ztex_thm_name_set:nn { fr }
+  {
+    axiom       = Axiome,
+    definition  = D\'efinition,
+    theorem     = Th\'eor\`eme,
+    lemma       = Lemme,
+    corollary   = Corollaire,
+    proposition = Proposition,
+    remark      = Remarque,
+    proof       = Preuve,
+    exercise    = Exercice,
+    example     = Exemple,
+    solution    = Solution,
+    problem     = Probl\`eme,
+  }
+\__zthm_sync_name_prop:
+
+\keyval_parse:nnn { \use_none:n }
+  { \zcolor_register_slot:nnn { thm } }
+  {
+    axiom       = black,
+    definition  = black,
+    theorem     = black,
+    lemma       = black,
+    corollary   = black,
+    proposition = black,
+    remark      = black,
+    proof       = black,
+    exercise    = black,
+    example     = black,
+    solution    = black,
+    problem     = black,
+  }
+
+\prop_gset_from_keyval:Nn \g_ztex_thm_toc_symbols_prop
+  {
+    axiom       = { \textbf{A}\; },
+    definition  = { \textbf{D}\; },
+    theorem     = { \textbf{T}\; },
+    lemma       = { \textbf{L}\; },
+    corollary   = { \textbf{C}\; },
+    proposition = { \textbf{P}\; },
+    remark      = { \textbf{R}\; },
+  }
+
+\zthm_set_plurals:n
+  {
+    axiom       = Axioms,
+    definition  = Definitions,
+    theorem     = Theorems,
+    lemma       = Lemmas,
+    corollary   = Corollaries,
+    proposition = Propositions,
+    remark      = Remarks,
+    proof       = Proofs,
+    exercise    = Exercises,
+    example     = Examples,
+    solution    = Solutions,
+    problem     = Problems,
+  }
+
+\clist_map_inline:nn { theorem, algorithm, glossary, index, lstlisting }
+  { \ztoc_define_special_line:nnn { #1 } { ltx } { } }

@@ -1,0 +1,288 @@
+\ProvidesExplFile{ztool.zdraw-frontend.tex}{2026/11/18}{2.1.0}{Braced~drawing~syntax}
+
+% Input is always bounded by the argument of \zdraw. Never expand the path
+% stream: only coordinate values and keys are evaluated at their own boundary.
+\tl_new:N \l__zdraw_front_input_tl
+\tl_new:N \l__zdraw_front_head_tl
+\tl_new:N \l__zdraw_front_item_tl
+\tl_new:N \l__zdraw_front_curve_tl
+\tl_new:N \l__zdraw_front_text_keys_tl
+\tl_new:N \l__zdraw_front_shape_tl
+\seq_new:N \l__zdraw_front_pair_seq
+\bool_new:N \l__zdraw_front_valid_bool
+\bool_new:N \l__zdraw_front_point_bool
+\clist_map_inline:nn {x,y,current_x,current_y,start_x,start_y,rx,ry}
+  {\dim_new:c {l__zdraw_front_#1_dim}}
+\fp_new:N \l__zdraw_front_start_fp
+\fp_new:N \l__zdraw_front_end_fp
+
+\msg_new:nnn {zdraw}{syntax}
+  {Invalid~drawing~syntax:~#1.~The~current~command~is~discarded.}
+\keys_define:nn {zdraw/front-circle}
+  {
+    radius .code:n=
+      {\__zdraw_front_value:nN {#1}\l__zdraw_front_rx_dim
+       \dim_set_eq:NN \l__zdraw_front_ry_dim \l__zdraw_front_rx_dim},
+    unknown .code:n={\__zdraw_front_fail:n {unknown~circle~option}},
+  }
+\keys_define:nn {zdraw/front-ellipse}
+  {
+    x-radius .code:n={\__zdraw_front_value:nN {#1}\l__zdraw_front_rx_dim},
+    y-radius .code:n={\__zdraw_front_value:nN {#1}\l__zdraw_front_ry_dim},
+    unknown .code:n={\__zdraw_front_fail:n {unknown~ellipse~option}},
+  }
+\keys_define:nn {zdraw/front-arc}
+  {
+    radius .code:n=
+      {\__zdraw_front_value:nN {#1}\l__zdraw_front_rx_dim
+       \dim_set_eq:NN \l__zdraw_front_ry_dim \l__zdraw_front_rx_dim},
+    start .fp_set:N=\l__zdraw_front_start_fp,
+    end .fp_set:N=\l__zdraw_front_end_fp,
+    unknown .code:n={\__zdraw_front_fail:n {unknown~arc~option}},
+  }
+
+\NewDocumentCommand \zdrawstyle {mm}{\zdraw_style_new:nn {#1}{#2}}
+\NewDocumentEnvironment {zdrawscope}{O{}}
+  {\zdraw_scope_begin:n {#1}}{\zdraw_scope_end:}
+\NewDocumentCommand \zdraw {O{}+m}
+  {
+    \group_begin:
+    \bool_if:NTF \l__zdraw_active_bool
+      {
+        \zdraw_set:n {#1}
+        \zdraw_path_clear:
+        \bool_set_true:N \l__zdraw_front_valid_bool
+        \bool_set_false:N \l__zdraw_front_point_bool
+        \tl_set:Nn \l__zdraw_front_input_tl {#2}
+        \__zdraw_front_scan:
+        \bool_if:NT \l__zdraw_front_valid_bool {\zdraw_path_use:n {}}
+      }
+      {\msg_error:nn {zdraw}{context}}
+    \group_end:
+  }
+\NewDocumentCommand \zdrawsave {sO{}m+m}
+  {
+    \group_begin:
+    \zdraw_set:n {#2}\zdraw_path_clear:
+    \bool_set_eq:NN \l__zdraw_front_valid_bool \l__zdraw_active_bool
+    \bool_if:NF \l__zdraw_active_bool {\msg_error:nn {zdraw}{context}}
+    \bool_set_false:N \l__zdraw_front_point_bool
+    \tl_set:Nn \l__zdraw_front_input_tl {#4}\__zdraw_front_scan:
+    \bool_if:NTF \l__zdraw_front_valid_bool
+      {\__zdraw_named_id:nN {#3}\l__zdraw_named_id_tl
+       \use:e {\group_end:
+         \IfBooleanTF {#1}{\exp_not:N \tl_gset:cn}{\exp_not:N \tl_set:cn}
+         {l__zdraw_named_\l__zdraw_named_id_tl _tl}{\exp_not:V \l__zdraw_path_tl}}}
+      {\group_end:}
+  }
+\NewDocumentCommand \zdrawuse {O{}m}
+  {\group_begin:
+   \prop_get:NnNTF \g__zdraw_named_ids_prop {#2}\l__zdraw_named_id_tl
+     {\cs_if_exist:cTF {l__zdraw_named_\l__zdraw_named_id_tl _tl}
+       {\exp_args:Nc \zdraw_path_use_saved:Nn {l__zdraw_named_\l__zdraw_named_id_tl _tl}{#1}}
+       {\msg_error:nnn {zdraw}{saved-path}{#2}}}
+     {\msg_error:nnn {zdraw}{saved-path}{#2}}
+   \group_end:}
+\NewDocumentCommand \zdrawtext {O{}r()+m}
+  {
+    \group_begin:
+    % Remove only the coordinate option; content keys are evaluated once by
+    % the existing placement operation, independently of path style keys.
+    \keys_set_known:nnN {zdraw/coordinate}{#1}\l__zdraw_front_text_keys_tl
+    \bool_set_true:N \l__zdraw_front_valid_bool
+    \__zdraw_front_pair:n {#2}
+    \bool_if:NT \l__zdraw_front_valid_bool
+      {\exp_args:NnnV \zdraw_put_dim:nnnn
+        {\l__zdraw_front_x_dim}{\l__zdraw_front_y_dim}
+        \l__zdraw_front_text_keys_tl {#3}}
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__zdraw_front_fail:n #1
+  {
+    \bool_if:NT \l__zdraw_front_valid_bool
+      {\msg_error:nnn {zdraw}{syntax}{#1}}
+    \bool_set_false:N \l__zdraw_front_valid_bool
+    \tl_clear:N \l__zdraw_front_input_tl
+  }
+\cs_new_protected:Npn \__zdraw_front_trim:
+  {\tl_trim_spaces:N \l__zdraw_front_input_tl}
+\cs_new_protected:Npn \__zdraw_front_expect:n #1
+  {
+    \bool_if:NT \l__zdraw_front_valid_bool
+      {
+        \__zdraw_front_trim:
+        \tl_set:Ne \l__zdraw_front_head_tl
+          {\tl_range:Nnn \l__zdraw_front_input_tl {1}{\tl_count:n {#1}}}
+        \tl_if_eq:NnTF \l__zdraw_front_head_tl {#1}
+          {\tl_set:Ne \l__zdraw_front_input_tl
+            {\tl_range:Nnn \l__zdraw_front_input_tl {\tl_count:n {#1}+1}{-1}}}
+          {\__zdraw_front_fail:n {expected~\tl_to_str:n {#1}}}
+      }
+  }
+\cs_new_protected:Npn \__zdraw_front_scan:
+  {
+    \__zdraw_front_trim:
+    \tl_if_empty:NF \l__zdraw_front_input_tl
+      {
+        \tl_set:Ne \l__zdraw_front_head_tl {\tl_head:N \l__zdraw_front_input_tl}
+        \str_case:VnF \l__zdraw_front_head_tl
+          {
+            {(}{\__zdraw_front_coordinate:
+                \bool_if:NT \l__zdraw_front_valid_bool {\__zdraw_front_move:}}
+            {-}{\__zdraw_front_line:}
+            {.}{\__zdraw_front_curve:}
+            {c}{\__zdraw_front_c:}
+            {r}{\__zdraw_front_rectangle:}
+            {e}{\__zdraw_front_shape:n {ellipse}}
+            {a}{\__zdraw_front_shape:n {arc}}
+          }
+          {\__zdraw_front_fail:n {expected~a~point~or~path~operation}}
+        \__zdraw_front_scan:
+      }
+  }
+% Delimited scans are guarded inside the bounded input. Braces protect
+% parentheses/commas within arithmetic expressions; they are not expanded.
+\cs_new_protected:Npn \__zdraw_front_coordinate:
+  {
+    \bool_if:NT \l__zdraw_front_valid_bool
+      {
+        \__zdraw_front_trim:
+        \tl_if_head_eq_meaning:VNTF \l__zdraw_front_input_tl (
+          {
+            \tl_if_in:VnTF \l__zdraw_front_input_tl {)}
+              {\exp_after:wN \__zdraw_front_coordinate:w \l__zdraw_front_input_tl \q_stop}
+              {\__zdraw_front_fail:n {missing~closing~parenthesis}}
+          }
+          {\__zdraw_front_fail:n {expected~a~coordinate~pair}}
+      }
+  }
+\cs_new_protected:Npn \__zdraw_front_coordinate:w (#1)#2\q_stop
+  {\tl_set:Nn \l__zdraw_front_input_tl {#2}\__zdraw_front_pair:n {#1}}
+\cs_new_protected:Npn \__zdraw_front_pair:n #1
+  {
+    \seq_set_split:Nnn \l__zdraw_front_pair_seq {,}{#1}
+    \int_compare:nNnTF {\seq_count:N \l__zdraw_front_pair_seq}={2}
+      {
+        \seq_pop_left:NN \l__zdraw_front_pair_seq \l__zdraw_front_item_tl
+        \exp_args:NV \__zdraw_front_value:nN \l__zdraw_front_item_tl \l__zdraw_front_x_dim
+        \seq_pop_left:NN \l__zdraw_front_pair_seq \l__zdraw_front_item_tl
+        \exp_args:NV \__zdraw_front_value:nN \l__zdraw_front_item_tl \l__zdraw_front_y_dim
+      }
+      {\__zdraw_front_fail:n {a~coordinate~needs~two~components}}
+  }
+\cs_new_protected:Npn \__zdraw_front_value:nN #1#2
+  {
+    \bool_if:NTF \l__zdraw_dimension_bool
+      {\dim_set:Nn #2 {#1}}
+      {\dim_set:Nn #2 {\fp_to_dim:n {(#1)*\l__zdraw_unit_fp}}}
+  }
+\cs_new_protected:Npn \__zdraw_front_move:
+  {
+    \zdraw_path_moveto_dim:nn {\l__zdraw_front_x_dim}{\l__zdraw_front_y_dim}
+    \dim_set_eq:NN \l__zdraw_front_start_x_dim \l__zdraw_front_x_dim
+    \dim_set_eq:NN \l__zdraw_front_start_y_dim \l__zdraw_front_y_dim
+    \__zdraw_front_current:
+    \bool_set_true:N \l__zdraw_front_point_bool
+  }
+\cs_new_protected:Npn \__zdraw_front_current:
+  {
+    \dim_set_eq:NN \l__zdraw_front_current_x_dim \l__zdraw_front_x_dim
+    \dim_set_eq:NN \l__zdraw_front_current_y_dim \l__zdraw_front_y_dim
+  }
+\cs_new_protected:Npn \__zdraw_front_require_point:
+  {\bool_if:NF \l__zdraw_front_point_bool
+    {\__zdraw_front_fail:n {this~operation~needs~a~new~starting~point}}}
+\cs_new_protected:Npn \__zdraw_front_line:
+  {
+    \__zdraw_front_expect:n {--}
+    \__zdraw_front_require_point:
+    \__zdraw_front_trim:
+    \tl_if_head_eq_meaning:VNTF \l__zdraw_front_input_tl c
+      {\__zdraw_front_close:}
+      {\__zdraw_front_coordinate:
+       \bool_if:NT \l__zdraw_front_valid_bool
+         {\zdraw_path_lineto_dim:nn {\l__zdraw_front_x_dim}{\l__zdraw_front_y_dim}
+          \__zdraw_front_current:}}
+  }
+\cs_new_protected:Npn \__zdraw_front_curve:
+  {
+    \__zdraw_front_require_point:
+    \__zdraw_front_expect:n {..}
+    \__zdraw_front_expect:n {controls}
+    \tl_clear:N \l__zdraw_front_curve_tl
+    \__zdraw_front_coordinate:\__zdraw_front_curve_point:
+    \__zdraw_front_expect:n {and}
+    \__zdraw_front_coordinate:\__zdraw_front_curve_point:
+    \__zdraw_front_expect:n {..}
+    \__zdraw_front_coordinate:\__zdraw_front_curve_point:
+    \bool_if:NT \l__zdraw_front_valid_bool
+      {\exp_after:wN \zdraw_path_curveto_dim:nnnnnn \l__zdraw_front_curve_tl
+       \__zdraw_front_current:}
+  }
+\cs_new_protected:Npn \__zdraw_front_curve_point:
+  {\tl_put_right:Ne \l__zdraw_front_curve_tl
+    {{\dim_use:N \l__zdraw_front_x_dim}{\dim_use:N \l__zdraw_front_y_dim}}}
+\cs_new_protected:Npn \__zdraw_front_c:
+  {
+    \tl_set:Ne \l__zdraw_front_head_tl {\tl_range:Nnn \l__zdraw_front_input_tl {1}{2}}
+    \tl_if_eq:NnTF \l__zdraw_front_head_tl {cy}
+      {\__zdraw_front_close:}{\__zdraw_front_shape:n {circle}}
+  }
+\cs_new_protected:Npn \__zdraw_front_close:
+  {
+    \__zdraw_front_require_point:
+    \__zdraw_front_expect:n {cycle}
+    \bool_if:NT \l__zdraw_front_valid_bool
+      {\zdraw_path_close:
+       \dim_set_eq:NN \l__zdraw_front_current_x_dim \l__zdraw_front_start_x_dim
+       \dim_set_eq:NN \l__zdraw_front_current_y_dim \l__zdraw_front_start_y_dim}
+  }
+\cs_new_protected:Npn \__zdraw_front_rectangle:
+  {
+    \__zdraw_front_require_point:
+    \__zdraw_front_expect:n {rectangle}
+    \__zdraw_front_coordinate:
+    \bool_if:NT \l__zdraw_front_valid_bool
+      {\zdraw_path_rectangle:nnnn
+        {\dim_to_fp:n {\l__zdraw_front_current_x_dim}/\l__zdraw_unit_fp}
+        {\dim_to_fp:n {\l__zdraw_front_current_y_dim}/\l__zdraw_unit_fp}
+        {\dim_to_fp:n {\l__zdraw_front_x_dim}/\l__zdraw_unit_fp}
+        {\dim_to_fp:n {\l__zdraw_front_y_dim}/\l__zdraw_unit_fp}
+       \bool_set_false:N \l__zdraw_front_point_bool}
+  }
+\cs_new_protected:Npn \__zdraw_front_shape:n #1
+  {
+    \tl_set:Nn \l__zdraw_front_shape_tl {#1}
+    \__zdraw_front_require_point:
+    \__zdraw_front_expect:n {#1}
+    \dim_set_eq:NN \l__zdraw_front_rx_dim \l__zdraw_unit_dim
+    \dim_set_eq:NN \l__zdraw_front_ry_dim \l__zdraw_unit_dim
+    \str_if_eq:nnT {#1}{ellipse}
+      {\dim_set:Nn \l__zdraw_front_ry_dim {.5\l__zdraw_unit_dim}}
+    \fp_zero:N \l__zdraw_front_start_fp
+    \fp_set:Nn \l__zdraw_front_end_fp {90}
+    \__zdraw_front_trim:
+    \tl_if_head_eq_meaning:VNT \l__zdraw_front_input_tl [
+      {\tl_if_in:VnTF \l__zdraw_front_input_tl {]}
+        {\exp_after:wN \__zdraw_front_options:w \l__zdraw_front_input_tl \q_stop}
+        {\__zdraw_front_fail:n {missing~closing~shape~bracket}}}
+    \str_if_eq:nnF {#1}{arc}
+      {\fp_zero:N \l__zdraw_front_start_fp \fp_set:Nn \l__zdraw_front_end_fp {360}}
+    \str_if_eq:nnT {#1}{circle}
+      {\dim_set_eq:NN \l__zdraw_front_ry_dim \l__zdraw_front_rx_dim}
+    \bool_if:NT \l__zdraw_front_valid_bool
+      {
+        \zdraw_path_ellipse_arc:nnnnnn
+          {\dim_to_fp:n {\l__zdraw_front_current_x_dim}/\l__zdraw_unit_fp}
+          {\dim_to_fp:n {\l__zdraw_front_current_y_dim}/\l__zdraw_unit_fp}
+          {\dim_to_fp:n {\l__zdraw_front_rx_dim}/\l__zdraw_unit_fp}
+          {\dim_to_fp:n {\l__zdraw_front_ry_dim}/\l__zdraw_unit_fp}
+          {\l__zdraw_front_start_fp}{\l__zdraw_front_end_fp}
+        \str_if_eq:nnF {#1}{arc}{\zdraw_path_close:}
+        \bool_set_false:N \l__zdraw_front_point_bool
+      }
+  }
+\cs_new_protected:Npn \__zdraw_front_options:w [#1]#2\q_stop
+  {\tl_set:Nn \l__zdraw_front_input_tl {#2}
+   \exp_args:Ne \keys_set:nn {zdraw/front-\l__zdraw_front_shape_tl}{#1}}

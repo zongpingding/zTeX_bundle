@@ -1,0 +1,31 @@
+% This is file 'ztex.class-pagestyle-native.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztex.class-pagestyle-native.tex}{2026/12/02}{1.3}
+  {Shared~ztex-native~page~style~for~zTeX~classes}
+
+\zdefinepagestyle { ztex-native }
+  {
+    inner-head = \thepage,
+    outer-head = \zpageheadnav,
+    head-format = \normalsize,
+    head-rule-width = .4pt,
+  }
+\zsetuppagestyle { plain.ztex-native }
+  {
+    outer-foot = {},
+    center-foot = \thepage,
+    foot-format = \normalsize,
+  }

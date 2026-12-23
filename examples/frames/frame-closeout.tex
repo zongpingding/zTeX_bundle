@@ -1,0 +1,96 @@
+% Current repository runtime; build with scripts/build-frame-examples.py.
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=170mm,paper-height=195mm,margin=18mm,head-height=17pt}
+\pagestyle{plain}
+\NewMarkClass{export-review}
+\newsavebox\ExportReviewBox
+\ExplSyntaxOn
+\NewDocumentCommand\ReviewLines{mm}
+  {\int_step_inline:nn{#2}{\noindent\textbf{#1~##1}\quad
+     这段正文用于检查实际的跨栏、跨页和前后衔接。内容只排版一次，
+     候选不会执行装饰、释放脚注或提前更新页眉。\par\smallskip}}
+\NewDocumentCommand\ReviewNote{}
+  {\color{blue}\sffamily
+   \int_step_inline:nn{16}{\noindent 长注~##1：普通脚注与框内页注使用整页正文宽度，
+     原节点继续保留颜色、字体、标签和链接位置。\par}}
+\ExplSyntaxOff
+\zdefinepagestyle{exportreview}{
+  head-format=\small,
+  foot-format=\scriptsize,
+  head-inner-width=.45\textwidth,
+  head-outer-width=fill,
+  head-rule-width=.4pt,
+  inner-head={\small 封闭盒子：显式交接对照},
+  outer-head={\small\FirstMark{export-review}\,至\,\LastMark{export-review}},
+  center-foot={\thepage}
+}
+\begin{document}
+\section*{多栏收尾：外框包住整个栏区}
+这里使用新的流式 \texttt{zframecolumns}。框从当前页面的余量开始，
+跨页时按 first / middle / last 绘制；内部仍允许整体不可拆的原生框。
+已有通栏前文带普通脚注\footnote{这是进入多栏前已经挂起的普通页注。}。
+\begin{zframecolumns}[style=open,padding=5pt,rule-color=teal,background=teal!3]{2}
+\zsetupcolumns{align=ragged}
+\noindent 外框中的普通脚注\footnote{\ReviewNote}与框内 page 注共用整页预算。\par
+\ReviewLines{外框正文}{16}
+\begin{zframed}[style=leftbar,padding=3pt,rule-color=orange]
+这是一段不可拆的原生内框；外层跨页不拆开它。
+\end{zframed}
+\ReviewLines{外框续文}{10}
+\end{zframecolumns}
+外框已经结束，下面恢复普通单栏正文与原生脚注\footnote{返回普通正文后的脚注。}。
+\clearpage
+\section*{星号三栏与末段平衡参数}
+\texttt{zframecolumns*} 保持末页不平衡；宽度和对齐仍由 frame 配置决定。
+\begin{zframecolumns*}[style=leftbar,padding=4pt,width=.96\linewidth,align=right]{3}
+\zsetupcolumns{align=ragged}
+\ReviewLines{三栏}{10}
+\end{zframecolumns*}
+\clearpage
+\section*{最小行数与自然末栏}
+普通多栏不需要私有 enable 调用。下列短栏的最小行数设为 10，
+末栏 badness 阈值设为 0，让过松的末栏在自然高度结束。\par
+\begin{zcolumns}[min-rows=10,final-badness=0]{2}
+\noindent 第一行。\par 第二行。\par 第三行。\par 第四行。\par
+第五行。\par 第六行。\par 第七行。\par 第八行。\par
+\end{zcolumns}
+参数的作用域在这里结束。
+\clearpage
+\pagestyle{exportreview}
+\section*{对照一：没有使用 export}
+\InsertMark{export-review}{原有正文}
+这一例把 label、mark 和 page 脚注放在封闭盒子的深处。
+label 的延迟写入通常仍会随盒子输出；深层 mark 和脚注行关联不会自动暴露给外层切分器。
+缺失关联时只能有限保留注文，某些退化路径会诊断；不能把“最终没有丢文字”理解为关联正确。
+\begin{zframed}[footnote-placement=page,footnote-numbering=document,rule-color=gray]
+\ReviewLines{盒子前文}{2}
+\global\setbox\ExportReviewBox=\vbox{\hsize=.85\linewidth
+  \noindent\textbf{相同的封闭盒内文字。}\label{plain-opaque}
+  \InsertMark{export-review}{盒内起点}
+  这里有一条脚注\footnote{盒内脚注：应与实际盒子所在页面关联。\label{plain-opaque-note}}。
+  \par 内层末段。\InsertMark{export-review}{盒内终点}\par}
+\noindent\usebox{\ExportReviewBox}\par
+\ReviewLines{盒子后文}{13}
+\end{zframed}
+盒内标签记录第~\pageref{plain-opaque}~页，脚注正文位于第~\pageref{plain-opaque-note}~页。请查看盒子所在页的页眉及脚注归属。
+\clearpage
+\section*{对照二：使用 export}
+\InsertMark{export-review}{原有正文}
+只把显式辅助命令加入同样的盒内内容，并在实际放置时交接记录。
+登记时冻结 mark 的原生展开结果及脚注编号，实际放置才释放关联与注文；不提前记录物理页码。
+\begin{zframed}[footnote-placement=page,footnote-numbering=document,rule-color=teal]
+\ReviewLines{盒子前文}{2}
+\begin{zframeboxcapture}{review:opaque}
+\global\setbox\ExportReviewBox=\vbox{\hsize=.85\linewidth
+  \noindent\textbf{相同的封闭盒内文字。}\zframeboxlabel{export-opaque}
+  \zframeboxmark{export-review}{盒内起点}
+  这里有一条脚注\zframeboxfootnote{盒内脚注：应与实际盒子所在页面关联。\label{export-opaque-note}}。
+  \par 内层末段。\zframeboxmark{export-review}{盒内终点}\par}
+\end{zframeboxcapture}
+\noindent\zframeboxuse{review:opaque}{\usebox{\ExportReviewBox}}\par
+\ReviewLines{盒子后文}{13}
+\end{zframed}
+盒内标签记录第~\pageref{export-opaque}~页，脚注正文位于第~\pageref{export-opaque-note}~页。请比较首次 / 末次页眉标记、引注页的脚注和标签链接位置。
+\end{document}

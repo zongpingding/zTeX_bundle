@@ -1,0 +1,50 @@
+% This is file 'ztex.library.index.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_library:nnn { index } { 2026/12/09 }
+  { Native~multi-index~library~with~zcolumns~and~pdfmanage~integration }
+\ztex_require_deps:n
+  {
+    module  = { log, cmd, color, lang, columns, page, pdfmanage, sect },
+    disable = { makeidx, imakeidx, indextools, multind, splitidx },
+  }
+
+\zcolor_register_slot:nnn { index } { letter }
+  { \zcolor_use:n { primary } }
+\zcolor_register_slot:nnn { index } { mark }
+  { \zcolor_use:n { muted } }
+
+\zlang_define:nn { en }
+  { dict = { index-see = see, index-seealso = { see~also } } }
+\zlang_define:nn { cn }
+  { dict = { index-see = 参见, index-seealso = 另见 } }
+\zlang_define:nn { fr }
+  { dict = { index-see = voir, index-seealso = { voir~aussi } } }
+
+\zlog_define:nnn { index } { empty-name }
+  { Index~name~cannot~be~empty. }
+\zlog_define:nnn { index } { undefined-index }
+  { Undefined~index~'#1'.~Declare~it~first~with~\string\zdefineindex. }
+\zlog_define:nnn { index } { run-manual }
+  { Remember~to~run~'#1'~and~recompile~LaTeX. }
+\zlog_define:nnn { index } { after-index-rerun }
+  { Index~'#1'~uses~after-index=true;~rerun~LaTeX~to~update. }
+\zlog_define:nnn { index } { missing-ind }
+  { Index~output~file~'#1.ind'~not~found~yet;~skipping~input. }
+
+\ztex_code_input:n { library/index/ztex.index-config.tex }
+\ztex_code_input:n { library/index/ztex.index-write.tex }
+\ztex_code_input:n { library/index/ztex.index-run.tex }
+\ztex_code_input:n { library/index/ztex.index-print.tex }

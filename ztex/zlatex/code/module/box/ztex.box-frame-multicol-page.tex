@@ -1,0 +1,343 @@
+% This is file 'ztex.box-frame-multicol-page.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-multicol-page }
+  { 2026/11/14 } { Private~multicol~whole-page~notes }
+% The host owns page-note sources across logical frame boundaries. Existing
+% page/source and note/start records keep their meaning; no new mark class.
+\int_new:N \g__zframe_mcf_page_committed_int
+\int_new:N \g__zframe_mcf_page_scan_int
+\box_new:N \g__zframe_mcf_page_piece_box
+\box_new:N \g__zframe_mcf_page_tail_box
+\int_new:N \l__zframe_mcf_page_eligible_int
+\int_new:N \l__zframe_mcf_page_piece_int
+\int_new:N \l__zframe_mcf_page_last_start_int
+\box_new:N \g__zframe_mcf_page_pending_box
+\box_new:N \l__zframe_mcf_page_material_box
+\box_new:N \l__zframe_mcf_page_scan_box
+\box_new:N \l__zframe_mcf_page_discard_box
+\box_new:N \l__zframe_mcf_page_piece_box
+\box_new:N \l__zframe_mcf_page_tail_box
+\dim_new:N \l__zframe_mcf_page_width_dim
+\dim_new:N \l__zframe_mcf_page_gap_dim
+\dim_new:N \l__zframe_mcf_page_budget_dim
+\dim_new:N \l__zframe_mcf_page_low_dim
+\dim_new:N \l__zframe_mcf_page_high_dim
+\dim_new:N \l__zframe_mcf_page_mid_dim
+\dim_new:N \l__zframe_mcf_page_max_dim
+\bool_new:N \l__zframe_mcf_page_valid_bool
+\bool_new:N \l__zframe_mcf_page_progress_bool
+\bool_new:N \l__zframe_mcf_page_saved_oversize_bool
+\dim_new:N \l__zframe_mcf_page_selected_dim
+\tl_new:N \l__zframe_mcf_page_mark_tl
+\tl_new:N \l__zframe_mcf_page_pieces_tl
+\zlog_define:nnn { box } { frame-multicol-page-space }
+  { No~legal~whole-page~footnote~and~body~candidate~fits~this~multicol~page. }
+
+% Native prepare calls this only after the prefix has been taken by the
+% output routine. These notes are already eligible on that physical page;
+% they have no new source marker and must never be typeset a second time.
+\cs_new_protected:Npn \__zframe_mcf_pending_footnotes:
+  {
+    \box_if_empty:NF \footins
+      {
+        \vbox_gset:Nn \g__zframe_mcf_page_pending_box
+          { \vbox_unpack_drop:N \g__zframe_mcf_page_pending_box
+            \vbox_unpack_drop:N \footins }
+      }
+  }
+
+% Ordinary notes retain the document counter/formatter. Their text uses
+% the same immutable page-note sources and source-line association as a
+% frame note, so balancing cannot separate them from their actual markers.
+\cs_new_protected:Npn \__zframe_mcf_ordinary_note:nn #1#2
+  {
+    \group_begin:
+      \str_set:Nn \l__zframe_footnotes_str {keep}
+      \bool_if:NT \l__zframe_columns_bool
+        {\str_set_eq:NN\l__zframe_footnotes_str\l__zframe_columns_policy_str}
+      \str_set:Nn \l__zframe_note_placement_str {page}
+      \dim_set_eq:NN \l__zframe_page_width_dim \l__zframe_mcf_page_width_dim
+      \cs_set_eq:NN \__zframe_document_note_number: \thefootnote
+      \__zframe_note_document_context:
+      \__zframe_note:nn {#1}{#2}
+    \group_end:
+  }
+
+% Fragment mode balances body and note slices in its own compositor; frame
+% mode balances in put. A deferred PAGE source has detached whole-page notes
+% and must balance its BODY here too, once per adopted physical piece.
+\cs_new_eq:NN \__zframe_mcf_page_original_prepare:n \__zframe_deferred_notes_prepare:n
+\cs_set_protected:Npn \__zframe_deferred_notes_prepare:n #1
+  {
+    \str_if_eq:VnT \l__zframe_note_placement_str {page}
+      { \__zframe_color_balance:NN \l__zframe_piece_box \l__zframe_tail_color_tl }
+    \__zframe_mcf_page_original_prepare:n {#1}
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_page_prepare:
+  {
+    \seq_if_empty:NF \g__zframe_page_boxes_seq
+      { \zlog_fatal:nn { box } { frame-multicol-page-space } }
+    \int_gzero:N \g__zframe_mcf_page_committed_int
+    % Native multicol scales insertion parameters for its artificial
+    % collection page. This host releases only selected whole-page notes.
+    \divide\skip\footins\col@number
+    \divide\count\footins\col@number
+    \dim_set:Nn \l__zframe_mcf_page_width_dim {\textwidth}
+    \dim_set:Nn \l__zframe_mcf_page_gap_dim {\skip\footins}
+    \cs_set_eq:NN \__mc_update_page_structures: \__zframe_mcf_page_marks:
+    \cs_set_eq:NN \__zframe_page_save: \__zframe_mcf_page_save:
+    \cs_set_eq:NN \__zframe_page_restore: \__zframe_mcf_page_restore:
+  }
+
+% Native multicol keeps column regions independent of the shared insertion.
+% Include adopted footins in the PAGE aggregate only, at the same one actual
+% update point. Trial scans do not call this native output callback.
+\cs_new_protected:Npn \__zframe_mcf_page_marks:
+  {
+    \mark_update_structure_from_material:nn {page}
+      {
+        \vbox_unpack:N \partial@page
+        \process@cols\mult@firstbox {\unvcopy\count@}
+        \vbox_unpack:N \mult@rightbox
+        \vbox_unpack:N \footins
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_page_end:
+  {
+    \bool_if:nT
+      { !\box_if_empty_p:N \g__zframe_mcf_page_pending_box
+        || \int_compare_p:n {\g__zframe_mcf_page_committed_int != \seq_count:N \g__zframe_page_boxes_seq} }
+      { \zlog_fatal:nn { box } { frame-multicol-page-space } }
+    \seq_gclear:N \g__zframe_page_boxes_seq
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_page_save:
+  {
+    \bool_set_false:N \l__zframe_page_owner_bool
+    \bool_set_false:N \l__zframe_frame_finished_bool
+    \seq_clear:N \l__zframe_page_boxes_seq
+    \tl_set:Nn \l__zframe_page_owner_tl {multicol}
+    \dim_set_eq:NN \l__zframe_page_width_dim \l__zframe_mcf_page_width_dim
+    \int_set:Nn \l__zframe_page_begin_int {\seq_count:N \g__zframe_page_boxes_seq}
+    \int_set_eq:NN \l__zframe_page_end_int \l__zframe_page_begin_int
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_page_restore:
+  { \int_set:Nn \l__zframe_page_end_int {\seq_count:N \g__zframe_page_boxes_seq} }
+
+% Inspect copied vertical nodes only. In particular do not evaluate a
+% rendered frame, call its decoration, or update any registered mark region.
+\cs_new_protected:Npn \__zframe_mcf_page_scan:N #1
+  {
+    \group_begin:
+      \box_set_eq:NN \l__zframe_mcf_page_scan_box #1
+      \splittopskip=0pt \splitmaxdepth=0pt \vbadness=10000 \vfuzz=\maxdimen
+      \vbox_set_split_to_ht:NNn
+        \l__zframe_mcf_page_discard_box \l__zframe_mcf_page_scan_box {\c_max_dim}
+      \tl_set:Ne \l__zframe_mcf_page_mark_tl
+        {\tex_splitbotmarks:D \g__zframe_page_source_marks}
+      \tl_if_empty:NF \l__zframe_mcf_page_mark_tl
+        { \int_gset:Nn \g__zframe_mcf_page_scan_int {\l__zframe_mcf_page_mark_tl} }
+      \tl_if_empty:NT \l__zframe_mcf_page_mark_tl {\int_gzero:N \g__zframe_mcf_page_scan_int}
+    \group_end:
+    \int_set:Nn \l__zframe_mcf_page_eligible_int
+      {\int_max:nn {\l__zframe_mcf_page_eligible_int}{\g__zframe_mcf_page_scan_int}}
+  }
+
+\cs_new_eq:NN \__zframe_mcf_page_ranges_trial:n \__zframe_mcf_trial:n
+\cs_set_protected:Npn \__zframe_mcf_trial:n #1
+  {
+    \__zframe_mcf_page_ranges_trial:n {#1}
+    \bool_if:nTF
+      { \seq_if_empty_p:N \g__zframe_page_boxes_seq
+        && \box_if_empty_p:N \g__zframe_mcf_page_pending_box }
+      { \bool_set_true:N \l__zframe_mcf_page_valid_bool
+        \box_clear:N \l__zframe_mcf_page_piece_box
+        \box_clear:N \l__zframe_mcf_page_tail_box }
+      { \__zframe_mcf_page_check: }
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_page_check:
+  {
+    \int_set_eq:NN \l__zframe_mcf_page_eligible_int \g__zframe_mcf_page_committed_int
+    \group_begin:
+      % Candidate actions refer to copied ordinary ranges or accepted plan
+      % pieces. Rebind them to inspection, never to rendering or execution.
+      \cs_set_protected:Npn \__zframe_mcf_ordinary:n ##1
+        { \exp_args:Nc \__zframe_mcf_page_scan:N {##1} }
+      \cs_set_protected:Npn \__zframe_mcf_frame:nn ##1##2
+        {
+          \int_zero:N \l__zframe_mcf_page_piece_int
+          \cs_set_protected:Npn \__zframe_deferred_piece:nnn ####1####2####3
+            {
+              \int_incr:N \l__zframe_mcf_page_piece_int
+              \int_compare:nNnT {\l__zframe_mcf_page_piece_int}={##2}
+                { \exp_args:Nc \__zframe_mcf_page_scan:N {####1} }
+            }
+          \prop_get:NnN \g__zframe_deferred_plan_pieces_prop
+            {##1} \l__zframe_mcf_page_pieces_tl
+          \l__zframe_mcf_page_pieces_tl
+        }
+      \prop_map_inline:Nn \l__zframe_mcf_columns_prop {##2}
+      \int_gset_eq:NN \g__zframe_mcf_page_scan_int \l__zframe_mcf_page_eligible_int
+    \group_end:
+    \int_set_eq:NN \l__zframe_mcf_page_eligible_int \g__zframe_mcf_page_scan_int
+    \box_clear:N \l__zframe_mcf_page_material_box
+    \bool_if:nT
+      { !\box_if_empty_p:N \g__zframe_mcf_page_pending_box
+        || \int_compare_p:n {\l__zframe_mcf_page_eligible_int>\g__zframe_mcf_page_committed_int} }
+      {
+        \vbox_set:Nn \l__zframe_mcf_page_material_box
+          {
+            \vbox_unpack:N \g__zframe_mcf_page_pending_box
+            \int_step_inline:nnn {\g__zframe_mcf_page_committed_int+1}
+              {\l__zframe_mcf_page_eligible_int}
+              { \vbox_unpack:c {\seq_item:Nn \g__zframe_page_boxes_seq {##1}} }
+          }
+      }
+    \box_clear:N \l__zframe_mcf_page_piece_box
+    \box_clear:N \l__zframe_mcf_page_tail_box
+    \bool_set_true:N \l__zframe_mcf_page_valid_bool
+    \box_if_empty:NF \l__zframe_mcf_page_material_box
+      { \__zframe_mcf_page_cut: }
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_page_cut:
+  {
+    \dim_set:Nn \l__zframe_mcf_page_budget_dim
+      { \dim_min:nn {\dimen\footins}
+          {\l__zframe_mcf_capacity_dim-\l__zframe_mcf_height_dim
+            -\l__zframe_mcf_page_gap_dim} }
+    \bool_set_false:N \l__zframe_mcf_page_valid_bool
+    \dim_compare:nNnT {\l__zframe_mcf_page_budget_dim}>{0pt}
+      {
+        \box_set_eq:NN \l__zframe_mcf_page_tail_box \l__zframe_mcf_page_material_box
+        \group_begin:
+          \splittopskip=\footnotesep \splitmaxdepth=0pt
+          \vbadness=10000 \vfuzz=\maxdimen
+          \vbox_set_split_to_ht:NNn \l__zframe_mcf_page_piece_box
+            \l__zframe_mcf_page_tail_box {\l__zframe_mcf_page_budget_dim}
+          \tl_set:Ne \l__zframe_mcf_page_mark_tl
+            {\tex_splitbotmarks:D \g__zframe_note_start_marks}
+          \int_gzero:N \g__zframe_mcf_page_scan_int
+          \tl_if_empty:NF \l__zframe_mcf_page_mark_tl
+            { \int_gset:Nn \g__zframe_mcf_page_scan_int
+                {\exp_after:wN \__zframe_note_record_index:nn \l__zframe_mcf_page_mark_tl} }
+          \box_gset_eq:NN \g__zframe_mcf_page_piece_box \l__zframe_mcf_page_piece_box
+          \box_gset_eq:NN \g__zframe_mcf_page_tail_box \l__zframe_mcf_page_tail_box
+        \group_end:
+        \int_set_eq:NN \l__zframe_mcf_page_last_start_int \g__zframe_mcf_page_scan_int
+        \vbox_set:Nn \l__zframe_mcf_page_piece_box {\vbox_unpack_drop:N \g__zframe_mcf_page_piece_box}
+        \box_set_eq:NN \l__zframe_mcf_page_tail_box \g__zframe_mcf_page_tail_box
+        \box_gclear:N \g__zframe_mcf_page_tail_box
+        % A final backend pop / delayed write is not a continuation page.
+        % Keep these zero-height nodes with the last actual note lines.
+        \dim_compare:nNnT {\box_ht_plus_dp:N \l__zframe_mcf_page_tail_box}={0pt}
+          {
+            \vbox_set:Nn \l__zframe_mcf_page_piece_box
+              { \vbox_unpack_drop:N \l__zframe_mcf_page_piece_box
+                \vbox_unpack_drop:N \l__zframe_mcf_page_tail_box }
+            \box_clear:N \l__zframe_mcf_page_tail_box
+          }
+        \bool_set:Nn \l__zframe_mcf_page_valid_bool
+          {
+            \dim_compare_p:nNn {\box_ht_plus_dp:N \l__zframe_mcf_page_piece_box}>{0pt}
+            && \dim_compare_p:n
+              {\box_ht_plus_dp:N \l__zframe_mcf_page_piece_box<=\l__zframe_mcf_page_budget_dim}
+            && (\int_compare_p:n {\l__zframe_mcf_page_eligible_int=\g__zframe_mcf_page_committed_int}
+              || \int_compare_p:n {\l__zframe_mcf_page_last_start_int>=\l__zframe_mcf_page_eligible_int})
+          }
+      }
+  }
+
+% Find a shared legal body height. An already-started long note first gets
+% its available insertion capacity; new note starts constrain the body cut.
+% Bisection is bounded and every rejected range plan is explicitly cancelled.
+\cs_new_protected:Npn \__zframe_mcf_page_select:
+  {
+    \bool_set_eq:NN \l__zframe_mcf_page_saved_oversize_bool \l__zframe_mcf_allow_oversize_bool
+    \bool_if:nT
+      { !\box_if_empty_p:N \g__zframe_mcf_page_pending_box
+        || \int_compare_p:n
+          {\seq_count:N \g__zframe_page_boxes_seq>\g__zframe_mcf_page_committed_int} }
+      { \bool_set_false:N \l__zframe_mcf_allow_oversize_bool }
+    \dim_set_eq:NN \l__zframe_mcf_page_max_dim \l__zframe_mcf_capacity_dim
+    \box_if_empty:NF \g__zframe_mcf_page_pending_box
+      {
+        \dim_sub:Nn \l__zframe_mcf_page_max_dim
+          {\l__zframe_mcf_page_gap_dim+\dim_min:nn
+            {\box_ht_plus_dp:N \g__zframe_mcf_page_pending_box}{\dimen\footins}}
+        \dim_set:Nn \l__zframe_mcf_page_max_dim
+          {\dim_max:nn {0pt}{\l__zframe_mcf_page_max_dim}}
+      }
+    \__zframe_mcf_trial:n {\l__zframe_mcf_page_max_dim}
+    \bool_if:NF \l__zframe_mcf_page_valid_bool
+      {
+        \__zframe_mcf_cancel:
+        \bool_set_false:N \l__zframe_mcf_allow_oversize_bool
+        \dim_zero:N \l__zframe_mcf_page_low_dim
+        \dim_set_eq:NN \l__zframe_mcf_page_high_dim \l__zframe_mcf_page_max_dim
+        \int_step_inline:nn {24}
+          {
+            \dim_set:Nn \l__zframe_mcf_page_mid_dim
+              {\l__zframe_mcf_page_low_dim+(\l__zframe_mcf_page_high_dim-\l__zframe_mcf_page_low_dim)/2}
+            \__zframe_mcf_trial:n {\l__zframe_mcf_page_mid_dim}
+            \bool_if:NTF \l__zframe_mcf_page_valid_bool
+              { \dim_set_eq:NN \l__zframe_mcf_page_low_dim \l__zframe_mcf_page_mid_dim }
+              { \dim_set_eq:NN \l__zframe_mcf_page_high_dim \l__zframe_mcf_page_mid_dim }
+            \__zframe_mcf_cancel:
+          }
+        \__zframe_mcf_trial:n {\l__zframe_mcf_page_low_dim}
+      }
+    \bool_set_eq:NN \l__zframe_mcf_allow_oversize_bool \l__zframe_mcf_page_saved_oversize_bool
+    \dim_set_eq:NN \l__zframe_mcf_page_selected_dim \l__zframe_mcf_height_dim
+  }
+
+% No candidate may ship an unbounded succession of empty pages. Ordinary
+% prefix material, a real accepted range, a consumed explicit boundary or a
+% nonempty note slice counts as progress. A pre-existing full-width prefix
+% may use the current page before retrying at the next full page height.
+\cs_new_protected:Npn \__zframe_mcf_page_progress:
+  {
+    \bool_set:Nn \l__zframe_mcf_page_progress_bool
+      { \seq_if_empty_p:N \g__zframe_mcf_records_seq
+        || \dim_compare_p:nNn {\box_ht_plus_dp:N \l__zframe_mcf_page_piece_box}>{0pt}
+        || \dim_compare_p:nNn {\box_ht_plus_dp:N \partial@page}>{0pt} }
+    \tl_if_eq:NNF \g__zframe_mcf_records_seq \l__zframe_mcf_work_seq
+      { \bool_set_true:N \l__zframe_mcf_page_progress_bool }
+    \prop_map_inline:Nn \l__zframe_mcf_columns_prop
+      { \tl_if_empty:nF {##2} {\bool_set_true:N \l__zframe_mcf_page_progress_bool} }
+    \bool_if:NF \l__zframe_mcf_page_progress_bool
+      { \zlog_fatal:nn { box } { frame-multicol-stalled } }
+  }
+
+\cs_new_protected:Npn \__zframe_mcf_page_commit:
+  {
+    \bool_if:NF \l__zframe_mcf_page_valid_bool
+      { \zlog_fatal:nn { box } { frame-multicol-page-space } }
+    \int_step_inline:nnn {\g__zframe_mcf_page_committed_int+1}
+      {\l__zframe_mcf_page_eligible_int}
+      {
+        \tl_set:Ne \l_tmpa_tl {\seq_item:Nn \g__zframe_page_boxes_seq {##1}}
+        \box_gclear:c {\l_tmpa_tl}
+        \seq_gput_right:NV \g__zframe_free_note_boxes_seq \l_tmpa_tl
+      }
+    \int_gset_eq:NN \g__zframe_mcf_page_committed_int \l__zframe_mcf_page_eligible_int
+    \box_gset_eq:NN \g__zframe_mcf_page_pending_box \l__zframe_mcf_page_tail_box
+    \box_gset_eq:NN \footins \l__zframe_mcf_page_piece_box
+  }

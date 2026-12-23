@@ -1,0 +1,420 @@
+% This is file 'ztex.module.float.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_module:nnn { float } { 2026/11/27 }
+  { Float~environments,~placement~parameters,~and~captions }
+\ztex_require_deps:n
+  {
+    module = { log, counter, lang, pdfmanage, ref, sect },
+  }
+
+\tl_new:N \g__zfloat_default_fps_tl
+\tl_gset:Nn \g__zfloat_default_fps_tl { tbp }
+\int_new:N \g__zfloat_next_ftype_int
+\int_gset:Nn \g__zfloat_next_ftype_int { 1 }
+\seq_new:N \g__zfloat_types_seq
+\prop_new:N \g__zfloat_ftype_prop
+\prop_new:N \g__zfloat_name_en_prop
+\prop_new:N \g__zfloat_name_cn_prop
+\prop_new:N \g__zfloat_name_fr_prop
+\tl_new:N \l__zfloat_tmp_tl
+
+\tl_new:N \l__zfloat_def_fps_tl
+\tl_new:N \l__zfloat_def_ext_tl
+\tl_new:N \l__zfloat_def_en_tl
+\tl_new:N \l__zfloat_def_cn_tl
+\tl_new:N \l__zfloat_def_fr_tl
+\tl_new:N \l__zfloat_def_plural_en_tl
+\tl_new:N \l__zfloat_def_plural_cn_tl
+\tl_new:N \l__zfloat_def_plural_fr_tl
+\tl_new:N \l__zfloat_def_within_tl
+\tl_new:N \l__zfloat_def_level_tl
+\tl_new:N \l__zfloat_def_listcmd_tl
+\int_new:N \l__zfloat_def_ftype_int
+
+\prop_new:N \l__zfloat_caption_styles_prop
+\tl_new:N \l__zfloat_caption_style_tl
+\bool_new:N \g__zfloat_caption_live_bool
+\hook_new_with_args:nn { zfloat / caption / text / before } { 3 }
+\hook_new_with_args:nn { zfloat / caption / text / after } { 3 }
+
+\zlog_define:nnn { float } { wrong-caption-type }
+  { Caption~type~'#1'~is~not~permitted;~use~'figure',~'table',~etc.~instead. }
+\zlog_define:nnn { float } { caption-style-class }
+  { Unknown~caption~class~'#1'. }
+
+\skip_if_exist:NF \abovecaptionskip { \skip_new:N \abovecaptionskip }
+\skip_if_exist:NF \belowcaptionskip { \skip_new:N \belowcaptionskip }
+\cs_new_protected:Npn \__zfloat_init_params:
+  {
+    \setcounter { topnumber } { 2 }
+    \setcounter { bottomnumber } { 1 }
+    \setcounter { totalnumber } { 3 }
+    \setcounter { dbltopnumber } { 2 }
+    \cs_gset:Npn \topfraction { .7 }
+    \cs_gset:Npn \bottomfraction { .3 }
+    \cs_gset:Npn \textfraction { .2 }
+    \cs_gset:Npn \floatpagefraction { .5 }
+    \cs_gset:Npn \dbltopfraction { .7 }
+    \cs_gset:Npn \dblfloatpagefraction { .5 }
+    \skip_gset:Nn \floatsep { 12pt plus 2pt minus 4pt }
+    \skip_gset:Nn \textfloatsep { 20pt plus 2pt minus 4pt }
+    \skip_gset:Nn \intextsep { 14pt plus 4pt minus 4pt }
+    \skip_gset:Nn \dblfloatsep { 14pt plus 2pt minus 4pt }
+    \skip_gset:Nn \dbltextfloatsep { 20pt plus 2pt minus 4pt }
+    \skip_gset:Nn \@fptop { 0pt plus 1fil }
+    \skip_gset:Nn \@fpsep { 10pt plus 2fil }
+    \skip_gset:Nn \@fpbot { 0pt plus 1fil }
+    \skip_gset:Nn \@dblfptop { 0pt plus 1fil }
+    \skip_gset:Nn \@dblfpsep { 10pt plus 2fil }
+    \skip_gset:Nn \@dblfpbot { 0pt plus 1fil }
+    \skip_gset:Nn \abovecaptionskip { 10pt }
+    \skip_gset:Nn \belowcaptionskip { 0pt }
+  }
+\__zfloat_init_params:
+
+\ztex_keys_define:nn { float }
+  {
+    top-number          .code:n = { \setcounter { topnumber } { #1 } },
+    bottom-number       .code:n = { \setcounter { bottomnumber } { #1 } },
+    total-number        .code:n = { \setcounter { totalnumber } { #1 } },
+    dbl-top-number      .code:n = { \setcounter { dbltopnumber } { #1 } },
+    top-fraction        .code:n = { \cs_gset:Npn \topfraction { #1 } },
+    bottom-fraction     .code:n = { \cs_gset:Npn \bottomfraction { #1 } },
+    text-fraction       .code:n = { \cs_gset:Npn \textfraction { #1 } },
+    float-page-fraction .code:n = { \cs_gset:Npn \floatpagefraction { #1 } },
+    dbl-top-fraction    .code:n = { \cs_gset:Npn \dbltopfraction { #1 } },
+    dbl-float-page-fraction .code:n =
+      { \cs_gset:Npn \dblfloatpagefraction { #1 } },
+    float-sep           .skip_gset:N = \floatsep,
+    text-float-sep      .skip_gset:N = \textfloatsep,
+    in-text-sep         .skip_gset:N = \intextsep,
+    dbl-float-sep       .skip_gset:N = \dblfloatsep,
+    dbl-text-float-sep  .skip_gset:N = \dbltextfloatsep,
+    above-caption-skip  .skip_gset:N = \abovecaptionskip,
+    below-caption-skip  .skip_gset:N = \belowcaptionskip,
+    default-placement   .tl_gset:N   = \g__zfloat_default_fps_tl,
+  }
+
+\NewDocumentCommand \zsetupfloat { m }
+  { \ztex_keys_set:nn { float } { #1 } }
+
+\ztex_keys_define:nn { float / define }
+  {
+    placement .tl_set:N = \l__zfloat_def_fps_tl,
+    ext       .tl_set:N = \l__zfloat_def_ext_tl,
+    name-en   .tl_set:N = \l__zfloat_def_en_tl,
+    name-cn   .tl_set:N = \l__zfloat_def_cn_tl,
+    name-fr   .tl_set:N = \l__zfloat_def_fr_tl,
+    plural-en .tl_set:N = \l__zfloat_def_plural_en_tl,
+    plural-cn .tl_set:N = \l__zfloat_def_plural_cn_tl,
+    plural-fr .tl_set:N = \l__zfloat_def_plural_fr_tl,
+    within    .tl_set:N = \l__zfloat_def_within_tl,
+    toc-level .tl_set:N = \l__zfloat_def_level_tl,
+    list-cmd  .tl_set:N = \l__zfloat_def_listcmd_tl,
+  }
+
+\cs_new_protected:Npn \__zfloat_sync_one_name:n #1
+  {
+    \str_case:VnF \g__ztex_lang_str
+      {
+        { cn } { \prop_get:NnN \g__zfloat_name_cn_prop { #1 } \l__zfloat_tmp_tl }
+        { fr } { \prop_get:NnN \g__zfloat_name_fr_prop { #1 } \l__zfloat_tmp_tl }
+      }
+      { \prop_get:NnN \g__zfloat_name_en_prop { #1 } \l__zfloat_tmp_tl }
+    \exp_args:Nce \cs_gset_nopar:Npn { #1name }
+      { \exp_not:V \l__zfloat_tmp_tl }
+  }
+
+\cs_new_protected:Npn \__zfloat_sync_names:
+  { \seq_map_function:NN \g__zfloat_types_seq \__zfloat_sync_one_name:n }
+
+\hook_gput_code:nnn { ztex / lang / after } { ztex/float/lang }
+  { \__zfloat_sync_names: }
+
+\cs_new_protected:Npn \__zfloat_prepare_defaults:n #1
+  {
+    \tl_set_eq:NN \l__zfloat_def_fps_tl \g__zfloat_default_fps_tl
+    \tl_set:Nn \l__zfloat_def_ext_tl { lo#1 }
+    \tl_set:Nn \l__zfloat_def_en_tl { #1 }
+    \tl_clear:N \l__zfloat_def_cn_tl
+    \tl_clear:N \l__zfloat_def_fr_tl
+    \tl_clear:N \l__zfloat_def_plural_en_tl
+    \tl_clear:N \l__zfloat_def_plural_cn_tl
+    \tl_clear:N \l__zfloat_def_plural_fr_tl
+    \tl_clear:N \l__zfloat_def_within_tl
+    \tl_set:Nn \l__zfloat_def_level_tl { 3 }
+    \tl_clear:N \l__zfloat_def_listcmd_tl
+  }
+
+\cs_new_protected:Npn \__zfloat_finish_def_names:
+  {
+    \tl_if_empty:NT \l__zfloat_def_cn_tl
+      { \tl_set_eq:NN \l__zfloat_def_cn_tl \l__zfloat_def_en_tl }
+    \tl_if_empty:NT \l__zfloat_def_plural_en_tl
+      { \tl_set:Ne \l__zfloat_def_plural_en_tl { \l__zfloat_def_en_tl s } }
+    \tl_if_empty:NT \l__zfloat_def_fr_tl
+      { \tl_set_eq:NN \l__zfloat_def_fr_tl \l__zfloat_def_en_tl }
+    \tl_if_empty:NT \l__zfloat_def_plural_cn_tl
+      { \tl_set_eq:NN \l__zfloat_def_plural_cn_tl \l__zfloat_def_cn_tl }
+    \tl_if_empty:NT \l__zfloat_def_plural_fr_tl
+      { \tl_set:Ne \l__zfloat_def_plural_fr_tl { \l__zfloat_def_fr_tl s } }
+  }
+
+\cs_new_protected:Npn \__zfloat_assign_ftype:n #1
+  {
+    \prop_get:NnNTF \g__zfloat_ftype_prop { #1 } \l__zfloat_tmp_tl
+      { \int_set:NV \l__zfloat_def_ftype_int \l__zfloat_tmp_tl }
+      {
+        \int_set_eq:NN \l__zfloat_def_ftype_int \g__zfloat_next_ftype_int
+        \prop_gput:Nne \g__zfloat_ftype_prop { #1 }
+          { \int_use:N \l__zfloat_def_ftype_int }
+        \int_gset:Nn \g__zfloat_next_ftype_int
+          { \g__zfloat_next_ftype_int * 2 }
+      }
+  }
+
+\cs_new_protected:Npn \__zfloat_install_counter:n #1
+  {
+    \zcnt_safe_new:nn { #1 } { }
+    \zcnt_to_arabic:n { #1 }
+    \tl_if_empty:NF \l__zfloat_def_within_tl
+      {
+        \zcnt_set_policy:eee { #1 }
+          { \l__zfloat_def_within_tl } { false }
+      }
+    \prop_if_in:NnF \g__zref_types_prop { #1 }
+      {
+        \exp_args:Nne \zref_type_new:nn { #1 }
+          {
+            name-cn   = { \exp_not:V \l__zfloat_def_cn_tl },
+            plural-cn = { \exp_not:V \l__zfloat_def_plural_cn_tl },
+            name-en   = { \exp_not:V \l__zfloat_def_en_tl },
+            plural-en = { \exp_not:V \l__zfloat_def_plural_en_tl },
+            name-fr   = { \exp_not:V \l__zfloat_def_fr_tl },
+            plural-fr = { \exp_not:V \l__zfloat_def_plural_fr_tl },
+          }
+      }
+    \zref_counter_register:nn { #1 } { }
+  }
+
+\cs_new_protected:Npn \__zfloat_define_list_cmd:nn #1#2
+  {
+    \exp_args:Nc \DeclareDocumentCommand { #1 } { }
+      { \ztoc_table_typeset:cn { g_ztoc_#2_seq } { } }
+  }
+\cs_generate_variant:Nn \__zfloat_define_list_cmd:nn { VV }
+
+\cs_new_protected:Npn \__zfloat_install_envs:n #1
+  {
+    \exp_args:Nce \cs_gset:Npn { fps@#1 }
+      { \exp_not:V \l__zfloat_def_fps_tl }
+    \exp_args:Nce \cs_gset:Npn { ftype@#1 }
+      { \int_use:N \l__zfloat_def_ftype_int }
+    \exp_args:Nce \cs_gset:Npn { ext@#1 }
+      { \exp_not:V \l__zfloat_def_ext_tl }
+    \cs_gset:cpn { fnum@#1 }
+      { \cs:w #1name \cs_end: \nobreakspace \cs:w the#1 \cs_end: }
+    \cs_gset_protected:cpn { #1 } { \@float { #1 } }
+    \cs_gset_protected:cpn { end#1 } { \end@float }
+    \cs_gset_protected:cpn { #1* } { \@dblfloat { #1 } }
+    \cs_gset_protected:cpn { end#1* } { \end@dblfloat }
+    \tl_if_empty:NF \l__zfloat_def_listcmd_tl
+      {
+        \__zfloat_define_list_cmd:VV
+          \l__zfloat_def_listcmd_tl \l__zfloat_def_ext_tl
+      }
+  }
+
+\cs_new_protected:Npn \zfloat_define:nn #1#2
+  {
+    \__zfloat_prepare_defaults:n { #1 }
+    \keys_set:nn { ztex / float / define } { #2 }
+    \__zfloat_finish_def_names:
+    \seq_if_in:NnF \g__zfloat_types_seq { #1 }
+      { \seq_gput_right:Nn \g__zfloat_types_seq { #1 } }
+    \prop_gput:NnV \g__zfloat_name_en_prop { #1 } \l__zfloat_def_en_tl
+    \prop_gput:NnV \g__zfloat_name_cn_prop { #1 } \l__zfloat_def_cn_tl
+    \prop_gput:NnV \g__zfloat_name_fr_prop { #1 } \l__zfloat_def_fr_tl
+    \__zfloat_sync_one_name:n { #1 }
+    \__zfloat_assign_ftype:n { #1 }
+    \__zfloat_install_counter:n { #1 }
+    \zsect_register_special_list:eee { #1 }
+      { \l__zfloat_def_ext_tl } { \l__zfloat_def_level_tl }
+    \__zfloat_install_envs:n { #1 }
+  }
+
+\NewDocumentCommand \zdefinefloat { m m }
+  { \zfloat_define:nn { #1 } { #2 } }
+\@onlypreamble \zdefinefloat
+
+\prop_new:N \g__zfloat_caption_counter_prop
+
+\cs_new_protected:Npn \zfloat_register_caption_counter:nn #1#2
+  { \prop_gput:Nnn \g__zfloat_caption_counter_prop { #1 } { #2 } }
+
+\cs_new:Npn \__zfloat_caption_counter:n #1
+  {
+    \prop_if_in:NnTF \g__zfloat_caption_counter_prop { #1 }
+      { \prop_item:Nn \g__zfloat_caption_counter_prop { #1 } }
+      { #1 }
+  }
+
+\cs_new_protected:Npn \__zfloat_makecaption_default:nn #1#2
+  {
+    \vskip \abovecaptionskip
+    \sbox \@tempboxa { #1: ~ #2 }
+    \dim_compare:nNnTF { \wd \@tempboxa } > { \hsize }
+      { #1: ~ #2 \par }
+      {
+        \global \@minipagefalse
+        \hb@xt@ \hsize { \hfil \box \@tempboxa \hfil }
+      }
+    \vskip \belowcaptionskip
+  }
+\cs_set_eq:NN \@makecaption \__zfloat_makecaption_default:nn
+
+\cs_new_protected:Npn \__zfloat_caption_apply_set:n #1
+  { \cs_set_protected:Npn \__zfloat_caption_apply:nn ##1##2 { #1 } }
+
+\cs_new_protected:Npn \zfloat_caption_format:nnn #1#2#3
+  {
+    \group_begin:
+      \parindent = 0pt \parskip = 0pt
+      \prop_get:NeN \l__zfloat_caption_styles_prop { #1 }
+        \l__zfloat_caption_style_tl
+      \exp_args:NV \__zfloat_caption_apply_set:n \l__zfloat_caption_style_tl
+      \hook_use:nnw { zfloat / caption / text / before } { 3 } { #1 } { #2 } { #3 }
+      \__zfloat_caption_apply:nn { #2 } { #3 } \par
+      \hook_use:nnw { zfloat / caption / text / after } { 3 } { #1 } { #2 } { #3 }
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__zfloat_makecaption:nn #1#2
+  {
+    \prop_if_in:NeTF \l__zfloat_caption_styles_prop { \@captype }
+      {
+        \vskip \abovecaptionskip
+        \zfloat_caption_format:nnn { \@captype } { #1 } { #2 }
+        \vskip \belowcaptionskip
+      }
+      { \__zfloat_makecaption_fallback:nn { #1 } { #2 } }
+  }
+
+\cs_new_protected:Npn \__zfloat_caption_install:
+  {
+    \prop_if_empty:NF \l__zfloat_caption_styles_prop
+      {
+        \cs_if_eq:NNF \@makecaption \__zfloat_makecaption:nn
+          {
+            \cs_set_eq:NN \__zfloat_makecaption_fallback:nn \@makecaption
+            \cs_set_eq:NN \@makecaption \__zfloat_makecaption:nn
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zfloat_add_caption_style:n #1
+  {
+    \clist_if_in:NnTF \g_ztoc_special_level_clist { #1 }
+      {
+        \prop_put:NnV \l__zfloat_caption_styles_prop { #1 }
+          \l__zfloat_caption_style_tl
+      }
+      { \zlog_error:nnn { float } { caption-style-class } { #1 } }
+  }
+
+\NewDocumentCommand \zcaptionformat { m +m }
+  {
+    \tl_set:Nn \l__zfloat_caption_style_tl { #2 }
+    \clist_map_function:nN { #1 } \__zfloat_add_caption_style:n
+    \bool_if:NT \g__zfloat_caption_live_bool
+      { \__zfloat_caption_install: }
+  }
+
+\AddToHook { begindocument / end } [ ztex/float/caption ]
+  {
+    \bool_gset_true:N \g__zfloat_caption_live_bool
+    \__zfloat_caption_install:
+  }
+
+\cs_new_protected:Npn \__zfloat_step_caption_target:nn #1#2
+  {
+    \def \@captype { #1 }
+    \exp_args:Ne \refstepcounter { \__zfloat_caption_counter:n { #1 } }
+    \__zsect_label_name:n { #2 }
+    \zref_context_set:nn { #1 } { }
+  }
+
+\cs_new_protected:Npn \zfloat_caption_use:nnn #1#2#3
+  {
+    \clist_if_in:NnTF \g_ztoc_special_level_clist { #1 }
+      {
+        \__zfloat_step_caption_target:nn { #1 } { #3 }
+        \cs_set:Npn \__zfloat_caption_render:nn ##1##2 { #2 }
+        \use:c { zsect_add_#1_line:eeee }
+          { #1 }
+          {
+            { \use:c { the\__zfloat_caption_counter:n { #1 } } }
+            {
+              \tl_if_empty:nTF { #3 }
+                { \ignorespaces \exp_not:c { fnum@#1 } }
+                {
+                  \ignorespaces
+                  \exp_not:n
+                    {
+                      \__zfloat_caption_render:nn
+                        { \use:c { fnum@#1 } } { #3 }
+                    }
+                }
+            }
+          }
+          { \exp_not:N \thepage }
+          { \zpdf_hyper_if_active:TF { \@currentHref } { } }
+        \__zfloat_caption_render:nn { \use:c { fnum@#1 } } { #3 }
+      }
+      { \zlog_error:nnn { float } { wrong-caption-type } { #1 } }
+  }
+\cs_generate_variant:Nn \zfloat_caption_use:nnn { ooo, eee }
+
+\cs_new_protected:Npn \__zfloat_caption_styled:nn #1#2
+  {
+    \__zfloat_step_caption_target:nn { #1 } { #2 }
+    \use:c { zsect_add_#1_line:eeee }
+      { #1 }
+      { { \use:c { the\__zfloat_caption_counter:n { #1 } } } { \exp_not:n { #2 } } }
+      { \exp_not:N \thepage }
+      { \zpdf_hyper_if_active:TF { \@currentHref } { } }
+    \par \vskip \abovecaptionskip
+    \zfloat_caption_format:nnn { #1 } { \use:c { fnum@#1 } } { #2 }
+    \vskip \belowcaptionskip
+  }
+
+\NewDocumentCommand { \zcaption } { m o +m }
+  {
+    \clist_if_in:NnTF \g_ztoc_special_level_clist { #1 }
+      {
+        \IfNoValueTF { #2 }
+          {
+            \prop_if_in:NnTF \l__zfloat_caption_styles_prop { #1 }
+              { \__zfloat_caption_styled:nn { #1 } { #3 } }
+              {
+                \zfloat_caption_use:nnn { #1 }
+                  { ##1 \IfBlankF { ##2 } { : } ##2 } { #3 }
+              }
+          }
+          { \zfloat_caption_use:nnn { #1 } { #2 } { #3 } }
+      }
+      { \zlog_error:nnn { float } { wrong-caption-type } { #1 } }
+  }

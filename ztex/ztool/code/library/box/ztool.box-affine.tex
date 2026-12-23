@@ -1,0 +1,217 @@
+\ProvidesExplFile{ztool.box-affine.tex}
+  {2026/11/19}{1.1.0}{affine~for~ztool~box}
+
+% Affine transformation
+% REF:
+% 1. https://math.stackexchange.com/a/3521141/1235323
+% 2. https://math.stackexchange.com/a/281087/1235323
+\cs_new:Npn \ztool_fp_to_rad:n #1
+  { \fp_eval:n {#1/pi*180} }
+\cs_new:Npn \ztool_matrix_det:nnnn #1#2#3#4
+  {
+    \fp_eval:n { #1*#4 - #2*#3 }
+  }
+% (translation) + x-scale + y-scale + rotate
+\fp_new:N \g_affine_precision_fp
+\fp_set:Nn \g_affine_precision_fp {0.0001}
+\fp_new:N \l__affine_@@_a_fp
+\fp_new:N \l__affine_@@_b_fp
+\fp_new:N \l__affine_@@_c_fp
+\fp_new:N \l__affine_@@_d_fp
+\msg_set:nnn { ztool }{affine-det-zero}
+  {
+    current~determination~of~the~affine~transformation~
+    matrix~equals~to~zero,~give~up~this~transformation
+  }
+
+\coffin_new:N \l__affine_trans_coffin
+\cs_generate_variant:Nn \coffin_typeset:Nnnnn { Nxxxx }
+\cs_new:Npn \ztool_affine_transformation:Nnnnn #1#2#3#4#5
+  {% #1:box; #2:$a_{11}$; #3:$a_{21}$; #4:$a_{12}$; #5:$a_{22}$.
+    \fp_compare:nNnT 
+      { abs(\ztool_matrix_det:nnnn {#2}{#3}{#4}{#5}) } 
+        < { \g_affine_precision_fp }
+      { \prg_map_break:Nn \l__affine_matrix_det_zero 
+        { \msg_warning:nn { ztool }{affine-det-zero} }}
+    \ztool_affine_set_matrix:nnnn {#2}{#3}{#4}{#5}
+    \__box_affine_transform:N #1
+    \prg_break_point:Nn \l__affine_matrix_det_zero { }
+    \coffin_typeset:Nxxxx #1
+      { \l__ztool_affine_pole_a_tl }
+      { \l__ztool_affine_pole_b_tl }
+      { \l__ztool_affine_xoffset_dim }
+      { \l__ztool_affine_yoffset_dim }
+  }
+\cs_generate_variant:Nn \ztool_affine_transformation:Nnnnn 
+  { Neeee, cnnnn, ceeee }
+% Decompose a nonsingular matrix without typesetting a coffin. The rendering
+% entry point checks the determinant before calling this calculation interface.
+\cs_new_protected:Npn \ztool_affine_set_matrix:nnnn #1#2#3#4
+  {
+    \fp_set:Nn \l__affine_@@_a_fp {#1}
+    \fp_set:Nn \l__affine_@@_b_fp {#2}
+    \fp_set:Nn \l__affine_@@_c_fp {#3}
+    \fp_set:Nn \l__affine_@@_d_fp {#4}
+    \__affine_trans_get_sx:
+    \__affine_trans_get_theta:
+    \__affine_trans_get_sy:
+    \__affine_trans_get_Sx:
+    \__affine_trans_get_Sy:
+    \__affine_trans_get_phi:
+    \__affine_trans_get_omega:
+  }
+\cs_new:Npn \__box_affine_transform:N #1
+  {
+    % transform debug
+    \bool_if:NT \g_ztool_affine_debug_bool
+      {
+        \noindent\dotfill\[\begin{bmatrix}
+          \fp_use:N \l__affine_@@_a_fp & \fp_use:N \l__affine_@@_c_fp\\
+          \fp_use:N \l__affine_@@_b_fp & \fp_use:N \l__affine_@@_d_fp
+        \end{bmatrix}\]
+      }
+    % start transform box/coffin
+    \coffin_scale:Nnn #1 
+      { \l__box_affine_sx_fp }
+      { \l__box_affine_sy_fp }
+    \coffin_rotate:Nn #1 
+      { \ztool_fp_to_rad:n {\l__box_affine_omega_fp} }
+    \coffin_scale:Nnn #1
+      { \l__box_affine_Sx_fp }
+      { \l__box_affine_Sy_fp }
+    \coffin_rotate:Nn #1
+      { \ztool_fp_to_rad:n {\l__box_affine_phi_fp} }
+    \coffin_rotate:Nn #1 
+      { \ztool_fp_to_rad:n {\l__box_affine_theta_fp} }
+  }
+\clist_new:N \l__ztool_affine_matrix_clist
+\msg_new:nnn { ztool } { affine-matrix-arity }
+  { Affine~transformation~matrix~requires~exactly~four~entries. }
+\keys_define:nn { ztool / affine }
+  {
+    debug   .bool_set:N = \g_ztool_affine_debug_bool,
+    debug   .initial:n  = false,
+    debug   .default:n  = true,
+    pole-1  .tl_set:N   = \l__ztool_affine_pole_a_tl,
+    pole-2  .tl_set:N   = \l__ztool_affine_pole_b_tl,
+    pole-1  .initial:n  = { l },
+    pole-2  .initial:n  = { b },
+    xoffset .dim_set:N  = \l__ztool_affine_xoffset_dim,
+    yoffset .dim_set:N  = \l__ztool_affine_yoffset_dim,
+    xoffset .initial:n  = { 0pt },
+    yoffset .initial:n  = { 0pt },
+  }
+\NewDocumentCommand { \ztoolboxaffine } { O{} m m }
+  {
+    \group_begin:
+      \keys_set:nn { ztool / affine } { #1 }
+      \clist_set:Nn \l__ztool_affine_matrix_clist { #3 }
+      \int_compare:nNnTF
+        { \clist_count:N \l__ztool_affine_matrix_clist } = { 4 }
+        {
+          \hcoffin_set:Nn \l__affine_trans_coffin { #2 }
+          \use:e
+            {
+              \exp_not:N \ztool_affine_transformation:Nnnnn
+              \exp_not:N \l__affine_trans_coffin
+              { \clist_item:Nn \l__ztool_affine_matrix_clist { 1 } }
+              { \clist_item:Nn \l__ztool_affine_matrix_clist { 2 } }
+              { \clist_item:Nn \l__ztool_affine_matrix_clist { 3 } }
+              { \clist_item:Nn \l__ztool_affine_matrix_clist { 4 } }
+            }
+        }
+        { \msg_warning:nn { ztool } { affine-matrix-arity } }
+    \group_end:
+  }
+% internal affine transform functions
+\cs_new:Nn \__ztool_affine_debug_fp:N
+  {
+    \bool_if:NTF \g_ztool_affine_debug_bool 
+      { \string #1 % \show #1
+        ~=~\fp_use:N #1\\
+      }{ \relax } 
+  }
+\fp_new:N \l__box_affine_sx_fp
+\cs_new:Nn \__affine_trans_get_sx: 
+  {
+    \fp_set:Nn \l__box_affine_sx_fp 
+      { \fp_eval:n {sqrt(\l__affine_@@_a_fp^2 + \l__affine_@@_b_fp^2)} }
+    \__ztool_affine_debug_fp:N \l__box_affine_sx_fp
+  }
+\fp_new:N \l__box_affine_theta_fp 
+\cs_new:Nn \__affine_trans_get_theta: 
+  {
+    \fp_set:Nn \l__box_affine_theta_fp 
+      { atan(\l__affine_@@_b_fp,\l__affine_@@_a_fp) }
+    \__ztool_affine_debug_fp:N \l__box_affine_theta_fp
+  }
+\fp_new:N \l__box_affine_msy_fp 
+\cs_new:Nn \__affine_trans_get_msy: 
+  {
+    \fp_set:Nn \l__box_affine_msy_fp 
+      { \fp_eval:n {
+        \l__affine_@@_c_fp*cos(\l__box_affine_theta_fp) 
+        + 
+        \l__affine_@@_d_fp*sin(\l__box_affine_theta_fp)
+      } }
+    \__ztool_affine_debug_fp:N \l__box_affine_msy_fp
+  }
+\fp_new:N \l__box_affine_sy_fp
+\cs_new:Nn \__affine_trans_get_sy: 
+  {
+    \__affine_trans_get_msy: 
+    \bool_if:nTF
+      {
+        \fp_compare_p:nNn { abs(sin(\l__box_affine_theta_fp)) } 
+          < {\c_zero_fp + \g_affine_precision_fp}
+      }{
+        \fp_set:Nn \l__box_affine_sy_fp 
+          {
+            ( \l__affine_@@_d_fp - \l__box_affine_msy_fp*sin(\l__box_affine_theta_fp) )
+            / cos(\l__box_affine_theta_fp)
+          }
+      }{
+        \fp_set:Nn \l__box_affine_sy_fp 
+          {
+            ( \l__box_affine_msy_fp*cos(\l__box_affine_theta_fp) - \l__affine_@@_c_fp )
+            / sin(\l__box_affine_theta_fp)
+          }
+      }
+    \__ztool_affine_debug_fp:N \l__box_affine_sy_fp
+  }
+\fp_new:N \l__box_affine_m_fp
+\cs_new:Nn \__affine_trans_get_m: 
+  {
+    \fp_set:Nn \l__box_affine_m_fp 
+      { \l__box_affine_msy_fp / \l__box_affine_sy_fp }
+    \__ztool_affine_debug_fp:N \l__box_affine_m_fp
+  }
+\fp_new:N \l__box_affine_Sx_fp
+\fp_new:N \l__box_affine_Sy_fp
+\cs_new:Nn \__affine_trans_get_Sx: 
+  {
+    \__affine_trans_get_m:      
+    \fp_set:Nn \l__box_affine_Sx_fp 
+      { sqrt(\l__box_affine_m_fp^2/4 + 1) - \l__box_affine_m_fp/2 }
+    \__ztool_affine_debug_fp:N \l__box_affine_Sx_fp
+  }
+\cs_new:Nn \__affine_trans_get_Sy: 
+  {
+    \fp_set:Nn \l__box_affine_Sy_fp 
+      { sqrt(\l__box_affine_m_fp^2/4 + 1) + \l__box_affine_m_fp/2 }
+    \__ztool_affine_debug_fp:N \l__box_affine_Sy_fp
+  }
+\fp_new:N \l__box_affine_phi_fp
+\fp_new:N \l__box_affine_omega_fp
+\cs_new:Nn \__affine_trans_get_phi: 
+  {
+    \fp_set:Nn \l__box_affine_phi_fp 
+      { -pi/4 - 1/2*atan(\l__box_affine_m_fp/2) }
+    \__ztool_affine_debug_fp:N \l__box_affine_phi_fp
+  }
+\cs_new:Nn \__affine_trans_get_omega: 
+  {
+    \fp_set:Nn \l__box_affine_omega_fp 
+      { pi/4 - 1/2*atan(\l__box_affine_m_fp/2) }
+    \__ztool_affine_debug_fp:N \l__box_affine_omega_fp
+  }

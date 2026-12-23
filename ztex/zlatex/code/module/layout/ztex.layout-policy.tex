@@ -1,0 +1,221 @@
+% This is file 'ztex.layout-policy.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { layout } { policy }
+  { 2026/11/16 } { Explicit~layout~policies~and~font~sampling }
+\zlog_define:nnn { layout } { layout-policy }
+  {Invalid~layout~policy:~#1.}
+\prop_new:N \g__zlayout_policy_prop
+\prop_new:N \g__zlayout_policy_values_prop
+\prop_new:N \l__zlayout_policy_prop
+\prop_new:N \l__zlayout_policy_values_prop
+\tl_new:N \l__zlayout_policy_tl
+\dim_new:N \l__zlayout_policy_width_dim
+\dim_new:N \l__zlayout_policy_height_dim
+\dim_new:N \l__zlayout_policy_binding_dim
+\dim_new:N \l__zlayout_policy_text_dim
+\dim_new:N \l__zlayout_policy_margin_dim
+\dim_new:N \l__zlayout_policy_remainder_dim
+\dim_new:N \l__zlayout_policy_body_dim
+\box_new:N \l__zlayout_sample_box
+\int_new:N \l__zlayout_division_int
+\int_new:N \l__zlayout_sample_int
+\int_new:N \l__zlayout_line_int
+\bool_new:N \g__zlayout_sampling_bool
+\prop_const_from_keyval:Nn \c__zlayout_policy_defaults_prop
+  {policy=explicit,division=9,line-length=66,
+   sample-text=abcdefghijklmnopqrstuvwxyz,sample-count=26,
+   sample-format={\normalfont\normalsize}}
+\prop_gput:Nnn \g__zlayout_policy_prop {policy}{explicit}
+\prop_gput:Nnn \g__zlayout_policy_values_prop {policy}{explicit}
+
+\clist_map_inline:nn {policy,sample-text,sample-format}
+  {\ztex_keys_define:nn { layout }
+    {#1 .code:n = {\prop_put:Nnn \l__zlayout_request_prop {#1}{##1}}}}
+\clist_map_inline:nn {division,line-length,sample-count}
+  {\ztex_keys_define:nn { layout }
+    {#1 .code:n = {\prop_put:Nne \l__zlayout_request_prop {#1}{\int_eval:n {##1}}}}}
+
+\cs_new_protected:Npn \__zlayout_policy_error:n #1
+  {\bool_set_false:N \l__zlayout_valid_bool
+   \zlog_error:nnn { layout } { layout-policy }{#1}}
+\cs_new_protected:Npn \__zlayout_policy_explicit:
+  {\prop_gclear:N \g__zlayout_policy_prop
+   \prop_gput:Nnn \g__zlayout_policy_prop {policy}{explicit}
+   \prop_gset_eq:NN \g__zlayout_policy_values_prop\g__zlayout_policy_prop}
+\cs_new_protected:Npn \__zlayout_policy_commit:
+  {\prop_gset_eq:NN \g__zlayout_policy_prop\l__zlayout_policy_prop
+   \prop_gset_eq:NN \g__zlayout_policy_values_prop\l__zlayout_policy_values_prop}
+
+\cs_new_protected:Npn \__zlayout_policy_resolve:
+  {
+    \__zlayout_paper_resolve:
+    % Retain a separate recipe. Geometry receives only evaluated constraints;
+    % restore copies values, whereas recalculate deliberately runs this recipe.
+    \prop_set_eq:NN \l__zlayout_policy_prop\l__zlayout_request_prop
+    \clist_map_inline:nn {paper-width,paper-height,orientation}
+      {\prop_remove:Nn \l__zlayout_policy_prop {##1}}
+    \prop_map_inline:Nn \c__zlayout_policy_defaults_prop
+      {\prop_if_in:NnF \l__zlayout_policy_prop {##1}
+        {\prop_put:Nnn \l__zlayout_policy_prop {##1}{##2}}}
+    \tl_set:Ne \l__zlayout_policy_tl {\prop_item:Nn \l__zlayout_policy_prop {policy}}
+    \prop_clear:N \l__zlayout_policy_values_prop
+    \prop_put:NnV \l__zlayout_policy_values_prop {policy}\l__zlayout_policy_tl
+    \str_case:VnF \l__zlayout_policy_tl
+      {
+        {explicit}
+          {\clist_map_inline:nn {division,line-length,sample-text,sample-count,sample-format}
+            {\prop_if_in:NnT \l__zlayout_request_prop {##1}
+              {\__zlayout_policy_error:n {##1~requires~a~calculated~policy}}}}
+        {division}{\__zlayout_policy_calculate:}
+        {line-length}{\__zlayout_policy_calculate:}
+      }
+      {\__zlayout_policy_error:n {policy~must~be~explicit,~division,~or~line-length}}
+    \prop_map_inline:Nn \c__zlayout_policy_defaults_prop
+      {\prop_remove:Nn \l__zlayout_request_prop {##1}}
+  }
+\cs_new_protected:Npn \__zlayout_policy_calculate:
+  {
+    \clist_map_inline:nn {inner,outer,top,bottom,text-width,text-height}
+      {\prop_if_in:NnT \l__zlayout_request_prop {##1}
+        {\__zlayout_policy_error:n {explicit~margins/text~sizes~conflict~with~the~policy}}}
+    \int_set:Nn \l__zlayout_division_int {\prop_item:Nn \l__zlayout_policy_prop {division}}
+    \int_compare:nNnT {\l__zlayout_division_int}<{4}
+      {\__zlayout_policy_error:n {division~must~be~at~least~4}}
+    \bool_if:NT \l__zlayout_valid_bool
+      {
+        \__zlayout_request_dimension:nnN {paper-width}{\paperwidth}\l__zlayout_policy_width_dim
+        \__zlayout_request_dimension:nnN {paper-height}{\paperheight}\l__zlayout_policy_height_dim
+        \__zlayout_request_dimension:nnN {layout-width}{\l__zlayout_policy_width_dim}\l__zlayout_policy_width_dim
+        \__zlayout_request_dimension:nnN {layout-height}{\l__zlayout_policy_height_dim}\l__zlayout_policy_height_dim
+        \__zlayout_request_dimension:nnN {binding-offset}{0pt}\l__zlayout_policy_binding_dim
+        \dim_sub:Nn \l__zlayout_policy_width_dim {\l__zlayout_policy_binding_dim}
+        \dim_compare:nNnF {\l__zlayout_policy_width_dim}>{0pt}
+          {\__zlayout_policy_error:n {binding~correction~leaves~no~positive~width}}
+        \prop_put:Nne \l__zlayout_policy_values_prop {policy-division}{\int_use:N \l__zlayout_division_int}
+        \clist_map_inline:nn {include-head,include-foot,include-margin}
+          {\prop_if_in:NnF \l__zlayout_request_prop {##1}
+            {\prop_put:Nnn \l__zlayout_request_prop {##1}{false}}}
+        \prop_if_in:NnF \l__zlayout_request_prop {round-height}
+          {\prop_put:Nnn \l__zlayout_request_prop {round-height}{true}}
+        % Fix these inputs explicitly: a policy uses the live header/note
+        % metrics, rather than geometry's class-start defaults after reset.
+        \clist_map_inline:nn
+          {head-height/headheight,head-sep/headsep,foot-skip/footskip,
+           margin-note-width/marginparwidth,margin-note-sep/marginparsep,
+           column-sep/columnsep}
+          {\__zlayout_policy_metric:w ##1\q_stop}
+        \__zlayout_dimension:nn {binding-offset}{\l__zlayout_policy_binding_dim}
+        \__zlayout_dimension:nn {layout-width}{\l__zlayout_policy_width_dim+\l__zlayout_policy_binding_dim}
+        \__zlayout_dimension:nn {layout-height}{\l__zlayout_policy_height_dim}
+        \__zlayout_dimension:nn {top}{\l__zlayout_policy_height_dim/\l__zlayout_division_int}
+        \__zlayout_dimension:nn {bottom}{2\l__zlayout_policy_height_dim/\l__zlayout_division_int}
+        \__zlayout_policy_body:
+        \str_if_eq:VnTF \l__zlayout_policy_tl {division}
+          {
+            \__zlayout_if_twoside:TF
+            {
+              \__zlayout_dimension:nn {inner}{\l__zlayout_policy_width_dim/\l__zlayout_division_int}
+              \__zlayout_dimension:nn {outer}{2\l__zlayout_policy_width_dim/\l__zlayout_division_int}
+            }{
+              \__zlayout_dimension:nn {inner}{3\l__zlayout_policy_width_dim/\l__zlayout_division_int/2}
+              \__zlayout_dimension:nn {outer}{3\l__zlayout_policy_width_dim/\l__zlayout_division_int/2}
+            }
+          }
+          {\bool_if:NT \l__zlayout_valid_bool {\__zlayout_policy_sample:}}
+      }
+  }
+\cs_new_protected:Npn \__zlayout_policy_metric:w #1/#2\q_stop
+  {\prop_if_in:NnF \l__zlayout_request_prop {#1}
+    {\__zlayout_dimension:nn {#1}{\dim_use:c {#2}}}}
+\cs_new_protected:Npn \__zlayout_policy_body:
+  {
+    \dim_set:Nn \l__zlayout_policy_body_dim
+      {\l__zlayout_policy_height_dim
+       -\prop_item:Nn \l__zlayout_request_prop {top}
+       -\prop_item:Nn \l__zlayout_request_prop {bottom}}
+    \str_if_eq:eeT {\prop_item:Nn \l__zlayout_request_prop {include-head}}{true}
+      {\dim_sub:Nn \l__zlayout_policy_body_dim
+        {\prop_item:Nn \l__zlayout_request_prop {head-height}
+         +\prop_item:Nn \l__zlayout_request_prop {head-sep}}}
+    \str_if_eq:eeT {\prop_item:Nn \l__zlayout_request_prop {include-foot}}{true}
+      {\dim_sub:Nn \l__zlayout_policy_body_dim {\prop_item:Nn \l__zlayout_request_prop {foot-skip}}}
+    \dim_compare:nNnF {\l__zlayout_policy_body_dim}>{0pt}
+      {\__zlayout_policy_error:n {header/footer~budget~leaves~no~positive~text~height}}
+    \str_if_eq:VnT \l__zlayout_policy_tl {division}
+      {\dim_set:Nn \l__zlayout_policy_body_dim
+        {\l__zlayout_policy_width_dim-3\l__zlayout_policy_width_dim/\l__zlayout_division_int}
+       \str_if_eq:eeT {\prop_item:Nn \l__zlayout_request_prop {include-margin}}{true}
+        {\dim_sub:Nn \l__zlayout_policy_body_dim
+          {\prop_item:Nn \l__zlayout_request_prop {margin-note-width}
+           +\prop_item:Nn \l__zlayout_request_prop {margin-note-sep}}}
+       \dim_compare:nNnF {\l__zlayout_policy_body_dim}>{0pt}
+        {\__zlayout_policy_error:n {margin-note~budget~leaves~no~positive~text~width}}}
+  }
+\cs_new_protected:Npn \__zlayout_policy_sample:
+  {
+    \int_set:Nn \l__zlayout_sample_int {\prop_item:Nn \l__zlayout_policy_prop {sample-count}}
+    \int_set:Nn \l__zlayout_line_int {\prop_item:Nn \l__zlayout_policy_prop {line-length}}
+    \bool_if:nTF {\int_compare_p:nNn {\l__zlayout_sample_int}>{0}
+      &&\int_compare_p:nNn {\l__zlayout_line_int}>{0}}
+      {
+        \bool_gset_true:N \g__zlayout_sampling_bool
+        \hbox_set:Nn \l__zlayout_sample_box
+          {\prop_item:Nn \l__zlayout_policy_prop {sample-format}
+           \prop_item:Nn \l__zlayout_policy_prop {sample-text}}
+        \bool_gset_false:N \g__zlayout_sampling_bool
+        \dim_set:Nn \l__zlayout_policy_text_dim
+          {\fp_to_dim:n {\dim_to_fp:n {\box_wd:N \l__zlayout_sample_box}
+            *\l__zlayout_line_int/\l__zlayout_sample_int}}
+        \dim_zero:N \l__zlayout_policy_margin_dim
+        \str_if_eq:eeT {\prop_item:Nn \l__zlayout_request_prop {include-margin}}{true}
+          {
+            \prop_if_in:NnF \l__zlayout_request_prop {margin-note-width}
+              {\__zlayout_dimension:nn {margin-note-width}{\marginparwidth}}
+            \prop_if_in:NnF \l__zlayout_request_prop {margin-note-sep}
+              {\__zlayout_dimension:nn {margin-note-sep}{\marginparsep}}
+            \dim_set:Nn \l__zlayout_policy_margin_dim
+              {\prop_item:Nn \l__zlayout_request_prop {margin-note-width}
+               +\prop_item:Nn \l__zlayout_request_prop {margin-note-sep}}
+          }
+        \dim_set:Nn \l__zlayout_policy_remainder_dim
+          {\l__zlayout_policy_width_dim-\l__zlayout_policy_text_dim-\l__zlayout_policy_margin_dim}
+        \bool_if:nTF {\dim_compare_p:nNn {\l__zlayout_policy_text_dim}>{0pt}
+          &&\dim_compare_p:nNn {\l__zlayout_policy_remainder_dim}>{0pt}}
+          {
+            \__zlayout_dimension:nn {text-width}{\l__zlayout_policy_text_dim}
+            \__zlayout_if_twoside:TF
+              {\__zlayout_dimension:nn {inner}{\l__zlayout_policy_remainder_dim/3}}
+              {\__zlayout_dimension:nn {inner}{\l__zlayout_policy_remainder_dim/2}}
+            \prop_put:Nne \l__zlayout_policy_values_prop {policy-line-length}{\int_use:N \l__zlayout_line_int}
+            \prop_put:Nne \l__zlayout_policy_values_prop {policy-sample-count}{\int_use:N \l__zlayout_sample_int}
+            \prop_put:Nne \l__zlayout_policy_values_prop {policy-sample-width}{\dim_eval:n {\box_wd:N \l__zlayout_sample_box}}
+          }
+          {\__zlayout_policy_error:n {sample/target~leaves~no~positive~text~width~or~margins}}
+      }
+      {\__zlayout_policy_error:n {sample-count~and~line-length~must~be~positive}}
+  }
+\cs_new_protected:Npn \zlayout_recalculate:
+  {
+    \__zlayout_body:nTF {recalculate}
+      {\str_if_eq:eeTF {\zlayout_value:n {policy}}{explicit}
+        {\__zlayout_policy_error:n {recalculate~requires~an~active~calculated~policy}}
+        {\prop_set_eq:NN \l__zlayout_request_prop\g__zlayout_policy_prop
+         \bool_set_true:N \l__zlayout_valid_bool
+         \__zlayout_policy_resolve:
+         \bool_if:NT \l__zlayout_valid_bool {\__zlayout_change:}}}
+      {}
+  }
+\NewDocumentCommand \zlayoutrecalculate {}{\zlayout_recalculate:}

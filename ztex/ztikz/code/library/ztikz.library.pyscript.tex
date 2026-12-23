@@ -1,37 +1,260 @@
-% DATE: 2024/12/17
+% This is file 'ztikz.library.pyscript.tex' of ztex bundle.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztikz.library.pyscript.tex}{2026/12/08}
+  {2.0.0}{Python~v3~execution~wrapper~generator~for~ztikz}
+\sys_if_shell_unrestricted:F { \file_input_stop: }
 \ExplSyntaxOff
-\begingroup\newif\ifpyscript
-\IfFileExists{./ztikz_output/scripts/sympy_script.py}{}{\pyscripttrue}
-
-\ifpyscript
+\begingroup
 \ztikzMkdir{ztikz_output/scripts/}
-\begin{filecontents}[noheader]{ztikz_output/scripts/python_script.py}
-from numpy import *
-from scipy import *
+\begin{filecontents}[overwrite,noheader]{ztikz_output/scripts/ztex_python_v3.py}
+"""Run one declared-output Python request with timeout and atomic publish."""
+import contextlib
+import hashlib
+import io
+import os
+from pathlib import Path
+import runpy
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
 
 
-# ==> echo to file
-Float_res = 2**10
+class StageError(RuntimeError):
+    def __init__(self, stage, message):
+        super().__init__(message)
+        self.stage = stage
+        self.message = message
 
-# ==> write output
-filename = "./ztikz_output/python_data/PyFloat.out"
-with open(filename, 'w') as file: 
-    file.write(str(Float_res)+"\n")
+
+def temporary(path):
+    fd, name = tempfile.mkstemp(prefix='.ztex-python-', dir=path.parent)
+    os.close(fd)
+    return Path(name)
+
+
+def clean_msg(text):
+    line = (text or '').strip().splitlines()
+    return (line[-1] if line else '').replace('|', '/').replace('\r', '')[:200]
+
+
+def write_status(path, request, stage, elapsed, pyver, message):
+    payload = '\n'.join([
+        'ZTEX-PYTHON-3:' + request,
+        stage,
+        f'{elapsed:.4f}',
+        pyver,
+        clean_msg(message),
+    ]) + '\n'
+    path.write_text(payload, encoding='utf-8')
+
+
+def parse_args(argv):
+    if len(argv) != 9:
+        raise ValueError('Expected 8 arguments for ztex_python_v3.py')
+    cfg = {
+        'source': Path(argv[1]),
+        'raw': Path(argv[2]),
+        'target': Path(argv[3]),
+        'kind': argv[4],
+        'name_id': argv[5],
+        'request': argv[6],
+        'timeout': int(argv[7]),
+        'base': Path(argv[8]),
+    }
+    paths = {cfg['source'].resolve(), cfg['raw'].resolve(), cfg['target'].resolve()}
+    if len(paths) != 3:
+        raise ValueError('Source, declared output and cache paths must differ')
+    return cfg
+
+
+def run_script_inprocess(source, raw, timeout_sec, log_path):
+    log_path = log_path.resolve()
+    buf = io.StringIO()
+    saved_argv, saved_cwd = sys.argv[:], os.getcwd()
+    old_handler = None
+    def _on_alarm(_signum, _frame):
+        raise TimeoutError(f'timed out after {timeout_sec}s')
+    if timeout_sec > 0 and hasattr(signal, 'SIGALRM'):
+        old_handler = signal.signal(signal.SIGALRM, _on_alarm)
+        signal.alarm(timeout_sec)
+    try:
+        sys.argv = [str(source), str(raw)]
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            runpy.run_path(str(source.resolve()), run_name='__main__')
+    except TimeoutError as exc:
+        log_path.write_text(
+            buf.getvalue() + f'\n[zTeX] Timed out after {timeout_sec}s\n',
+            encoding='utf-8',
+        )
+        raise StageError('timeout', f'timed out after {timeout_sec}s') from exc
+    except SystemExit as exc:
+        log_text = buf.getvalue()
+        log_path.write_text(log_text, encoding='utf-8', errors='replace')
+        if exc.code not in (None, 0):
+            raise StageError(
+                'runtime-error', clean_msg(log_text) or f'exit code {exc.code}',
+            ) from exc
+    except BaseException as exc:
+        traceback.print_exc(file=buf)
+        log_text = buf.getvalue()
+        log_path.write_text(log_text, encoding='utf-8', errors='replace')
+        stage = 'syntax-error' if isinstance(exc, SyntaxError) else 'runtime-error'
+        raise StageError(stage, clean_msg(log_text) or str(exc)) from exc
+    else:
+        log_path.write_text(buf.getvalue(), encoding='utf-8', errors='replace')
+    finally:
+        if timeout_sec > 0 and hasattr(signal, 'SIGALRM'):
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old_handler)
+        sys.argv = saved_argv
+        os.chdir(saved_cwd)
+
+
+def run_script(source, raw, timeout_sec, log_path):
+    if os.environ.get('ZTEX_PY_DAEMON') == '1':
+        run_script_inprocess(source, raw, timeout_sec, log_path)
+        return
+    cmd = [sys.executable, str(source), str(raw)]
+    timeout_arg = None if timeout_sec <= 0 else timeout_sec
+    try:
+        proc = subprocess.run(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=timeout_arg,
+        )
+    except subprocess.TimeoutExpired as exc:
+        out = exc.stdout
+        if isinstance(out, bytes):
+            out = out.decode('utf-8', errors='replace')
+        log_path.write_text(
+            (out or '') + f'\n[zTeX] Timed out after {timeout_sec}s\n',
+            encoding='utf-8',
+        )
+        raise StageError('timeout', f'timed out after {timeout_sec}s') from exc
+    log_text = proc.stdout or ''
+    log_path.write_text(log_text, encoding='utf-8', errors='replace')
+    if proc.returncode != 0:
+        is_syntax = 'SyntaxError:' in log_text or 'IndentationError:' in log_text
+        stage = 'syntax-error' if is_syntax else 'runtime-error'
+        msg = clean_msg(log_text) or f'exit code {proc.returncode}'
+        raise StageError(stage, msg)
+
+
+def stage_outputs(cfg, pending, pending_status, pending_receipt, elapsed, pyver):
+    if not cfg['raw'].is_file():
+        raise StageError(
+            'output-missing',
+            'The declared output was not produced: ' + str(cfg['raw']),
+        )
+    shutil.copyfile(cfg['raw'], pending)
+    raw_bytes = pending.read_bytes()
+    if cfg['target'].suffix.lower() == '.pdf' and raw_bytes[:5] != b'%PDF-':
+        raise StageError(
+            'invalid-pdf', 'The declared PDF output has no PDF header',
+        )
+    write_status(pending_status, cfg['request'], 'ok', elapsed, pyver, '')
+    art_digest = hashlib.md5(raw_bytes).hexdigest().upper()
+    st_digest = hashlib.md5(pending_status.read_bytes()).hexdigest().upper()
+    pending_receipt.write_text(
+        '|'.join([
+            'ZTEX-PYTHON-3', cfg['request'], cfg['kind'], cfg['name_id'],
+            art_digest, st_digest, cfg['target'].name,
+        ]) + '\n',
+        encoding='utf-8',
+    )
+
+
+def atomic_publish(pairs, backups):
+    published = []
+    try:
+        for _, path in pairs:
+            if path.exists():
+                backup = temporary(path)
+                os.replace(path, backup)
+                backups[path] = backup
+        for new_path, path in pairs:
+            os.replace(new_path, path)
+            published.append(path)
+    except BaseException as exc:
+        for path in published:
+            path.unlink(missing_ok=True)
+        for path, backup in backups.items():
+            os.replace(backup, path)
+        raise StageError('publish-failed', str(exc)) from exc
+
+
+def main():
+    cfg = parse_args(sys.argv)
+    base = str(cfg['base'])
+    receipt, status_path = Path(base + '.ok'), Path(base + '.status')
+    done_path, log_path = Path(base + '.done'), Path(base + '.log')
+    v = sys.version_info
+    pyver = f'{v.major}.{v.minor}.{v.micro}'
+    started = time.monotonic()
+    pending = temporary(cfg['target'])
+    pending_status = temporary(status_path)
+    pending_receipt = temporary(receipt)
+    previous_raw, raw_prepared, backups = None, False, {}
+
+    try:
+        if cfg['raw'].exists():
+            backup = temporary(cfg['raw'])
+            try:
+                os.replace(cfg['raw'], backup)
+            except BaseException:
+                backup.unlink(missing_ok=True)
+                raise
+            previous_raw = backup
+        raw_prepared = True
+        run_script(cfg['source'], cfg['raw'], cfg['timeout'], log_path)
+        elapsed = time.monotonic() - started
+        stage_outputs(
+            cfg, pending, pending_status, pending_receipt, elapsed, pyver,
+        )
+        atomic_publish(
+            [(pending, cfg['target']), (pending_status, status_path),
+             (pending_receipt, receipt)],
+            backups,
+        )
+    except BaseException as exc:
+        elapsed = time.monotonic() - started
+        stage = exc.stage if isinstance(exc, StageError) else 'runtime-error'
+        msg = exc.message if isinstance(exc, StageError) else str(exc)
+        write_status(status_path, cfg['request'], stage, elapsed, pyver, msg)
+        raise
+    finally:
+        for tmp in (pending, pending_status, pending_receipt):
+            tmp.unlink(missing_ok=True)
+        for backup in backups.values():
+            backup.unlink(missing_ok=True)
+        if raw_prepared:
+            cfg['raw'].unlink(missing_ok=True)
+        if previous_raw is not None:
+            os.replace(previous_raw, cfg['raw'])
+
+    done_path.write_text('ZTEX-PYTHON-3:' + cfg['request'] + '\n', encoding='utf-8')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except BaseException as exc:
+        sys.stderr.write('ztex_python_v3: ' + str(exc) + '\n')
+        sys.exit(1)
 \end{filecontents}
-  
-\begin{filecontents}[noheader]{ztikz_output/scripts/sympy_script.py}
-from sympy import *
-
-
-# ==> symbols declearation
-x, y, z, u, v, t = symbols('x y z u v t') 
-
-# ==> echo to file
-F_res = integrate(sin(x)/x, (x, -oo, oo))
-
-# ==> write output
-filename = './ztikz_output/python_data/sympy.out'
-with open(filename, 'w') as file: 
-    file.write(latex(F_res)+"\n")
-\end{filecontents}
-\fi\endgroup\ExplSyntaxOn
+\endgroup\ExplSyntaxOn

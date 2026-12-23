@@ -1,0 +1,82 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=170mm,paper-height=220mm,
+  left=17mm,right=17mm,top=20mm,bottom=22mm,head-height=18pt,column-sep=7mm}
+\NewMarkClass{atomic-review}
+\zdefinepagestyle{atomic-review}{
+  head-format=\small,
+  foot-format=\scriptsize,
+  head-inner-width=.45\textwidth,
+  head-outer-width=fill,
+  head-rule-width=.4pt,
+  inner-head={\small 多栏中的完整框},
+  outer-head={\small \FirstMark{atomic-review}\,--\,\LastMark{atomic-review}},
+  center-foot={\thepage}
+}
+\ExplSyntaxOn
+\NewDocumentCommand \AtomicReview {mmm}
+  {
+    \begin{zframed}[
+      breakable=false,footnote-placement=#3,footnote-numbering=document,
+      background=teal!4,rule-color=teal!70!black,padding=4pt]
+      \noindent\textbf{#1--#2。}
+      \vadjust{\InsertMark{atomic-review}{#1--#2}}
+      \label{atomic-demo:#1:#2}
+      这个框整体参与原生多栏排版，内容不会为了平衡而重新执行。
+      \footnote{#1--#2~的局部框尾注，保留文档编号。
+        \label{atomic-demo:#1:note:#2}}
+      \par
+      框内公式仍是普通内容：
+      \[ \int _0^1 x^2\,\mathrm{d}x=\frac13. \]
+      \begin{zframed}[style=leftbar,padding=2pt,before=2pt,after=0pt]
+        内框也作为整体输出，颜色和作用域在结束时恢复。
+      \end{zframed}
+    \end{zframed}
+  }
+\ExplSyntaxOff
+\begin{document}
+\pagestyle{atomic-review}
+\section{两栏：利用当前位置与末页平衡}
+这份样例只演示显式 \texttt{breakable=false} 的完整框。
+一个框连同框尾注必须能放入一整栏；放不进当前余量时由多栏器换栏。
+跨栏长框与页面脚注适配尚未开放，不能把本样例视为它们已实现。
+本例选择 \texttt{align=ragged}，将不足一栏的余量留在栏底，
+避免齐底时把框前后的弹性间距拉大。
+
+\begin{zcolumns}[align=ragged]{2}
+这里是第一栏的前文。下面的第一个短框应紧接着前文起排。
+\ExplSyntaxOn
+\int_step_inline:nn{6}{\AtomicReview{双栏}{#1}{frame}}
+\ExplSyntaxOff
+这是框后的普通正文。最后一页仍由原生多栏器平衡。
+\end{zcolumns}
+
+第一组首框位于第~\pageref{atomic-demo:双栏:1}~页，末框位于第~\pageref{atomic-demo:双栏:6}~页。
+框尾注链接：第~\pageref{atomic-demo:双栏:note:6}~页。
+
+\clearpage
+\section{三栏：显式断点与不平衡末页}
+\texttt{zcolumns*} 保持其原生末页行为。下方手动断点应只推进一栏。
+不可拆框中的 \texttt{fragment} 按既有规则将脚注放在所属框末尾。
+
+\begin{zcolumns*}[align=ragged]{3}
+第一栏有一段普通文字。这里显式切换到下一栏。
+\par
+\zcolumnbreak
+这是第二栏的前文。第一个框应从这段文字下面开始。
+\ExplSyntaxOn
+\int_step_inline:nn{6}{\AtomicReview{三栏}{#1}{fragment}}
+\ExplSyntaxOff
+框后恢复普通的黑色正文。
+\end{zcolumns*}
+
+\clearpage
+\section{恢复普通单栏}
+前面三栏首框位于第~\pageref{atomic-demo:三栏:1}~页，
+最后一条脚注位于第~\pageref{atomic-demo:三栏:note:6}~页。
+\begin{zframed}[style=open,rule-color=blue!65!black]
+  离开多栏环境之后，普通单栏框继续使用原来的分页器。
+  这也检查多栏的局部栏数与排版参数没有泄漏到后文。
+\end{zframed}
+\end{document}

@@ -1,0 +1,432 @@
+% This is file 'ztex.columns-balance.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { columns } { balance }
+  { 2026/12/10 } { Range-aware~column~balancing }
+
+\box_new:N \l__zcol_quality_box
+\dim_new:N \l__zcol_quality_height_dim
+\dim_new:N \l__zcol_quality_limit_dim
+\dim_new:N \l__zcol_quality_step_dim
+\dim_new:N \l__zcol_low_dim
+\dim_new:N \l__zcol_high_dim
+\dim_new:N \l__zcol_mid_dim
+\dim_new:N \l__zcol_est_dim
+\dim_new:N \l__zcol_floor_dim
+\dim_new:N \l__zcol_step_dim
+\dim_new:N \g__zcol_lua_high_dim
+\int_new:N \l__zcol_quality_badness_int
+\int_new:N \l__zcol_quality_piece_int
+\bool_new:N \l__zcol_quality_bool
+\bool_new:N \l__zcol_balancing_bool
+\bool_new:N \l__zcol_final_ragged_bool
+\bool_new:N \g__zcol_quality_bool
+\bool_new:N \g__zcol_final_ragged_bool
+\bool_new:N \l__zcol_quality_exhausted_bool
+\bool_new:N \l__zcol_bracket_done_bool
+\tl_new:N \l__zcol_quality_pieces_tl
+\tl_new:N \l__zcol_est_kind_tl
+\tl_new:N \l__zcol_est_box_tl
+\box_new:N \l__zcol_fast_src_box
+\box_new:N \l__zcol_fast_work_box
+\box_new:N \l__zcol_fast_col_box
+\bool_new:N \l__zcol_fast_bool
+\bool_new:N \l__zcol_fast_ordinary_bool
+\bool_new:N \l__zcol_fast_fit_bool
+\bool_new:N \g__zcol_fast_fit_bool
+
+\cs_new_protected:Npn \__zcol_quality:
+  {
+    \bool_gset_true:N \g__zcol_quality_bool
+    \bool_gset_false:N \g__zcol_final_ragged_bool
+    \group_begin:
+      \vbadness = 10000 \vfuzz = \maxdimen
+      \cs_set_eq:NN \__zcol_frame:nn \__zcol_quality_frame:nn
+      \int_step_inline:nn { \l__zcol_count_int }
+        { \__zcol_quality_col:n { ##1 } }
+    \group_end:
+    \bool_set_eq:NN \l__zcol_quality_bool \g__zcol_quality_bool
+    \bool_set_eq:NN \l__zcol_final_ragged_bool \g__zcol_final_ragged_bool
+  }
+
+\cs_new_protected:Npn \__zcol_quality_frame:nn #1#2
+  {
+    \int_zero:N \l__zcol_quality_piece_int
+    \cs_set_protected:Npn \__zframe_deferred_piece:nnn ##1##2##3
+      {
+        \int_incr:N \l__zcol_quality_piece_int
+        \int_compare:nNnT { \l__zcol_quality_piece_int } = { #2 }
+          {
+            \prop_get:NnN \g__zframe_deferred_piece_height_prop
+              { ##1 } \l__zcol_value_tl
+            \nointerlineskip
+            \vbox_to_ht:nn { \l__zcol_value_tl } { \vfil }
+            \nointerlineskip
+          }
+      }
+    \prop_get:NnN \g__zframe_deferred_plan_pieces_prop
+      { #1 } \l__zcol_quality_pieces_tl
+    \l__zcol_quality_pieces_tl
+  }
+
+\cs_new_protected:Npn \__zcol_quality_col:n #1
+  {
+    \prop_get:NnN \l__zcol_columns_prop { #1 } \l__zcol_actions_tl
+    \vbox_set_to_ht:Nnn \l__zcol_quality_box { \l__zcol_height_dim }
+      { \l__zcol_actions_tl }
+    \int_set:Nn \l__zcol_quality_badness_int { \tex_badness:D }
+    \vbox_set:Nn \l__zcol_quality_box
+      { \vbox_unpack_drop:N \l__zcol_quality_box }
+    \dim_compare:nNnT
+      { \box_ht_plus_dp:N \l__zcol_quality_box - \l__zcol_height_dim }
+      > { \dim_max:nn { 0pt } { \l__zcol_max_overflow_dim } }
+      { \bool_gset_false:N \g__zcol_quality_bool }
+    \int_compare:nNnTF { #1 } = { \l__zcol_count_int }
+      {
+        \int_compare:nNnT
+          { \l__zcol_quality_badness_int } > { \l__zcol_final_badness_int }
+          { \bool_gset_true:N \g__zcol_final_ragged_bool }
+      }
+      {
+        \int_compare:nNnT
+          { \l__zcol_quality_badness_int } > { \l__zcol_column_badness_int }
+          { \bool_gset_false:N \g__zcol_quality_bool }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_balance_estimate:
+  {
+    \dim_zero:N \l__zcol_est_dim
+    \bool_set_true:N \l__zcol_fast_ordinary_bool
+    \seq_map_inline:Nn \g__zcol_records_seq
+      { \__zcol_balance_est_record:n { ##1 } }
+    \dim_set:Nn \l__zcol_floor_dim
+      {
+        \dim_max:nn { \l__zcol_topskip_dim }
+          {
+            \l__zcol_topskip_dim
+            + \int_eval:n { \l__zcol_min_rows_int - 1 } \baselineskip
+          }
+      }
+    \dim_set:Nn \l__zcol_est_dim
+      {
+        \dim_max:nn { \l__zcol_floor_dim }
+          { \l__zcol_est_dim / \l__zcol_count_int }
+      }
+    \dim_set:Nn \l__zcol_est_dim
+      { \dim_min:nn { \l__zcol_est_dim } { \l__zcol_page_selected_dim } }
+  }
+
+\cs_new_protected:Npn \__zcol_balance_est_record:n #1
+  {
+    \prop_get:NnN \g__zcol_kind_prop { #1 } \l__zcol_est_kind_tl
+    \str_case:Vn \l__zcol_est_kind_tl
+      {
+        { ordinary }
+          {
+            \prop_get:NnN \g__zcol_body_prop { #1 } \l__zcol_est_box_tl
+            \dim_add:Nn \l__zcol_est_dim
+              { \box_ht_plus_dp:c { \l__zcol_est_box_tl } }
+          }
+        { frame }
+          {
+            \bool_set_false:N \l__zcol_fast_ordinary_bool
+            \prop_get:NnN \g__zcol_source_prop { #1 } \l__zcol_est_box_tl
+            \prop_get:NVNT \g__zframe_deferred_body_prop
+              \l__zcol_est_box_tl \l__zcol_est_box_tl
+              {
+                \dim_add:Nn \l__zcol_est_dim
+                  { \box_ht_plus_dp:c { \l__zcol_est_box_tl } }
+              }
+          }
+        { break } { \bool_set_false:N \l__zcol_fast_ordinary_bool }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_fast_prepare:
+  {
+    \bool_set:Nn \l__zcol_fast_bool
+      {
+        \l__zcol_fast_ordinary_bool
+        && !\seq_if_empty_p:N \g__zcol_records_seq
+        && \seq_if_empty_p:N \g__zframe_page_boxes_seq
+        && \box_if_empty_p:N \g__zcol_page_pending_box
+      }
+    \bool_if:NT \l__zcol_fast_bool { \__zcol_fast_build_src: }
+  }
+
+\cs_new_protected:Npn \__zcol_fast_build_src:
+  {
+    \vbox_set:Nn \l__zcol_fast_src_box
+      {
+        \seq_map_inline:Nn \g__zcol_records_seq
+          {
+            \prop_get:NnN \g__zcol_body_prop { ##1 } \l__zcol_est_box_tl
+            \vbox_unpack:c { \l__zcol_est_box_tl }
+          }
+      }
+    \splittopskip = \l__zcol_topskip_dim
+      plus \l__zcol_undershoot_dim minus \l__zcol_overshoot_dim
+    \splitmaxdepth = \@maxdepth
+    \vbox_set:Nn \l__zcol_fast_work_box
+      { \penalty -10000 \vbox_unpack:N \l__zcol_fast_src_box }
+    \vbox_set_split_to_ht:NNn
+      \l__zcol_fast_col_box \l__zcol_fast_work_box { 0pt }
+    \box_set_eq:NN \l__zcol_fast_src_box \l__zcol_fast_work_box
+  }
+
+\cs_new_protected:Npn \__zcol_fast_split_col:n #1
+  {
+    \box_if_empty:NF \l__zcol_fast_work_box
+      {
+        \dim_compare:nNnTF
+          { \box_ht_plus_dp:N \l__zcol_fast_work_box } > { #1 }
+          {
+            \vbox_set_split_to_ht:NNn
+              \l__zcol_fast_col_box \l__zcol_fast_work_box { #1 }
+            \dim_compare:nNnT
+              { \box_ht_plus_dp:N \l__zcol_fast_col_box } > { #1 }
+              { \__zcol_fast_check_overfull:n { #1 } }
+          }
+          { \box_clear:N \l__zcol_fast_work_box }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_fast_check_overfull:n #1
+  {
+    \tex_boxmaxdepth:D = 0pt
+    \vbox_set_to_ht:Nnn \l__zcol_fast_col_box { #1 }
+      { \vbox_unpack_drop:N \l__zcol_fast_col_box }
+    \int_compare:nNnT { \tex_badness:D } > { 10000 }
+      { \bool_gset_false:N \g__zcol_fast_fit_bool }
+  }
+
+\cs_new_protected:Npn \__zcol_fast_trial:n #1
+  {
+    \bool_gset_true:N \g__zcol_fast_fit_bool
+    \group_begin:
+      \splittopskip = \l__zcol_topskip_dim
+        plus \l__zcol_undershoot_dim minus \l__zcol_overshoot_dim
+      \splitmaxdepth = \@maxdepth
+      \vbadness = 10000 \vfuzz = \maxdimen
+      \box_set_eq:NN \l__zcol_fast_work_box \l__zcol_fast_src_box
+      \int_step_inline:nn { \l__zcol_count_int }
+        { \__zcol_fast_split_col:n { #1 } }
+      \box_if_empty:NF \l__zcol_fast_work_box
+        { \bool_gset_false:N \g__zcol_fast_fit_bool }
+    \group_end:
+    \bool_set_eq:NN \l__zcol_fast_fit_bool \g__zcol_fast_fit_bool
+  }
+
+\cs_new_protected:Npn \__zcol_balance_probe:n #1
+  {
+    \bool_if:NTF \l__zcol_fast_bool
+      { \__zcol_fast_trial:n { #1 } }
+      {
+        \__zcol_trial:n { #1 }
+        \bool_set:Nn \l__zcol_fast_fit_bool
+          { \seq_if_empty_p:N \l__zcol_work_seq && \l__zcol_page_valid_bool }
+        \__zcol_cancel:
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_balance_fast_lua:
+  {
+    \group_begin:
+      \splittopskip = \l__zcol_topskip_dim
+        plus \l__zcol_undershoot_dim minus \l__zcol_overshoot_dim
+      \splitmaxdepth = \@maxdepth
+      \vbadness = 10000 \vfuzz = \maxdimen
+      \dim_gset:Nn \g__zcol_lua_high_dim
+        {
+          \lua_now:e
+            {
+              tex.sprint(ztex_columns.balance_fast(
+                \int_use:N \l__zcol_fast_src_box,
+                \int_use:N \l__zcol_fast_work_box,
+                \int_use:N \l__zcol_count_int,
+                \int_eval:n { \l__zcol_floor_dim },
+                \int_eval:n { \l__zcol_est_dim },
+                \int_eval:n { \l__zcol_page_selected_dim },
+                \int_eval:n { \baselineskip }))
+            }
+          sp
+        }
+    \group_end:
+    \dim_set_eq:NN \l__zcol_high_dim \g__zcol_lua_high_dim
+  }
+
+\cs_new_protected:Npn \__zcol_balance:
+  {
+    \__zcol_cancel:
+    \bool_set_true:N \l__zcol_balancing_bool
+    \bool_set_false:N \l__zcol_allow_oversize_bool
+    \__zcol_balance_estimate:
+    \__zcol_fast_prepare:
+    \sys_if_engine_luatex:TF
+      {
+        \bool_if:NTF \l__zcol_fast_bool
+          { \__zcol_balance_fast_lua: }
+          { \__zcol_balance_bracket: \__zcol_balance_bisect: }
+      }
+      { \__zcol_balance_bracket: \__zcol_balance_bisect: }
+    \__zcol_balance_sweep:
+    \bool_if:NF \l__zcol_quality_bool
+      {
+        \bool_set_true:N \l__zcol_allow_oversize_bool
+        \__zcol_trial:n { \l__zcol_page_selected_dim }
+        \__zcol_quality:
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_balance_bracket:
+  {
+    \dim_zero:N \l__zcol_low_dim
+    \dim_set_eq:NN \l__zcol_high_dim \l__zcol_page_selected_dim
+    \__zcol_balance_probe:n { \l__zcol_est_dim }
+    \bool_if:NTF \l__zcol_fast_fit_bool
+      {
+        \dim_set_eq:NN \l__zcol_high_dim \l__zcol_est_dim
+        \__zcol_balance_bracket_down:
+      }
+      {
+        \dim_set_eq:NN \l__zcol_low_dim \l__zcol_est_dim
+        \__zcol_balance_bracket_up:
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_balance_bracket_down:
+  {
+    \dim_compare:nTF { \l__zcol_high_dim <= \l__zcol_floor_dim }
+      { \dim_set_eq:NN \l__zcol_low_dim \l__zcol_high_dim }
+      {
+        \dim_set:Nn \l__zcol_step_dim { \dim_max:nn { 12pt } { \baselineskip } }
+        \bool_set_false:N \l__zcol_bracket_done_bool
+        \bool_until_do:nn
+          {
+            \l__zcol_bracket_done_bool
+            || \dim_compare_p:n { \l__zcol_high_dim <= 0pt }
+          }
+          { \__zcol_balance_step_down: }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_balance_step_down:
+  {
+    \dim_set:Nn \l__zcol_mid_dim
+      { \dim_max:nn { 0pt } { \l__zcol_high_dim - \l__zcol_step_dim } }
+    \__zcol_balance_probe:n { \l__zcol_mid_dim }
+    \bool_if:NTF \l__zcol_fast_fit_bool
+      {
+        \dim_set_eq:NN \l__zcol_high_dim \l__zcol_mid_dim
+        \dim_set:Nn \l__zcol_step_dim { \l__zcol_step_dim * 2 }
+      }
+      {
+        \dim_set_eq:NN \l__zcol_low_dim \l__zcol_mid_dim
+        \bool_set_true:N \l__zcol_bracket_done_bool
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_balance_bracket_up:
+  {
+    \dim_set:Nn \l__zcol_step_dim { \dim_max:nn { 24pt } { 2\baselineskip } }
+    \bool_set_false:N \l__zcol_bracket_done_bool
+    \bool_until_do:nn
+      {
+        \l__zcol_bracket_done_bool
+        || \dim_compare_p:n
+             { \l__zcol_low_dim >= \l__zcol_page_selected_dim }
+      }
+      { \__zcol_balance_step_up: }
+  }
+
+\cs_new_protected:Npn \__zcol_balance_step_up:
+  {
+    \dim_set:Nn \l__zcol_mid_dim
+      {
+        \dim_min:nn { \l__zcol_page_selected_dim }
+          { \l__zcol_low_dim + \l__zcol_step_dim }
+      }
+    \__zcol_balance_probe:n { \l__zcol_mid_dim }
+    \bool_if:NTF \l__zcol_fast_fit_bool
+      {
+        \dim_set_eq:NN \l__zcol_high_dim \l__zcol_mid_dim
+        \bool_set_true:N \l__zcol_bracket_done_bool
+      }
+      {
+        \dim_set_eq:NN \l__zcol_low_dim \l__zcol_mid_dim
+        \dim_set:Nn \l__zcol_step_dim { \l__zcol_step_dim * 2 }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_balance_bisect:
+  {
+    \bool_while_do:nn
+      { \dim_compare_p:nNn { \l__zcol_high_dim - \l__zcol_low_dim } > { 1pt } }
+      {
+        \dim_set:Nn \l__zcol_mid_dim
+          { \l__zcol_low_dim + (\l__zcol_high_dim - \l__zcol_low_dim) / 2 }
+        \__zcol_balance_probe:n { \l__zcol_mid_dim }
+        \bool_if:NTF \l__zcol_fast_fit_bool
+          { \dim_set_eq:NN \l__zcol_high_dim \l__zcol_mid_dim }
+          { \dim_set_eq:NN \l__zcol_low_dim \l__zcol_mid_dim }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_balance_sweep:
+  {
+    \dim_set:Nn \l__zcol_quality_height_dim
+      {
+        \dim_max:nn
+          { \l__zcol_high_dim + 1pt + \l__zcol_unbalance_int \baselineskip }
+          { \l__zcol_floor_dim }
+      }
+    \dim_set_eq:NN \l__zcol_quality_limit_dim \l__zcol_page_selected_dim
+    \dim_set:Nn \l__zcol_quality_height_dim
+      { \dim_min:nn { \l__zcol_quality_height_dim }
+          { \l__zcol_quality_limit_dim } }
+    \dim_set:Nn \l__zcol_quality_step_dim
+      {
+        \dim_max:nn { 1pt }
+          { (\l__zcol_quality_limit_dim - \l__zcol_quality_height_dim) / 64 }
+      }
+    \bool_set_false:N \l__zcol_quality_bool
+    \bool_set_false:N \l__zcol_quality_exhausted_bool
+    \int_step_inline:nn { 65 } { \__zcol_balance_sweep_step: }
+  }
+
+\cs_new_protected:Npn \__zcol_balance_sweep_step:
+  {
+    \bool_if:nF { \l__zcol_quality_bool || \l__zcol_quality_exhausted_bool }
+      {
+        \__zcol_trial:n { \l__zcol_quality_height_dim }
+        \bool_if:nTF
+          { \seq_if_empty_p:N \l__zcol_work_seq && \l__zcol_page_valid_bool }
+          { \__zcol_quality: }
+          { \bool_set_false:N \l__zcol_quality_bool }
+        \bool_if:NF \l__zcol_quality_bool
+          {
+            \__zcol_cancel:
+            \dim_compare:nNnT
+              { \l__zcol_quality_height_dim } = { \l__zcol_quality_limit_dim }
+              { \bool_set_true:N \l__zcol_quality_exhausted_bool }
+            \dim_set:Nn \l__zcol_quality_height_dim
+              {
+                \dim_min:nn { \l__zcol_quality_limit_dim }
+                  { \l__zcol_quality_height_dim + \l__zcol_quality_step_dim }
+              }
+          }
+      }
+  }

@@ -1,0 +1,86 @@
+\documentclass[blue,fancy]{zelegantbook}
+\zsetuplang{cn}
+\linespread{1.3}
+\usepackage{amsmath,amsfonts}
+\zsetuppdf{hyper=true}
+\ztocenable[toc]
+
+\title{ElegantBook 原生 \zTeX{} 复刻示例}
+\subtitle{完全基于 zTeX 原生模块与扩展库实现}
+\author{Eureka}
+\institute{zTeX Project}
+\date{\today}
+\logo{example-image-a}
+\version{1.3}
+\bioinfo{说明}{零 tcolorbox / fancyhdr / titlesec / enumitem / caption / ctex 依赖}
+\extrainfo{不要去追一匹马，用追马的时间种草，待春暖花开时，就会有一群骏马任你挑选。}
+
+\begin{document}
+\maketitle
+
+\frontmatter
+\tableofcontents
+
+\mainmatter
+\chapter{原生接口复刻总览}
+
+\begin{introduction}
+  \item 五套主题色（blue / green / cyan / gray / black）
+  \item A4 与 Pad 双设备页面布局
+  \item 原生 \texttt{style=elegant} 定理与引理框
+  \item 原生 \texttt{zframed} 双栏内容提要与习题集
+\end{introduction}
+
+\section{数学定理与证明环境}
+
+本示例使用 \zTeX{} 统一的标准定理语法（\verb|\begin{theorem}[标题]\label{...}|）与 \verb|\zref| 智能引用，如 \zref{def:limit}、\zref{thm:lagrange} 和 \zref{prop:mono}。
+
+\begin{definition}[数列极限]\label{def:limit}
+设 $\{a_n\}$ 为实数列，$A \in \mathbb{R}$。若对任意 $\varepsilon > 0$，存在正整数 $N$，使得当 $n > N$ 时恒有 $|a_n - A| < \varepsilon$，则称数列 $\{a_n\}$ 收敛于 $A$。
+\end{definition}
+
+\begin{theorem}[拉格朗日中值定理]\label{thm:lagrange}
+若函数 $f(x)$ 在闭区间 $[a, b]$ 上连续，在开区间 $(a, b)$ 内可导，则至少存在一点 $\xi \in (a, b)$，使得
+\[
+  f'(\xi) = \frac{f(b) - f(a)}{b - a}.
+\]
+\end{theorem}
+
+\begin{proof}
+构造辅助函数 $g(x) = f(x) - f(a) - \frac{f(b)-f(a)}{b-a}(x - a)$，对其在 $[a, b]$ 上应用罗尔定理即得结论。
+\end{proof}
+
+\newpage
+\begin{proposition}[单调有界原理]\label{prop:mono}
+单调递增且有上界的实数列必收敛，且其极限等于该数列的上确界。
+\end{proposition}
+
+\begin{postulate}[平行公设]\label{post:parallel}
+过直线外一点，有且仅有一条直线与已知直线平行。
+\end{postulate}
+
+\begin{note}
+原生 \texttt{zelegantbook} 不加载 \texttt{tcolorbox}、\texttt{fancyhdr}、\texttt{titlesec}、\texttt{enumitem} 与 \texttt{ctex}，全部样式均通过 \zTeX{} 原生接口组合而成。
+\end{note}
+
+\clearpage
+一一些废话一些废话一些废话一些废话一些废话一些废话一些废话些废话, 一些废话
+\begin{itemize}
+  \item 五套主题色（blue / green / cyan / gray / black）
+  \item A4 与 Pad 双设备页面布局
+  \item 原生 \texttt{style=elegant} 定理与引理框
+  \item 原生 \texttt{zframed} 双栏内容提要与习题集
+\end{itemize}
+
+
+\begin{problemset}
+  \item 证明：若 $\lim_{n\to\infty} a_n = A$，则 $\lim_{n\to\infty} |a_n| = |A|$。
+  \item 举例说明上述命题的逆命题一般不成立。
+\end{problemset}
+
+
+\appmatter
+\chapter{附录与配置参考}
+
+通过 \verb|\zsetupelegantbook{color=green, mode=simple, device=pad}| 可在导言区灵活切换配色、定理风格与设备尺寸；配合 \verb|\appmatter|（或 \verb|\appendix|）自动将章标题前缀切换为“附录 A”。
+\end{document}

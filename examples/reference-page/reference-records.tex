@@ -1,0 +1,70 @@
+\documentclass{zarticle}
+\usepackage{amsmath}
+\zsetuppdf{hyper=true}
+\zsetupthm{share=true}
+\title{References and actual pages}\author{zTeX}\date{}
+\ExplSyntaxOn
+\seq_new:N\g_reference_events_seq
+\AddToHookWithArguments{ztex/ref/item}[example/probe]
+ {\seq_gput_right:Ne\g_reference_events_seq{{#1}{#2}{#3}}}
+\cs_new_protected:Npn\RefCheck #1#2#3
+ {\str_if_eq:eeTF{#2}{#3}
+   {\typeout{CHECK-#1=PASS}}
+   {\typeout{CHECK-#1=FAIL:~#2~!=~#3}}}
+\cs_new_protected:Npn\RefEvents #1#2
+ {\seq_gclear:N\g_reference_events_seq
+  \hbox_set:Nn\l_tmpa_box{#2}
+  \typeout{EVENTS-#1=\seq_use:Nn\g_reference_events_seq{|}}}
+\ExplSyntaxOff
+\begin{document}
+\maketitle
+\section{Numbered objects}\label{sec:one}\zpagerecord{body:start}
+\begin{theorem}[Shared numbering]\label{thm:one}First.\end{theorem}
+\begin{theorem}\label{thm:two}Second.\end{theorem}
+\begin{theorem}\label{thm:three}Third.\end{theorem}
+\begin{lemma}\label{lem:four}This is a lemma, with the same counter.\end{lemma}
+\begin{align}
+a&=b\label{eq:normal}\\
+c&=d\tag{X}\label{eq:tag}\\
+e&=f\tag*{Y}\label{eq:bare}
+\end{align}
+\begin{equation}g=h\label{eq:single}\end{equation}
+\begin{proof}\label{proof:one}A proof with its own destination.\end{proof}
+\zref{sec:one,thm:one,lem:four,eq:normal,eq:tag,eq:bare,proof:one}.
+\par\zref[sort=true,compress=true]{thm:three,thm:one,thm:two}.
+\section*{Unnumbered heading}\label{sec:star}
+\zref{sec:star}.
+\clearpage
+\setcounter{page}{1}
+\section{Reset boundary}\label{sec:two}\zpagerecord{body:later}
+\begin{theorem}\label{thm:new}A new numbering family.\end{theorem}
+\begin{zframed}[style=leftbar]
+\label{boxed:one}A label inside a frame.\footnote{A note\label{note:one}.}
+\end{zframed}
+\zpageref{sec:one,thm:one,sec:two}.
+\par First page \zpagerecordref{first}; last page \zpagerecordref{last}; cover \zpagerecordref{cover}.
+\ExplSyntaxOn
+\RefCheck{theorem-type}{\zref_value:nnnn{label}{thm:one}{type}{missing}}{theorem}
+\RefCheck{lemma-type}{\zref_value:nnnn{label}{lem:four}{type}{missing}}{lemma}
+\RefCheck{lemma-counter}{\zref_value:nnnn{label}{lem:four}{counter}{missing}}{ztex@thm@sharecnt}
+\RefCheck{lemma-number}{\zref_value:nnnn{label}{lem:four}{number}{missing}}{1.4}
+\RefCheck{ordinary-equation}{\zref_value:nnnn{label}{eq:normal}{number-mode}{missing}}{normal}
+\RefCheck{tag-type}{\zref_value:nnnn{label}{eq:tag}{type}{missing}}{equation}
+\RefCheck{tag-mode}{\zref_value:nnnn{label}{eq:tag}{number-mode}{missing}}{tag}
+\RefCheck{bare-mode}{\zref_value:nnnn{label}{eq:bare}{number-mode}{missing}}{bare}
+\RefCheck{single-equation}{\zref_value:nnnn{label}{eq:single}{number-mode}{missing}}{normal}
+\RefCheck{star-numbered}{\zref_value:nnnn{label}{sec:star}{numbered}{missing}}{false}
+\RefCheck{proof-type}{\zref_value:nnnn{label}{proof:one}{type}{missing}}{proof}
+\RefCheck{proof-numbered}{\zref_value:nnnn{label}{proof:one}{numbered}{missing}}{false}
+\RefCheck{physical-page}{\zpagevalue{body:later}{absolute-page}}{3}
+\RefCheck{logical-page}{\zpagevalue{body:later}{page-number}}{1}
+\RefCheck{last-page}{\zpagevalue{last}{absolute-page}}{3}
+\RefCheck{cover-page}{\zpagevalue{cover}{absolute-page}}{1}
+\RefCheck{page-target}{\zpagevalue{body:later}{page-target}}{ztex.page.3}
+\RefCheck{missing-fallback}{\zpagevalue[none]{absent}{page-number}}{none}
+\RefEvents{compressed}{\zref[sort=true,compress=true]{thm:three,thm:one,thm:two}}
+\RefEvents{input-order}{\zref{lem:four,thm:one,lem:four,thm:two}}
+\RefEvents{no-links}{\zref*{thm:one}}
+\RefEvents{two-actual-pages}{\zpageref{sec:one,thm:one,sec:two}}
+\ExplSyntaxOff
+\end{document}

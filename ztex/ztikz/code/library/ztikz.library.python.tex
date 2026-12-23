@@ -1,119 +1,926 @@
-\ProvidesExplFile{ztikz.library.python.tex}{2025/08/10}
-  {1.0.0}{python~library~for~ztikz}
+% This is file 'ztikz.library.python.tex' of ztex bundle.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztikz.library.python.tex}{2026/12/08}
+  {2.0.0}{Python~v3~execution~and~verified~result~caching~for~ztikz}
 
+\__ztikz_load_library:n { pyscript }
+\clist_if_in:NnF \g__ztikz_library_loaded_clist { error }
+  { \__ztikz_load_library:n { error } }
+\ztool_shell_mkdir:n { ztikz_output/python_data/ }
+\tl_const:Nn \g__ztikz_python_path_tl { ztikz_output/python_data }
+\NewExpandableDocumentCommand \pythonOutputPath { } { \g__ztikz_python_path_tl }
+\newcommand \pyfigOutputFile { }
+\newcommand \pycodeOutputFile { }
 
+% Streams, counters, and state variables.
+\ior_new:N \g__ztikz_python_ior
+\iow_new:N \g__ztikz_python_iow
+\int_new:N \g__ztikz_python_seq_int
+\seq_new:N \g__ztikz_python_pins_seq
+\prop_new:N \g__ztikz_python_files_prop
+\prop_new:N \l__ztikz_python_input_prop
+\seq_new:N \l__ztikz_python_receipt_seq
+\seq_new:N \l__ztikz_python_init_paths_seq
+\seq_new:N \l__ztikz_python_body_seq
 
-% ==> writing scripts
-\__ztikz_load_library:n {pyscript}
-\ztool_shell_mkdir:n {ztikz_output/python_data/}
-\tl_const:Nn \g__ztikz_python_path_tl   {ztikz_output/python_data} 
-\ior_new:N \g__file_read_ior
-\tl_new:N \g__file_content_tl
-
-
-% ==> core functions  
-\cs_new_protected:Npn \zlatex_Readlines_cs:nn #1#2 
+\clist_map_inline:nn
   {
-    \ior_open:Nn \g__file_read_ior {#2}
-    \str_case:nnF {#1}{
-      {raw}{
-        \ior_get:NN \g__file_read_ior \g__file_content_tl
-      }
-      {str}{
-        \ior_str_get:NN \g__file_read_ior \g__file_content_tl
-      }
-    }{}
-    \tl_use:N \g__file_content_tl
+    kind, label, name, nameid, raw, target, target_name, base, source,
+    request, marker, command, quote, dir, stem, ext, inputs, tmp,
+    status, elapsed, version, errmsg, mode, str_tmp
   }
-\cs_generate_variant:Nn \zlatex_Readlines_cs:nn {ee}
+  { \tl_new:c { l__ztikz_python_ #1 _tl } }
 
+\bool_new:N \l__ztikz_python_run_bool
+\bool_new:N \l__ztikz_python_valid_bool
+\bool_new:N \l__ztikz_python_success_bool
+\bool_new:N \l__ztikz_python_cache_ok_bool
+\bool_new:N \l__ztikz_python_has_label_bool
 
-% ==> users' interface
-% python-matplotlib
-\NewDocumentEnvironment{pyfig}{ mm }
-  {% #1:label; #2:file name
-    \xsim_file_write_start:ne {\c_true_bool}{\g__ztikz_python_path_tl/t@mp.py}
-  }{
-    \xsim_file_write_stop:   
-    \ztikz_if_run_again:nenTF {\c_true_bool}{\g__ztikz_python_path_tl/t@mp.py}{#1}  
-      {
-        \__ztikz_addto_script:nn {\g__ztikz_python_path_tl/t@mp.py} 
-          { plt.savefig('#2') }
-        \ztool_shell_escape:e {python~\g__ztikz_python_path_tl/t@mp.py} 
-        \ztool_shell_mv:ee
-          { \g__ztikz_python_path_tl/t@mp.py } 
-          { \g__ztikz_python_path_tl/pyfig_\l__ztikz_current_hash_tl.py } 
-        \ztool_shell_mv:ee
-          { #2 } 
-          { \g__ztikz_python_path_tl/\l__ztikz_current_hash_tl _#2 }
-        \ztikz_term_info:e 
-          {
-            writing~source~to~file:'\g__ztikz_python_path_tl/
-              pyfig_\l__ztikz_current_hash_tl.py'
-          }
-      }{
-        \ztikz_term_info:e 
-          {
-            skip~recompile~of~python,~use~the~
-            cache~picture:'\l__ztikz_current_hash_tl _#2'
-          }
-      }
-    \xdef\pyfigOutputFile{ \g__ztikz_python_path_tl/\l__ztikz_current_hash_tl _#2 }
-  }
+% Global diagnostic state exposed via expandable user commands.
+\tl_new:N \g__ztikz_python_last_status_tl
+\tl_new:N \g__ztikz_python_last_elapsed_tl
+\tl_new:N \g__ztikz_python_last_log_tl
+\tl_new:N \g__ztikz_python_last_version_tl
+\tl_new:N \g__ztikz_python_last_hash_tl
+\tl_new:N \g__ztikz_python_last_request_hash_tl
+\tl_new:N \g__ztikz_python_last_cache_tl
+\tl_new:N \g__ztikz_python_last_cache_reason_tl
+\tl_new:N \g__ztikz_python_read_tl
 
-% inline python command
-\NewDocumentCommand\py{O{raw}m}
+\NewExpandableDocumentCommand \pythonLastStatus { }
+  { \g__ztikz_python_last_status_tl }
+\NewExpandableDocumentCommand \pythonLastElapsed { }
+  { \g__ztikz_python_last_elapsed_tl }
+\NewExpandableDocumentCommand \pythonLastLog { }
+  { \g__ztikz_python_last_log_tl }
+\NewExpandableDocumentCommand \pythonLastVersion { }
+  { \g__ztikz_python_last_version_tl }
+\NewExpandableDocumentCommand \pythonLastHash { }
+  { \g__ztikz_python_last_hash_tl }
+\NewExpandableDocumentCommand \pythonLastRequestHash { }
+  { \g__ztikz_python_last_request_hash_tl }
+\NewExpandableDocumentCommand \pythonLastCache { }
+  { \g__ztikz_python_last_cache_tl }
+\NewExpandableDocumentCommand \pythonLastCacheReason { }
+  { \g__ztikz_python_last_cache_reason_tl }
+
+% Messages.
+\msg_new:nnn { ztikz } { python-setting }
+  { Invalid~Python~request~setting:~#1. }
+\msg_new:nnn { ztikz } { python-label }
+  { Python~label~'#1'~must~contain~only~letters,~digits,~hyphens~and~colons. }
+\msg_new:nnn { ztikz } { python-dependency }
+  { Python~dependency~'#1'~is~missing~or~changed~during~execution. }
+\cs_generate_variant:Nn \msg_error:nnnnn { nneee }
+\msg_new:nnn { ztikz } { python-failed }
   {
-    \__ztikz_sed_script:nne {python_script.py}{6}{Float_res~=~\tl_to_str:n {#2}}
-    \ztikz_term_info:e {using~python~float~module~calculating...}
-    \ztool_shell_escape:e {python~ \g__ztikz_scripts_path_tl/python_script.py}
-    \zlatex_Readlines_cs:ee {#1}{\g__ztikz_python_path_tl/PyFloat.out}
-    % ---> cause bug that can't write ToC to file
-    % \cs{iow_close:N} \cs{g__file_read_ior} leads to bug ??
+    Python~request~#1~failed~(#2).~See~#3.~
+    No~successful~cache~entry~was~created.
   }
-% python-sympy
-\NewDocumentCommand\sympy{ mm }
+\msg_new:nnn { ztikz } { python-cache-missing }
   {
-    \__ztikz_sed_script:nne {sympy_script.py}{8}{F_res~=~\tl_to_str:n {#2}}
-    \ztikz_if_run_again:nenTF {\c_true_bool}{\g__ztikz_scripts_path_tl/sympy_script.py}{#1}
+    The~selected~Python~cache~#1~is~missing,~changed~or~incompatible.~
+    Remove~force-skip~to~rebuild.
+  }
+\msg_new:nnn { ztikz } { python-shell }
+  { Python~execution~requires~unrestricted~shell~escape. }
+\msg_new:nnn { ztikz } { python-reference-missing }
+  { No~successful~Python~result~was~registered~for~label~'#1'~in~this~run. }
+
+% Inline \py keys inherit all python/request keys plus label and mode.
+\ztikz_keys_define:nn { python / inline }
+  {
+    label .tl_set:N   = \l__ztikz_python_label_tl,
+    mode  .choices:nn = { raw, str }
+      { \tl_set_eq:NN \l__ztikz_python_mode_tl \l_keys_choice_tl },
+    mode  .initial:n  = { raw },
+    unknown .code:n   =
       {
-        \ztool_shell_escape:e {python~ \g__ztikz_scripts_path_tl/sympy_script.py}
-        \ztool_shell_mv:ee
-          {\g__ztikz_python_path_tl/sympy.out}
-          {\g__ztikz_python_path_tl/sympy_\l__ztikz_current_hash_tl.out}
-        \ztikz_term_info:e {using~python~sympy~calculating~question~...}
-        \exp_args:Ne \input{\g__ztikz_python_path_tl/sympy_\l__ztikz_current_hash_tl.out}
-      }{
-        \exp_args:Ne \input{\g__ztikz_python_path_tl/sympy_\l__ztikz_current_hash_tl.out}
-        \ztikz_term_info:e {skip~recompile,~using~the~cache~sympy~result:~\l__ztikz_current_hash_tl}
+        \exp_args:Nne \ztikz_keys_set:nn { python / request }
+          { \l_keys_key_str = { #1 } }
+      },
+  }
+
+% Quote a literal string for Python source code.
+\cs_new_protected:Npn \__ztikz_python_pystr:nN #1#2
+  {
+    \tl_set:Ne #2 { \exp_args:Ne \tl_to_str:n { #1 } }
+    \tl_replace_all:Nee #2 { \c_backslash_str }
+      { \c_backslash_str \c_backslash_str }
+    \tl_replace_all:Nee #2 { " } { \c_backslash_str " }
+    \tl_put_left:Nn #2 { " }
+    \tl_put_right:Nn #2 { " }
+  }
+
+% Read first line of a marker/receipt file as string data.
+\cs_new_protected:Npn \__ztikz_python_read_line:nN #1#2
+  {
+    \tl_clear:N #2
+    \file_if_exist:nT { #1 }
+      {
+        \ior_open:Ne \g__ztikz_python_ior { #1 }
+        \ior_str_get:NNF \g__ztikz_python_ior #2 { \tl_clear:N #2 }
+        \ior_close:N \g__ztikz_python_ior
       }
   }
-% python-code-env
-\NewDocumentEnvironment{pycode}{ mm }
-  {% #1:label; #2:output file name (with ext)
-    \xsim_file_write_start:ne {\c_true_bool}{\g__ztikz_python_path_tl/t@mp.py}
-  }{ 
-    \xsim_file_write_stop: 
-    \ztikz_if_run_again:nenTF {\c_true_bool}{\g__ztikz_python_path_tl/t@mp.py}{#1}   
+
+% Read single-line text output for \py in raw or str mode.
+\cs_new_protected:Npn \__ztikz_python_emit_output:nn #1#2
+  {
+    \tl_gclear:N \g__ztikz_python_read_tl
+    \ior_open:Ne \g__ztikz_python_ior { #2 }
+    \str_case:nn { #1 }
       {
-        \ztool_shell_escape:e {python~\g__ztikz_python_path_tl/t@mp.py} 
-        \ztool_shell_mv:ee
-          { \g__ztikz_python_path_tl/t@mp.py } 
-          { \g__ztikz_python_path_tl/pycode_\l__ztikz_current_hash_tl.py } 
-        \ztool_shell_mv:ee 
-          { #2 } 
-          { \g__ztikz_python_path_tl/\l__ztikz_current_hash_tl _#2 } 
-        \ztikz_term_info:e 
+        { raw }
+          { \ior_get:NNF \g__ztikz_python_ior \g__ztikz_python_read_tl { } }
+        { str }
+          { \ior_str_get:NNF \g__ztikz_python_ior \g__ztikz_python_read_tl { } }
+      }
+    \ior_close:N \g__ztikz_python_ior
+    \tl_use:N \g__ztikz_python_read_tl
+  }
+\cs_generate_variant:Nn \__ztikz_python_emit_output:nn { Ve }
+
+% Read structured 5-line .status receipt.
+\cs_new_protected:Npn \__ztikz_python_read_status:n #1
+  {
+    \tl_clear:N \l__ztikz_python_status_tl
+    \tl_clear:N \l__ztikz_python_elapsed_tl
+    \tl_clear:N \l__ztikz_python_version_tl
+    \tl_clear:N \l__ztikz_python_errmsg_tl
+    \file_if_exist:nT { #1 }
+      {
+        \ior_open:Ne \g__ztikz_python_ior { #1 }
+        \ior_str_get:NNF \g__ztikz_python_ior \l_tmpa_tl { \tl_clear:N \l_tmpa_tl }
+        \str_if_eq:eeT { \l_tmpa_tl } { ZTEX-PYTHON-3:\l__ztikz_current_hash_tl }
           {
-            writing~source~to~file:'\g__ztikz_python_path_tl/
-              pycode_\l__ztikz_current_hash_tl.py'
+            \ior_str_get:NNF \g__ztikz_python_ior \l__ztikz_python_status_tl { }
+            \ior_str_get:NNF \g__ztikz_python_ior \l__ztikz_python_elapsed_tl { }
+            \ior_str_get:NNF \g__ztikz_python_ior \l__ztikz_python_version_tl { }
+            \ior_str_get:NNF \g__ztikz_python_ior \l__ztikz_python_errmsg_tl { }
           }
-      }{
-        \ztikz_term_info:e 
+        \ior_close:N \g__ztikz_python_ior
+      }
+  }
+
+% Validate request settings and label syntax.
+\cs_new_protected:Npn \__ztikz_python_setting_err:n #1
+  {
+    \bool_set_false:N \l__ztikz_python_valid_bool
+    \msg_error:nnn { ztikz } { python-setting } { #1 }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_validate_settings:
+  {
+    \tl_trim_spaces:N \l__ztikz_python_preamble_tl
+    \tl_if_blank:VT \l__ztikz_python_executable_tl
+      { \__ztikz_python_setting_err:n { executable~must~be~nonblank } }
+    \regex_match:nVF { \A[0-9]{1,6}\Z } \l__ztikz_python_timeout_tl
+      { \__ztikz_python_setting_err:n { timeout~must~be~0--999999~seconds } }
+    \regex_match:nVF { \A[1-9][0-9]{0,5}\Z } \l__ztikz_python_connect_timeout_tl
+      { \__ztikz_python_setting_err:n { connect-timeout~must~be~positive } }
+    \tl_if_empty:NF \l__ztikz_python_seed_tl
+      {
+        \regex_match:nVF { \A[0-9]{1,9}\Z } \l__ztikz_python_seed_tl
+          { \__ztikz_python_setting_err:n { seed~must~be~empty~or~0--999999999 } }
+      }
+    \bool_if:NT \l__ztikz_python_has_label_bool
+      {
+        \regex_match:nVF { \A[A-Za-z0-9\x{2D}:]+\Z } \l__ztikz_python_label_tl
           {
-            skip~recompile~of~python,~use~the~cache~result:
-              '\l__ztikz_current_hash_tl _#2'
+            \bool_set_false:N \l__ztikz_python_valid_bool
+            \msg_error:nne { ztikz } { python-label }
+              { \l__ztikz_python_label_tl }
           }
       }
-    \xdef\pycodeOutputFile{\g__ztikz_python_path_tl/\l__ztikz_current_hash_tl _#2}
+  }
+
+% Hash declared dependencies and init-files before/after execution.
+\cs_new_protected:Npn \__ztikz_python_hash_input:nn #1#2
+  {
+    \file_get_full_name:nNTF { #2 } \l_tmpa_tl
+      {
+        \file_get_mdfive_hash:nN { \l_tmpa_tl } \l_tmpb_tl
+        \prop_put:NVV \l__ztikz_python_input_prop \l_tmpa_tl \l_tmpb_tl
+        \tl_put_right:Ne \l__ztikz_python_inputs_tl
+          { |#1:\str_mdfive_hash:e { \l_tmpa_tl }:\l_tmpb_tl }
+        \str_if_eq:nnT { #1 } { init }
+          { \seq_put_right:NV \l__ztikz_python_init_paths_seq \l_tmpa_tl }
+      }
+      {
+        \bool_set_false:N \l__ztikz_python_valid_bool
+        \msg_error:nnn { ztikz } { python-dependency } { #2 }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_collect_inputs:
+  {
+    \tl_clear:N \l__ztikz_python_inputs_tl
+    \prop_clear:N \l__ztikz_python_input_prop
+    \seq_clear:N \l__ztikz_python_init_paths_seq
+    \clist_map_inline:Nn \l__ztikz_python_dependencies_clist
+      { \__ztikz_python_hash_input:nn { data } { ##1 } }
+    \clist_map_inline:Nn \l__ztikz_python_init_clist
+      { \__ztikz_python_hash_input:nn { init } { ##1 } }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_inputs_unchanged:
+  {
+    \prop_map_inline:Nn \l__ztikz_python_input_prop
+      {
+        \str_if_eq:eeF { \file_mdfive_hash:n { ##1 } } { ##2 }
+          {
+            \bool_set_false:N \l__ztikz_python_success_bool
+            \msg_error:nnn { ztikz } { python-dependency } { ##1 }
+          }
+      }
+  }
+
+% Compute canonical cache paths for the active request hash.
+\cs_new_protected:Npn \__ztikz_python_paths:
+  {
+    \tl_set:Ne \l__ztikz_python_base_tl
+      { \g__ztikz_python_path_tl / \l__ztikz_current_hash_tl }
+    \str_case:VnF \l__ztikz_python_kind_tl
+      {
+        { py }
+          { \tl_set:Ne \l__ztikz_python_target_name_tl
+              { \l__ztikz_current_hash_tl.out } }
+        { sympy }
+          { \tl_set:Ne \l__ztikz_python_target_name_tl
+              { \l__ztikz_current_hash_tl.out } }
+      }
+      {
+        \exp_args:NV \file_parse_full_name:nNNN \l__ztikz_python_name_tl
+          \l__ztikz_python_dir_tl \l__ztikz_python_stem_tl \l__ztikz_python_ext_tl
+        \tl_set:Ne \l__ztikz_python_target_name_tl
+          {
+            \l__ztikz_current_hash_tl _
+            \l__ztikz_python_stem_tl \l__ztikz_python_ext_tl
+          }
+      }
+    \tl_set:Ne \l__ztikz_python_target_tl
+      { \g__ztikz_python_path_tl / \l__ztikz_python_target_name_tl }
+  }
+
+% Split preparation: raw output path, body loading, and field-separated MD5.
+\cs_new_protected:Npn \__ztikz_python_set_raw_path:nn #1#2
+  {
+    \str_case:nnF { #1 }
+      {
+        { py }
+          {
+            \tl_set:Ne \l__ztikz_python_raw_tl
+              {
+                \g__ztikz_python_path_tl / _py_
+                \int_use:N \g__ztikz_python_seq_int .out
+              }
+          }
+        { sympy }
+          {
+            \tl_set:Ne \l__ztikz_python_raw_tl
+              {
+                \g__ztikz_python_path_tl / _sympy_
+                \int_use:N \g__ztikz_python_seq_int .out
+              }
+          }
+      }
+      { \tl_set:Ne \l__ztikz_python_raw_tl { #2 } }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_load_source:n #1
+  {
+    \tl_clear:N \l__ztikz_python_source_tl
+    \seq_clear:N \l__ztikz_python_body_seq
+    \tl_if_empty:nTF { #1 }
+      {
+        \file_if_exist:nT { \l__ztikz_python_tmp_tl }
+          {
+            \ior_open:Ne \g__ztikz_python_ior { \l__ztikz_python_tmp_tl }
+            \ior_str_map_inline:Nn \g__ztikz_python_ior
+              {
+                \seq_put_right:Nn \l__ztikz_python_body_seq { ##1 }
+                \tl_put_right:Nn \l__ztikz_python_source_tl { ##1 }
+                \tl_put_right:Ne \l__ztikz_python_source_tl { \iow_newline: }
+              }
+            \ior_close:N \g__ztikz_python_ior
+          }
+      }
+      { \tl_set:Ne \l__ztikz_python_source_tl { \tl_to_str:n { #1 } } }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_compute_request_hash:
+  {
+    \str_set:Ne \l__ztikz_python_request_tl
+      {
+        \str_mdfive_hash:e
+          {
+            ztikz-python-3-field-md5-1|
+            \str_mdfive_hash:e { \l__ztikz_python_kind_tl }|
+            \l__ztikz_python_nameid_tl|
+            \str_mdfive_hash:e
+              { \exp_args:NV \tl_to_str:n \l__ztikz_python_executable_tl }|
+            \str_mdfive_hash:e { \l__ztikz_python_timeout_tl }|
+            \str_mdfive_hash:e { \l__ztikz_python_seed_tl }|
+            \str_mdfive_hash:e
+              { \exp_args:NV \tl_to_str:n \l__ztikz_python_environment_tl }|
+            \str_mdfive_hash:e
+              { \exp_args:NV \tl_to_str:n \l__ztikz_python_savefig_args_tl }|
+            \str_mdfive_hash:e
+              { \exp_args:NV \tl_to_str:n \l__ztikz_python_preamble_tl }|
+            \str_mdfive_hash:e { \l__ztikz_python_inputs_tl }|
+            \str_mdfive_hash:e { \l__ztikz_python_source_tl }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_prepare:nnnn #1#2#3#4
+  {
+    \bool_set_true:N \l__ztikz_python_valid_bool
+    \bool_set_false:N \l__ztikz_python_success_bool
+    \tl_set:Nn \l__ztikz_python_kind_tl { #1 }
+    \tl_set:Ne \l__ztikz_python_label_tl { #2 }
+    \tl_if_empty:NTF \l__ztikz_python_label_tl
+      { \bool_set_false:N \l__ztikz_python_has_label_bool }
+      { \bool_set_true:N \l__ztikz_python_has_label_bool }
+    \tl_set:Ne \l__ztikz_python_name_tl { #3 }
+    \str_set:Ne \l__ztikz_python_nameid_tl
+      { \str_mdfive_hash:e { \l__ztikz_python_name_tl } }
+    \__ztikz_python_set_raw_path:nn { #1 } { #3 }
+    \__ztikz_python_validate_settings:
+    \__ztikz_python_collect_inputs:
+    \__ztikz_python_load_source:n { #4 }
+    \__ztikz_python_compute_request_hash:
+  }
+
+% Granular receipt validation for ZTEX-PYTHON-3.
+\cs_new_protected:Npn \__ztikz_python_cache_reject:n #1
+  {
+    \bool_set_false:N \l__ztikz_python_cache_ok_bool
+    \tl_gset:Nn \g__ztikz_python_last_cache_reason_tl { #1 }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_cache_field:nnn #1#2#3
+  {
+    \bool_if:NT \l__ztikz_python_cache_ok_bool
+      { \str_if_eq:eeF { #1 } { #2 } { \__ztikz_python_cache_reject:n { #3 } } }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_cache_check_files:
+  {
+    \file_if_exist:nF { \l__ztikz_python_target_tl }
+      { \__ztikz_python_cache_reject:n { artifact-missing } }
+    \bool_if:NT \l__ztikz_python_cache_ok_bool
+      {
+        \file_if_exist:nF { \l__ztikz_python_base_tl.ok }
+          { \__ztikz_python_cache_reject:n { receipt-missing } }
+      }
+    \bool_if:NT \l__ztikz_python_cache_ok_bool
+      {
+        \file_if_exist:nF { \l__ztikz_python_base_tl.status }
+          { \__ztikz_python_cache_reject:n { status-missing } }
+      }
+    \bool_if:NT \l__ztikz_python_cache_ok_bool
+      {
+        \__ztikz_python_read_line:nN
+          { \l__ztikz_python_base_tl.ok } \l__ztikz_python_marker_tl
+        \seq_set_split:NnV \l__ztikz_python_receipt_seq { | }
+          \l__ztikz_python_marker_tl
+        \int_compare:nNnF { \seq_count:N \l__ztikz_python_receipt_seq } = { 7 }
+          { \__ztikz_python_cache_reject:n { receipt-invalid } }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_cache_check_fields:
+  {
+    \__ztikz_python_cache_field:nnn
+      { \seq_item:Nn \l__ztikz_python_receipt_seq { 1 } }
+      { ZTEX-PYTHON-3 } { protocol-mismatch }
+    \__ztikz_python_cache_field:nnn
+      { \seq_item:Nn \l__ztikz_python_receipt_seq { 2 } }
+      { \l__ztikz_current_hash_tl } { hash-mismatch }
+    \__ztikz_python_cache_field:nnn
+      { \seq_item:Nn \l__ztikz_python_receipt_seq { 3 } }
+      { \l__ztikz_python_kind_tl } { kind-mismatch }
+    \__ztikz_python_cache_field:nnn
+      { \seq_item:Nn \l__ztikz_python_receipt_seq { 4 } }
+      { \l__ztikz_python_nameid_tl } { name-mismatch }
+    \__ztikz_python_cache_field:nnn
+      { \seq_item:Nn \l__ztikz_python_receipt_seq { 5 } }
+      { \file_mdfive_hash:n { \l__ztikz_python_target_tl } }
+      { artifact-changed }
+    \__ztikz_python_cache_field:nnn
+      { \seq_item:Nn \l__ztikz_python_receipt_seq { 6 } }
+      { \file_mdfive_hash:n { \l__ztikz_python_base_tl.status } }
+      { status-changed }
+    \__ztikz_python_cache_field:nnn
+      { \seq_item:Nn \l__ztikz_python_receipt_seq { 7 } }
+      { \l__ztikz_python_target_name_tl } { target-mismatch }
+  }
+
+\prg_new_protected_conditional:Npnn \__ztikz_python_cache_valid: { T, F, TF }
+  {
+    \__ztikz_python_paths:
+    \bool_set_true:N \l__ztikz_python_cache_ok_bool
+    \tl_gset:Nn \g__ztikz_python_last_cache_reason_tl { hit }
+    \__ztikz_python_cache_check_files:
+    \bool_if:NT \l__ztikz_python_cache_ok_bool
+      { \__ztikz_python_cache_check_fields: }
+    \bool_if:NTF \l__ztikz_python_cache_ok_bool
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+
+% Select cached result or schedule execution.
+\cs_new_protected:Npn \__ztikz_python_select:
+  {
+    \bool_set_true:N \l__ztikz_python_run_bool
+    \tl_set_eq:NN \l__ztikz_current_hash_tl \l__ztikz_python_request_tl
+    \tl_gset_eq:NN \g__ztikz_python_last_request_hash_tl
+      \l__ztikz_python_request_tl
+    \tl_gset_eq:NN \g__ztikz_python_last_hash_tl \l__ztikz_current_hash_tl
+    \tl_gset:Nn \g__ztikz_python_last_cache_tl { disabled }
+    \tl_gset:Nn \g__ztikz_python_last_cache_reason_tl { cache-disabled }
+    \clist_if_in:NnT \g__ztikz_library_loaded_clist { cache }
+      {
+        \tl_gset:Nn \g__ztikz_python_last_cache_tl { miss }
+        \tl_gset:Nn \g__ztikz_python_last_cache_reason_tl { index-miss }
+        \bool_if:NTF \l__ztikz_python_has_label_bool
+          { \__ztikz_python_select_labeled: }
+          { \__ztikz_python_select_unlabeled: }
+      }
+    \__ztikz_python_paths:
+  }
+
+\cs_new_protected:Npn \__ztikz_python_force_skip_check:
+  {
+    \__ztikz_python_cache_valid:TF
+      { \bool_set_false:N \l__ztikz_python_run_bool }
+      {
+        \bool_set_false:N \l__ztikz_python_valid_bool
+        \__ztikz_err_raise:ne { python-cache-missing }
+          { \l__ztikz_current_hash_tl }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_select_unlabeled:
+  {
+    \bool_if:NTF \g_ztikz_hash_nochg_run_bool
+      {
+        \bool_gset_false:N \g_ztikz_hash_nochg_run_bool
+        \tl_gset:Nn \g__ztikz_python_last_cache_tl { forced-run }
+        \tl_gset:Nn \g__ztikz_python_last_cache_reason_tl { forced-run }
+      }
+      {
+        \bool_if:NTF \g_ztikz_hashchg_norun_bool
+          {
+            \bool_gset_false:N \g_ztikz_hashchg_norun_bool
+            \tl_gset:Nn \g__ztikz_python_last_cache_tl { forced-skip }
+            \__ztikz_python_force_skip_check:
+          }
+          {
+            \__ztikz_python_cache_valid:T
+              {
+                \bool_set_false:N \l__ztikz_python_run_bool
+                \tl_gset:Nn \g__ztikz_python_last_cache_tl { hit }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_select_labeled_skip:
+  {
+    \bool_gset_false:N \g_ztikz_hashchg_norun_bool
+    \tl_gset:Nn \g__ztikz_python_last_cache_tl { forced-skip }
+    \tl_gclear:N \g__ztikz_python_last_hash_tl
+    \tl_gset:Nn \g__ztikz_python_last_cache_reason_tl { label-missing }
+    \exp_args:NnV \__zcache_hash_extract_by_label:nnn
+      { ztikz_output/ztikz.hash } \l__ztikz_python_label_tl { -1 }
+    \bool_if:NTF \l__zcache_hash_label_miss_bool
+      { \bool_set_false:N \l__ztikz_python_valid_bool }
+      {
+        \tl_gset_eq:NN \g__ztikz_python_last_hash_tl \l__ztikz_current_hash_tl
+        \__ztikz_python_force_skip_check:
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_select_labeled:
+  {
+    \exp_args:NnV \__zcache_hash_get:nn
+      { \c_false_bool } \l__ztikz_python_request_tl
+    \bool_if:NTF \g_ztikz_hashchg_norun_bool
+      { \__ztikz_python_select_labeled_skip: }
+      {
+        \bool_if:NTF \g_ztikz_hash_nochg_run_bool
+          {
+            \bool_gset_false:N \g_ztikz_hash_nochg_run_bool
+            \tl_gset:Nn \g__ztikz_python_last_cache_tl { forced-run }
+            \tl_gset:Nn \g__ztikz_python_last_cache_reason_tl { forced-run }
+          }
+          {
+            \seq_if_in:NVT \g_ztikz_file_hash_seq \l__ztikz_current_hash_tl
+              {
+                \__ztikz_python_cache_valid:T
+                  {
+                    \bool_set_false:N \l__ztikz_python_run_bool
+                    \tl_gset:Nn \g__ztikz_python_last_cache_tl { hit }
+                  }
+              }
+          }
+      }
+  }
+
+% Dynamically emit the self-contained Python script (header + body).
+\cs_new_protected:Npn \__ztikz_python_write_header:
+  {
+    \iow_now:Nn \g__ztikz_python_iow { import~os,~sys }
+    \iow_now:Nn \g__ztikz_python_iow { ZTEX_OUTPUT~=~sys.argv[1] }
+    \tl_if_empty:NF \l__ztikz_python_seed_tl
+      {
+        \iow_now:Ne \g__ztikz_python_iow
+          { import~random;~random.seed(\l__ztikz_python_seed_tl) }
+        \iow_now:Ne \g__ztikz_python_iow
+          {
+            try:~import~numpy~as~_znp;~
+            _znp.random.seed(\l__ztikz_python_seed_tl)
+          }
+        \iow_now:Nn \g__ztikz_python_iow { except~Exception:~pass }
+      }
+    \__ztikz_python_write_inits:
+  }
+
+\cs_new_protected:Npn \__ztikz_python_write_inits:
+  {
+    \seq_map_inline:Nn \l__ztikz_python_init_paths_seq
+      {
+        \__ztikz_python_pystr:nN { ##1 } \l__ztikz_python_str_tmp_tl
+        \iow_now:Ne \g__ztikz_python_iow
+          {
+            with~open(\l__ztikz_python_str_tmp_tl,~'r',~encoding='utf-8')~
+            as~_zf:~exec(compile(_zf.read(),~
+            \l__ztikz_python_str_tmp_tl,~'exec'),~globals())
+          }
+      }
+    \tl_if_empty:NF \l__ztikz_python_preamble_tl
+      {
+        \iow_now:Ne \g__ztikz_python_iow
+          { \exp_args:NV \tl_to_str:n \l__ztikz_python_preamble_tl }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_write_pyfig_save:
+  {
+    \tl_if_blank:VTF \l__ztikz_python_savefig_args_tl
+      {
+        \iow_now:Nn \g__ztikz_python_iow
+          {
+            if~not~os.path.isfile(ZTEX_OUTPUT)~and~'plt'~in~globals():~
+            plt.savefig(ZTEX_OUTPUT)
+          }
+      }
+      {
+        \iow_now:Ne \g__ztikz_python_iow
+          {
+            if~not~os.path.isfile(ZTEX_OUTPUT)~and~'plt'~in~globals():~
+            plt.savefig(ZTEX_OUTPUT,~
+            \exp_args:NV \tl_to_str:n \l__ztikz_python_savefig_args_tl )
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_write_py_body:
+  {
+    \iow_now:Ne \g__ztikz_python_iow
+      { _ztex_val~=~( \l__ztikz_python_source_tl ) }
+    \iow_now:Nn \g__ztikz_python_iow
+      {
+        with~open(ZTEX_OUTPUT,~'w',~encoding='utf-8')~as~_zf:~
+        _zf.write(str(_ztex_val)~+~chr(10))
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_write_sympy_body:
+  {
+    \iow_now:Nn \g__ztikz_python_iow { from~sympy~import~* }
+    \iow_now:Nn \g__ztikz_python_iow
+      { x,~y,~z,~u,~v,~t~=~symbols('x~y~z~u~v~t') }
+    \iow_now:Ne \g__ztikz_python_iow
+      { _ztex_val~=~( \l__ztikz_python_source_tl ) }
+    \iow_now:Nn \g__ztikz_python_iow
+      {
+        with~open(ZTEX_OUTPUT,~'w',~encoding='utf-8')~as~_zf:~
+        _zf.write(latex(_ztex_val))
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_write_seq_body:
+  {
+    \seq_map_inline:Nn \l__ztikz_python_body_seq
+      { \iow_now:Nn \g__ztikz_python_iow { ##1 } }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_write_body:
+  {
+    \str_case:Vn \l__ztikz_python_kind_tl
+      {
+        { py }     { \__ztikz_python_write_py_body: }
+        { sympy }  { \__ztikz_python_write_sympy_body: }
+        { pyfig }
+          {
+            \__ztikz_python_write_seq_body:
+            \__ztikz_python_write_pyfig_save:
+          }
+        { pycode } { \__ztikz_python_write_seq_body: }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_write_script:
+  {
+    \iow_open:Ne \g__ztikz_python_iow { \l__ztikz_python_base_tl.py }
+    \__ztikz_python_write_header:
+    \__ztikz_python_write_body:
+    \iow_close:N \g__ztikz_python_iow
+  }
+
+% Shell command assembly, execution, and post-run verification.
+\cs_new_protected:Npn \__ztikz_python_command_arg:n #1
+  {
+    \exp_args:Ne \__ztool_shell_quote:nN { #1 } \l__ztikz_python_quote_tl
+    \tl_put_right:Ne \l__ztikz_python_command_tl { ~\l__ztikz_python_quote_tl }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_record_diag:n #1
+  {
+    \tl_gset:Ne \g__ztikz_python_last_status_tl { #1 }
+    \tl_gset_eq:NN \g__ztikz_python_last_elapsed_tl \l__ztikz_python_elapsed_tl
+    \tl_gset_eq:NN \g__ztikz_python_last_version_tl \l__ztikz_python_version_tl
+    \tl_gset:Ne \g__ztikz_python_last_log_tl { \l__ztikz_python_base_tl.log }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_build_daemon_prefix:
+  {
+    \tl_set:Nn \l__ztikz_python_command_tl { pyclient }
+    \__ztikz_python_command_arg:n { --connect-timeout }
+    \__ztikz_python_command_arg:n { \l__ztikz_python_connect_timeout_tl }
+    \__ztikz_python_command_arg:n { --timeout }
+    \int_compare:nNnTF { \l__ztikz_python_timeout_tl } > { 0 }
+      {
+        \__ztikz_python_command_arg:n
+          { \int_eval:n { \l__ztikz_python_timeout_tl + 2 } }
+      }
+      { \__ztikz_python_command_arg:n { 0 } }
+    \tl_if_blank:VF \l__ztikz_python_socket_tl
+      {
+        \__ztikz_python_command_arg:n { --connect }
+        \__ztikz_python_command_arg:n { \l__ztikz_python_socket_tl }
+      }
+    \__ztikz_python_command_arg:n { --file }
+    \__ztikz_python_command_arg:n
+      { \g__ztikz_scripts_path_tl / ztex_python_v3.py }
+    \__ztikz_python_command_arg:n { -- }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_build_std_prefix:
+  {
+    \exp_args:NV \__ztool_shell_quote:nN
+      \l__ztikz_python_executable_tl \l__ztikz_python_command_tl
+    \__ztikz_python_command_arg:n
+      { \g__ztikz_scripts_path_tl / ztex_python_v3.py }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_build_command:
+  {
+    \str_if_eq:VnTF \l__ztikz_python_engine_tl { daemon }
+      { \__ztikz_python_build_daemon_prefix: }
+      { \__ztikz_python_build_std_prefix: }
+    \clist_map_inline:nn
+      {
+        \l__ztikz_python_base_tl.py,
+        \l__ztikz_python_raw_tl,
+        \l__ztikz_python_target_tl,
+        \l__ztikz_python_kind_tl,
+        \l__ztikz_python_nameid_tl,
+        \l__ztikz_current_hash_tl,
+        \l__ztikz_python_timeout_tl,
+        \l__ztikz_python_base_tl
+      }
+      { \__ztikz_python_command_arg:n { ##1 } }
+    \exp_args:Ne \__ztool_shell_quote:nN
+      { \l__ztikz_python_base_tl.exit } \l__ztikz_python_quote_tl
+    \tl_put_right:Ne \l__ztikz_python_command_tl
+      {
+        ~\c_ampersand_str \c_ampersand_str ~echo~
+        ZTEX-PYTHON-3:\l__ztikz_current_hash_tl ~
+        >~\l__ztikz_python_quote_tl
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_verify_run:
+  {
+    \__ztikz_python_read_status:n { \l__ztikz_python_base_tl.status }
+    \__ztikz_python_read_line:nN
+      { \l__ztikz_python_base_tl.exit } \l__ztikz_python_marker_tl
+    \str_if_eq:eeT { \l__ztikz_python_marker_tl }
+      { ZTEX-PYTHON-3:\l__ztikz_current_hash_tl }
+      {
+        \__ztikz_python_read_line:nN
+          { \l__ztikz_python_base_tl.done } \l__ztikz_python_marker_tl
+        \str_if_eq:eeT { \l__ztikz_python_marker_tl }
+          { ZTEX-PYTHON-3:\l__ztikz_current_hash_tl }
+          {
+            \__ztikz_python_cache_valid:T
+              { \bool_set_true:N \l__ztikz_python_success_bool }
+          }
+      }
+    \bool_if:NT \l__ztikz_python_success_bool
+      { \__ztikz_python_inputs_unchanged: }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_run:
+  {
+    \sys_if_shell_unrestricted:TF
+      {
+        \__ztikz_python_write_script:
+        \ztool_shell_rm:e { \l__ztikz_python_base_tl.exit }
+        \ztool_shell_rm:e { \l__ztikz_python_base_tl.done }
+        \__ztikz_python_build_command:
+        \ztikz_term_info:e { Python~running:~\l__ztikz_python_base_tl.py }
+        \ztool_shell_escape:e { \l__ztikz_python_command_tl }
+        \__ztikz_python_verify_run:
+        \bool_if:NTF \l__ztikz_python_success_bool
+          { \__ztikz_python_record_diag:n { ok } }
+          {
+            \tl_if_empty:NT \l__ztikz_python_status_tl
+              { \tl_set:Nn \l__ztikz_python_status_tl { process-failed } }
+            \__ztikz_python_record_diag:n { \l__ztikz_python_status_tl }
+            \__ztikz_err_raise:neee { python-failed }
+              { \l__ztikz_current_hash_tl }
+              { \l__ztikz_python_status_tl }
+              { \l__ztikz_python_base_tl.log }
+          }
+      }
+      {
+        \__ztikz_python_record_diag:n { shell-disabled }
+        \__ztikz_err_raise:n { python-shell }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_register_success:
+  {
+    \seq_gput_right:NV \g__ztikz_python_pins_seq \l__ztikz_current_hash_tl
+    \bool_if:NT \l__ztikz_python_has_label_bool
+      {
+        \prop_gput:NVV \g__ztikz_python_files_prop
+          \l__ztikz_python_label_tl \l__ztikz_python_target_tl
+        \clist_if_in:NnT \g__ztikz_library_loaded_clist { cache }
+          {
+            \str_gset:NV \g__zcache_latest_cache_label_tl
+              \l__ztikz_python_label_tl
+            \exp_args:NVV \__zcache_hash_add:nn
+              \l__ztikz_python_label_tl \l__ztikz_current_hash_tl
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_python_execute:nnnn #1#2#3#4
+  {
+    \__ztikz_python_prepare:nnnn { #1 } { #2 } { #3 } { #4 }
+    \bool_if:NT \l__ztikz_python_valid_bool
+      {
+        \__ztikz_python_select:
+        \bool_if:NT \l__ztikz_python_valid_bool
+          {
+            \bool_if:NTF \l__ztikz_python_run_bool
+              { \__ztikz_python_run: }
+              {
+                \bool_set_true:N \l__ztikz_python_success_bool
+                \__ztikz_python_read_status:n { \l__ztikz_python_base_tl.status }
+                \__ztikz_python_record_diag:n { cached }
+                \ztikz_term_info:e
+                  { Python~cache~hit:~\l__ztikz_current_hash_tl }
+              }
+            \bool_if:NT \l__ztikz_python_success_bool
+              { \__ztikz_python_register_success: }
+          }
+      }
+  }
+
+% Label-based output file reference and backend-specific prune command.
+\NewDocumentCommand \pythonFileRef { m }
+  {
+    \prop_get:NnNTF \g__ztikz_python_files_prop { #1 } \l_tmpa_tl
+      { \tl_use:N \l_tmpa_tl }
+      { \__ztikz_err_raise:nn { python-reference-missing } { #1 } }
+  }
+
+\tl_new:N \l__ztikz_python_prune_keep_tl
+\bool_new:N \l__ztikz_python_prune_apply_bool
+\ztikz_keys_define:nn { python / prune }
+  {
+    keep  .tl_set:N   = \l__ztikz_python_prune_keep_tl,
+    keep  .initial:n  = { all },
+    apply .bool_set:N = \l__ztikz_python_prune_apply_bool,
+    apply .initial:n  = { false },
+    apply .default:n  = { true },
+  }
+\NewDocumentCommand \pythonCachePrune { O{} }
+  {
+    \group_begin:
+      \ztikz_keys_set:nn { python / prune } { #1 }
+      \bool_set_eq:NN \l__zcache_prune_apply_bool
+        \l__ztikz_python_prune_apply_bool
+      \seq_gremove_duplicates:N \g__ztikz_python_pins_seq
+      \iow_open:Ne \g__ztikz_python_iow
+        { \g__ztikz_python_path_tl / _prune.pins }
+      \seq_map_inline:Nn \g__ztikz_python_pins_seq
+        { \iow_now:Nn \g__ztikz_python_iow { ##1 } }
+      \iow_close:N \g__ztikz_python_iow
+      \__zcache_prune_run:nVe { python }
+        \l__ztikz_python_prune_keep_tl
+        { \g__ztikz_python_path_tl / _prune.pins }
+    \group_end:
+  }
+
+% User environments and commands (zero-compat clean API).
+\NewDocumentEnvironment { pyfig } { O{} m m }
+  {
+    \gdef\pyfigOutputFile{}
+    \int_gincr:N \g__ztikz_python_seq_int
+    \tl_set:Ne \l__ztikz_python_tmp_tl
+      {
+        \g__ztikz_python_path_tl / _tmp_
+        \int_use:N \g__ztikz_python_seq_int .py
+      }
+    \ztikz_keys_set:nn { python / request } { #1 }
+    \ztool_file_write_verb_start:ne { \c_true_bool } { \l__ztikz_python_tmp_tl }
+  }
+  {
+    \ztool_file_write_verb_stop:
+    \__ztikz_python_execute:nnnn { pyfig } { #2 } { #3 } { }
+    \bool_if:NT \l__ztikz_python_success_bool
+      { \xdef\pyfigOutputFile{ \l__ztikz_python_target_tl } }
+    \sys_if_shell_unrestricted:T { \ztool_shell_rm:e { \l__ztikz_python_tmp_tl } }
+  }
+
+\NewDocumentEnvironment { pycode } { O{} m m }
+  {
+    \gdef\pycodeOutputFile{}
+    \int_gincr:N \g__ztikz_python_seq_int
+    \tl_set:Ne \l__ztikz_python_tmp_tl
+      {
+        \g__ztikz_python_path_tl / _tmp_
+        \int_use:N \g__ztikz_python_seq_int .py
+      }
+    \ztikz_keys_set:nn { python / request } { #1 }
+    \ztool_file_write_verb_start:ne { \c_true_bool } { \l__ztikz_python_tmp_tl }
+  }
+  {
+    \ztool_file_write_verb_stop:
+    \__ztikz_python_execute:nnnn { pycode } { #2 } { #3 } { }
+    \bool_if:NT \l__ztikz_python_success_bool
+      { \xdef\pycodeOutputFile{ \l__ztikz_python_target_tl } }
+    \sys_if_shell_unrestricted:T { \ztool_shell_rm:e { \l__ztikz_python_tmp_tl } }
+  }
+
+\NewDocumentCommand \py { O{} m }
+  {
+    \group_begin:
+      \int_gincr:N \g__ztikz_python_seq_int
+      \tl_clear:N \l__ztikz_python_label_tl
+      \tl_set:Nn \l__ztikz_python_mode_tl { raw }
+      \ztikz_keys_set:nn { python / inline } { #1 }
+      \exp_args:NnV \__ztikz_python_execute:nnnn
+        { py } \l__ztikz_python_label_tl { py.out } { #2 }
+      \bool_if:NTF \l__ztikz_python_success_bool
+        {
+          \__ztikz_python_emit_output:Ve
+            \l__ztikz_python_mode_tl { \l__ztikz_python_target_tl }
+        }
+        { \__ztikz_err_inline:nV { py } \l__ztikz_current_hash_tl }
+    \group_end:
+  }
+
+\NewDocumentCommand \sympy { O{} m m }
+  {
+    \group_begin:
+      \int_gincr:N \g__ztikz_python_seq_int
+      \ztikz_keys_set:nn { python / request } { #1 }
+      \__ztikz_python_execute:nnnn { sympy } { #2 } { sympy.out } { #3 }
+      \bool_if:NTF \l__ztikz_python_success_bool
+        { \exp_args:Ne \input { \l__ztikz_python_target_tl } }
+        { \__ztikz_err_inline:nV { py } \l__ztikz_current_hash_tl }
+    \group_end:
   }

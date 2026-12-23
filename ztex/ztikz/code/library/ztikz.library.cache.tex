@@ -1,24 +1,38 @@
-\ProvidesExplFile{ztikz.library.cache.tex}{2025/05/31}
-  {1.0.0}{cache~library~for~ztikz}
+% This is file 'ztikz.library.cache.tex' of ztex bundle.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztikz.library.cache.tex}{2026/12/08}
+  {1.4.0}{Shared~cache~index~and~maintenance~library~for~ztikz}
 
-
-
-% ==> init cache
-\clist_if_in:NnT \g__ztikz_library_loaded_clist {basic}
+% Externalizing TikZ requires subprocess execution. In-process drawing remains
+% usable when the cache library is loaded with shell escape disabled.
+\sys_if_shell_unrestricted:T
   {
-    \ztool_shell_mkdir:n {ztikz_output/tikz_data/}
-    \usetikzlibrary{external}
-    \tikzexternalize[prefix=ztikz_output/tikz_data/]
+    \file_if_exist:nF { ztikz_output/ztikz.hash }
+      { \ztool_file_new:nn { \c_true_bool } { ztikz_output/ztikz.hash } }
   }
-\ztool_file_new:nn {\c_false_bool}{ztikz_output/ztikz.hash}
 
-
-% ==> variables declaration                
+% Core streams, sequences, and state flags.
 \ior_new:N \g__ztikz_file_ior
-\tl_new:N \l__ztikz_current_hash_tl
+\iow_new:N \g__ztikz_cache_iow
 \seq_new:N \g_ztikz_file_hash_seq
 \seq_new:N \l__zcache_hash_label_seq
+\tl_new:N \l__zcache_record_hash_tl
+\seq_new:N \l__zcache_record_seq
 \seq_new:N \g__zcache_tmp_hash_seq
+\str_new:N \l__zcache_query_label_str
+\str_new:N \l__zcache_query_hash_str
 \tl_new:N \l__zcache_hash_label_tl
 \tl_new:N \l__zcache_hash_hash_tl
 \tl_new:N \g__zcache_latest_cache_label_tl
@@ -27,134 +41,441 @@
 \bool_new:N \g_ztikz_hashchg_norun_bool
 \bool_gset_false:N \g_ztikz_hashchg_norun_bool
 \bool_gset_false:N \g_ztikz_hash_nochg_run_bool
-\cs_generate_variant:Nn \ztikz_file_read_lines:n { e }
+\cs_generate_variant:Nn \seq_set_split_keep_spaces:Nnn { Nee }
+\prg_generate_conditional_variant:Nnn \tl_if_in:Nn { NV } { T, F, TF }
 
+% In-memory canonical index mirror to avoid redundant disk reads.
+\bool_new:N \g__zcache_mem_valid_bool
+\tl_new:N \g__zcache_mem_digest_tl
+\seq_new:N \g__zcache_mem_records_seq
+\tl_new:N \l__zcache_disk_digest_tl
 
-% ==> cache function 
-\prg_set_conditional:Npnn \ztikz_if_run_again:nnn #1#2#3 { p, T, F, TF }
-  {% #1:true/false; #2:True-->file, False-->str; #3:label
-    \tl_gset:Nn \g__zcache_latest_cache_label_tl { #3 }
-    \__zcache_hash_get:nn {#1} {#2}
-    \edef\zcache@flag
-      {
-        \tl_map_function:nN {
-          \g_ztikz_hashchg_norun_bool
-          \g_ztikz_hash_nochg_run_bool
-        } \int_eval:n
-      }
-    \exp_args:Ne \int_case:nnF 
-      { \exp_not:N \int_from_bin:n {\zcache@flag} }
-      {
-        {0}{
-          \seq_if_in:NVTF \g_ztikz_file_hash_seq \l__ztikz_current_hash_tl 
-            {
-              \ztikz_term_info:n {CURRENT~HASH~ALREADY~EXISTS}
-              \prg_return_false:
-            }{
-              \ztikz_term_info:n {CURRENT~HASH~IS~UNIQUE:RECORDING...}
-              \__zcache_hash_add:nn { #3 }{ \l__ztikz_current_hash_tl }
-              \prg_return_true:
-            }
-        }
-        {1}{ 
-          \ztikz_term_info:n {FORCE~TO~RUN~AGAIN~...}
-          \bool_gset_false:N \g_ztikz_hash_nochg_run_bool
-          \prg_return_true: 
-        }
-        {2}{ 
-          \ztikz_term_info:n {FORCE~TO~SKIP~...}
-          \bool_gset_false:N \g_ztikz_hashchg_norun_bool
-          \__zcache_hash_extract_by_label:nnn 
-            { ztikz_output/ztikz.hash }{ #3 }{-1}
-          \prg_return_false: 
-        }
-      }{ \relax }
+% Hashes and labels are data: all stored/query characters use string catcodes.
+\prop_new:N \l__zcache_index_prop
+\seq_new:N \l__zcache_index_labels_seq
+\seq_new:N \l__zcache_raw_records_seq
+\seq_new:N \l__zcache_lookup_records_seq
+\seq_new:N \l__zcache_retained_records_seq
+\tl_new:N \l__zcache_record_label_tl
+\tl_new:N \l__zcache_line_tl
+\tl_new:N \l__zcache_merged_tl
+\tl_new:N \l__zcache_selected_tl
+\clist_new:N \l__zcache_merge_clist
+\bool_new:N \l__zcache_index_dirty_bool
+\bool_new:N \l__zcache_label_found_bool
+
+\msg_new:nnn { ztikz } { hash-label-missing }
+  { No~cached~label~'#1'~in~'#2'.~Calculate~it~before~selecting~its~history. }
+\msg_new:nnn { ztikz } { hash-index-missing }
+  { No~Hash~at~index~#1~for~label~'#2'~in~'#3'. }
+\msg_new:nnn { ztikz } { hash-record-invalid }
+  {
+    Invalid~cache~label~or~Hash.~Labels~must~be~nonblank;~
+    Hash~identifiers~use~letters,~digits~or~hyphens.
   }
-\cs_new_protected:Npn \__zcache_hash_get:nn #1#2
-  {% #1:true/false; #2:True-->file, False-->str;
-    \bool_if:nTF {#1}
-      { \file_get_mdfive_hash:nN {#2} \l__ztikz_current_hash_tl }
-      { \tl_set:Nn \l__ztikz_current_hash_tl {#2} }
-    \tl_set_rescan:Nne \l__ztikz_current_hash_tl
-      { \cctab_select:N \c_initex_cctab } 
-      { \l__ztikz_current_hash_tl }
-    \__zcache_hash_extract_all:nN 
-      { ztikz_output/ztikz.hash }  
-      \g_ztikz_file_hash_seq
-    \seq_gremove_duplicates:N \g_ztikz_file_hash_seq
-    \ztikz_term_info:e 
-      {
-        \iow_newline: 
-        CURRENT~FILE's~HASH:\l__ztikz_current_hash_tl
-      }
+\msg_new:nnn { ztikz } { hash-transaction }
+  {
+    Cache~index~transaction~is~not~recoverable.~
+    Preserve~ztikz.hash*~and~inspect~the~journal.
   }
-\cs_new_protected:Npn \__zcache_hash_extract_by_label:nnn #1#2#3 
-  {% #1:file; #2:label; #3:index
-    \ztool_read_file_as_seq:nnN 
-      { \c_false_bool }{ #1 }
-      \l_tmpa_seq
-    \bool_set_true:N \l__zcache_hash_label_miss_bool
-    \seq_map_inline:Nn \l_tmpa_seq
+\msg_new:nnn { ztikz } { cache-prune-setting }
+  { Invalid~cache~prune~setting:~#1. }
+
+\cs_new_protected:Npn \__zcache_mem_invalidate:
+  {
+    \bool_gset_false:N \g__zcache_mem_valid_bool
+    \tl_gclear:N \g__zcache_mem_digest_tl
+    \seq_gclear:N \g__zcache_mem_records_seq
+  }
+
+\cs_new_protected:Npn \__zcache_mem_update:nN #1#2
+  {
+    \tl_gset:Ne \g__zcache_mem_digest_tl { #1 }
+    \seq_gset_eq:NN \g__zcache_mem_records_seq #2
+    \bool_gset_true:N \g__zcache_mem_valid_bool
+  }
+
+\cs_new_protected:Npn \__zcache_merge_valid_entry:
+  {
+    \prop_get:NVNTF \l__zcache_index_prop
+      \l__zcache_record_label_tl \l__zcache_merged_tl
+      { \clist_set:NV \l__zcache_merge_clist \l__zcache_merged_tl }
       {
-        \zcache_hash_label_extract:nnN { label }{ ##1 } 
-          \l__zcache_hash_label_tl
-        \zcache_hash_label_extract:nnN { hash  }{ ##1 } 
-          \l__zcache_hash_hash_tl
-        \tl_if_eq:NnT \l__zcache_hash_label_tl { #2 }
+        \clist_clear:N \l__zcache_merge_clist
+        \seq_put_right:NV \l__zcache_index_labels_seq
+          \l__zcache_record_label_tl
+      }
+    \exp_args:NV \clist_map_inline:nn \l__zcache_record_hash_tl
+      {
+        \clist_remove_all:Nn \l__zcache_merge_clist { ##1 }
+        \clist_put_right:Nn \l__zcache_merge_clist { ##1 }
+      }
+    \tl_set:Ne \l__zcache_merged_tl
+      { \clist_use:Nn \l__zcache_merge_clist { , } }
+    \prop_put:NVV \l__zcache_index_prop
+      \l__zcache_record_label_tl \l__zcache_merged_tl
+  }
+
+\cs_new_protected:Npn \__zcache_merge_record:n #1
+  {
+    \tl_set:Ne \l__zcache_line_tl { \tl_trim_spaces:n { #1 } }
+    \tl_if_blank:VF \l__zcache_line_tl
+      {
+        \seq_put_right:NV \l__zcache_raw_records_seq \l__zcache_line_tl
+        \exp_args:NnV \zcache_hash_label_extract:nnN
+          { label } \l__zcache_line_tl \l__zcache_record_label_tl
+        \exp_args:NnV \zcache_hash_label_extract:nnN
+          { hash } \l__zcache_line_tl \l__zcache_record_hash_tl
+        \tl_if_blank:VF \l__zcache_record_label_tl
           {
-            \bool_set_false:N \l__zcache_hash_label_miss_bool
-            \tl_set:Ne \l__ztikz_current_hash_tl 
-              {
-                \clist_item:en {\l__zcache_hash_hash_tl}{#3}
-              } 
-          } 
-      }
-    \bool_if:NT \l__zcache_hash_label_miss_bool
-      {
-        \msg_set:nnn {ztikz}{hash-label-missing}
-          { 
-            current~hash~label~'#2'~not~found~in~'ztikz.hash',~
-            do~NOT~change~the~hash~label~in~any~respect~after~cache. 
+            \regex_match:nVT
+              { \A\s*[A-Za-z0-9\x{2D}]+(?:\s*,\s*[A-Za-z0-9\x{2D}]+)*\s*\Z }
+              \l__zcache_record_hash_tl
+              { \__zcache_merge_valid_entry: }
           }
-        \msg_error:nn {ztikz}{hash-label-missing}
       }
   }
-\prg_generate_conditional_variant:Nnn \ztikz_if_run_again:nnn 
+
+\cs_new_protected:Npn \__zcache_read_records:nN #1#2
+  {
+    \seq_clear:N #2
+    \bool_set_false:N \l__zcache_index_dirty_bool
+    \__zcache_index_source:nN { #1 } \l__zcache_index_source_tl
+    \bool_if:nTF
+      {
+        \g__zcache_mem_valid_bool
+        && \str_if_eq_p:ee { #1 } { ztikz_output/ztikz.hash }
+        && \str_if_eq_p:Vn \l__zcache_index_source_tl { ztikz_output/ztikz.hash }
+      }
+      {
+        \file_if_exist:nTF { ztikz_output/ztikz.hash }
+          {
+            \tl_set:Ne \l__zcache_disk_digest_tl
+              { \file_mdfive_hash:n { ztikz_output/ztikz.hash } }
+            \str_if_eq:VVTF \l__zcache_disk_digest_tl \g__zcache_mem_digest_tl
+              { \seq_set_eq:NN #2 \g__zcache_mem_records_seq }
+              { \__zcache_read_records_disk:nN { #1 } #2 }
+          }
+          { \__zcache_read_records_disk:nN { #1 } #2 }
+      }
+      { \__zcache_read_records_disk:nN { #1 } #2 }
+  }
+
+\cs_new_protected:Npn \__zcache_maybe_cache_mirror:nN #1#2
+  {
+    \bool_if:nT
+      {
+        !\l__zcache_index_dirty_bool
+        && \str_if_eq_p:ee { #1 } { ztikz_output/ztikz.hash }
+        && \str_if_eq_p:Vn \l__zcache_index_source_tl { ztikz_output/ztikz.hash }
+      }
+      {
+        \file_if_exist:nT { ztikz_output/ztikz.hash }
+          {
+            \__zcache_mem_update:nN
+              { \file_mdfive_hash:n { ztikz_output/ztikz.hash } } #2
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zcache_read_records_disk:nN #1#2
+  {
+    \seq_clear:N \l__zcache_raw_records_seq
+    \seq_clear:N \l__zcache_index_labels_seq
+    \prop_clear:N \l__zcache_index_prop
+    \tl_if_empty:NF \l__zcache_index_source_tl
+      {
+        \file_if_exist:nT { \l__zcache_index_source_tl }
+          {
+            \ior_open:Ne \g__ztikz_file_ior { \l__zcache_index_source_tl }
+            \ior_str_map_inline:Nn \g__ztikz_file_ior
+              { \__zcache_merge_record:n { ##1 } }
+            \ior_close:N \g__ztikz_file_ior
+          }
+      }
+    \seq_map_inline:Nn \l__zcache_index_labels_seq
+      {
+        \prop_get:NnN \l__zcache_index_prop { ##1 } \l__zcache_merged_tl
+        \seq_put_right:Ne #2 { ##1 \c_colon_str \l__zcache_merged_tl }
+      }
+    \bool_set_false:N \l__zcache_index_dirty_bool
+    \tl_if_eq:NNF #2 \l__zcache_raw_records_seq
+      { \bool_set_true:N \l__zcache_index_dirty_bool }
+    \__zcache_maybe_cache_mirror:nN { #1 } #2
+  }
+
+\cs_new_protected:Npn \__zcache_find_hash:nnnN #1#2#3#4
+  {
+    \str_set:Nn \l__zcache_query_label_str { #2 }
+    \tl_clear:N #4
+    \bool_set_true:N \l__zcache_hash_label_miss_bool
+    \bool_set_false:N \l__zcache_label_found_bool
+    \__zcache_read_records:nN { #1 } \l__zcache_lookup_records_seq
+    \seq_map_inline:Nn \l__zcache_lookup_records_seq
+      {
+        \zcache_hash_label_extract:nnN { label } { ##1 } \l__zcache_hash_label_tl
+        \tl_if_eq:NNT \l__zcache_hash_label_tl \l__zcache_query_label_str
+          {
+            \bool_set_true:N \l__zcache_label_found_bool
+            \zcache_hash_label_extract:nnN { hash } { ##1 } \l__zcache_hash_hash_tl
+            \tl_set:Ne #4 { \clist_item:en { \l__zcache_hash_hash_tl } { #3 } }
+            \tl_if_empty:NTF #4
+              {
+                \msg_error:nnnnn { ztikz } { hash-index-missing }
+                  { #3 } { #2 } { #1 }
+              }
+              { \bool_set_false:N \l__zcache_hash_label_miss_bool }
+            \seq_map_break:
+          }
+      }
+    \bool_if:NF \l__zcache_label_found_bool
+      { \msg_error:nnnn { ztikz } { hash-label-missing } { #2 } { #1 } }
+  }
+
+% Completed checksum journal commits candidate before replacing mirror.
+\tl_new:N \l__zcache_index_candidate_tl
+\tl_new:N \l__zcache_index_recover_digest_tl
+\tl_new:N \l__zcache_index_source_tl
+\tl_new:N \l__zcache_index_old_digest_tl
+\tl_new:N \l__zcache_index_new_digest_tl
+\tl_new:N \l__zcache_index_marker_tl
+\seq_new:N \l__zcache_index_journal_seq
+\seq_new:N \l__zcache_index_copy_seq
+\seq_new:N \l__zcache_index_write_seq
+\bool_new:N \l__zcache_index_write_ok_bool
+
+\cs_new_protected:Npn \__zcache_index_source:nN #1#2
+  {
+    \tl_set:Nn #2 { #1 }
+    \str_if_eq:eeT { #1 } { ztikz_output/ztikz.hash }
+      {
+        \seq_clear:N \l__zcache_index_journal_seq
+        \file_if_exist:nT { #1.transaction }
+          {
+            \ior_open:Nn \g__ztikz_file_ior { #1.transaction }
+            \ior_str_map_inline:Nn \g__ztikz_file_ior
+              { \seq_put_right:Nn \l__zcache_index_journal_seq { ##1 } }
+            \ior_close:N \g__ztikz_file_ior
+          }
+        \int_compare:nNnT { \seq_count:N \l__zcache_index_journal_seq } = { 4 }
+          {
+            \str_if_eq:eeT { \seq_item:Nn \l__zcache_index_journal_seq { 1 } }
+              { ZTEX-INDEX-1 }
+              {
+                \str_if_eq:eeT { \seq_item:Nn \l__zcache_index_journal_seq { 4 } }
+                  { END }
+                  { \__zcache_index_pick_candidate:nN { #1 } #2 }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zcache_index_try_suffix:nnN #1#2#3
+  {
+    \tl_if_empty:NT #3
+      {
+        \tl_set:Ne \l__zcache_index_candidate_tl
+          { #1 \str_if_eq:nnF { #2 } { . } { #2 } }
+        \file_if_exist:nT { \l__zcache_index_candidate_tl }
+          {
+            \tl_set:Ne \l__zcache_index_marker_tl
+              { \file_mdfive_hash:n { \l__zcache_index_candidate_tl } }
+            \str_if_eq:eeTF { \l__zcache_index_marker_tl }
+              { \l__zcache_index_new_digest_tl }
+              { \tl_set_eq:NN #3 \l__zcache_index_candidate_tl }
+              {
+                \str_if_eq:nnF { #2 } { .pending }
+                  {
+                    \str_if_eq:eeT { \l__zcache_index_marker_tl }
+                      { \l__zcache_index_old_digest_tl }
+                      { \tl_set_eq:NN #3 \l__zcache_index_candidate_tl }
+                  }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zcache_index_pick_candidate:nN #1#2
+  {
+    \tl_set:Ne \l__zcache_index_old_digest_tl
+      { \seq_item:Nn \l__zcache_index_journal_seq { 2 } }
+    \tl_set:Ne \l__zcache_index_new_digest_tl
+      { \seq_item:Nn \l__zcache_index_journal_seq { 3 } }
+    \tl_clear:N #2
+    \clist_map_inline:nn { .pending, ., .previous }
+      { \__zcache_index_try_suffix:nnN { #1 } { ##1 } #2 }
+    \tl_if_empty:NT #2 { \msg_error:nn { ztikz } { hash-transaction } }
+  }
+
+\cs_new_protected:Npn \__zcache_copy_index:nn #1#2
+  {
+    \seq_clear:N \l__zcache_index_copy_seq
+    \file_if_exist:nT { #1 }
+      {
+        \ior_open:Nn \g__ztikz_file_ior { #1 }
+        \ior_str_map_inline:Nn \g__ztikz_file_ior
+          { \seq_put_right:Nn \l__zcache_index_copy_seq { ##1 } }
+        \ior_close:N \g__ztikz_file_ior
+      }
+    \iow_open:Nn \g__ztikz_cache_iow { #2 }
+    \seq_map_inline:Nn \l__zcache_index_copy_seq
+      { \iow_now:Nn \g__ztikz_cache_iow { ##1 } }
+    \iow_close:N \g__ztikz_cache_iow
+  }
+
+\cs_new_protected:Npn \__zcache_write_records:N #1
+  {
+    \seq_set_eq:NN \l__zcache_index_write_seq #1
+    \bool_set_true:N \l__zcache_index_write_ok_bool
+    \__zcache_mem_invalidate:
+    \__zcache_index_source:nN { ztikz_output/ztikz.hash }
+      \l__zcache_index_source_tl
+    \tl_if_empty:NTF \l__zcache_index_source_tl
+      { \bool_set_false:N \l__zcache_index_write_ok_bool }
+      {
+        \str_if_eq:VnF \l__zcache_index_source_tl { ztikz_output/ztikz.hash }
+          {
+            \tl_set:Ne \l__zcache_index_recover_digest_tl
+              { \file_mdfive_hash:n { \l__zcache_index_source_tl } }
+            \exp_args:NV \__zcache_copy_index:nn
+              \l__zcache_index_source_tl { ztikz_output/ztikz.hash }
+            \str_if_eq:eeF { \file_mdfive_hash:n { ztikz_output/ztikz.hash } }
+              { \l__zcache_index_recover_digest_tl }
+              {
+                \bool_set_false:N \l__zcache_index_write_ok_bool
+                \msg_error:nn { ztikz } { hash-transaction }
+              }
+          }
+        \bool_if:NT \l__zcache_index_write_ok_bool
+          { \__zcache_commit_records: }
+      }
+  }
+
+\cs_new_protected:Npn \__zcache_stage_journal:
+  {
+    \iow_open:Nn \g__ztikz_cache_iow { ztikz_output/ztikz.hash.transaction }
+    \iow_close:N \g__ztikz_cache_iow
+    \__zcache_copy_index:nn
+      { ztikz_output/ztikz.hash } { ztikz_output/ztikz.hash.previous }
+    \tl_set:Ne \l__zcache_index_old_digest_tl
+      { \file_mdfive_hash:n { ztikz_output/ztikz.hash.previous } }
+    \iow_open:Nn \g__ztikz_cache_iow { ztikz_output/ztikz.hash.pending }
+    \seq_map_inline:Nn \l__zcache_index_write_seq
+      { \iow_now:Nn \g__ztikz_cache_iow { ##1 } }
+    \iow_close:N \g__ztikz_cache_iow
+    \tl_set:Ne \l__zcache_index_new_digest_tl
+      { \file_mdfive_hash:n { ztikz_output/ztikz.hash.pending } }
+    \iow_open:Nn \g__ztikz_cache_iow { ztikz_output/ztikz.hash.transaction }
+    \iow_now:Nn \g__ztikz_cache_iow { ZTEX-INDEX-1 }
+    \iow_now:NV \g__ztikz_cache_iow \l__zcache_index_old_digest_tl
+    \iow_now:NV \g__ztikz_cache_iow \l__zcache_index_new_digest_tl
+    \iow_now:Nn \g__ztikz_cache_iow { END }
+    \iow_close:N \g__ztikz_cache_iow
+  }
+
+\cs_new_protected:Npn \__zcache_commit_offline:
+  {
+    \__zcache_copy_index:nn
+      { ztikz_output/ztikz.hash.pending } { ztikz_output/ztikz.hash }
+    \str_if_eq:eeTF { \file_mdfive_hash:n { ztikz_output/ztikz.hash } }
+      { \l__zcache_index_new_digest_tl }
+      {
+        \iow_open:Nn \g__ztikz_cache_iow { ztikz_output/ztikz.hash.transaction }
+        \iow_close:N \g__ztikz_cache_iow
+        \__zcache_mem_update:nN
+          { \l__zcache_index_new_digest_tl } \l__zcache_index_write_seq
+      }
+      {
+        \bool_set_false:N \l__zcache_index_write_ok_bool
+        \msg_error:nn { ztikz } { hash-transaction }
+      }
+  }
+
+\cs_new_protected:Npn \__zcache_commit_records:
+  {
+    \__zcache_stage_journal:
+    \sys_if_shell_unrestricted:TF
+      {
+        \__ztikz_cache_tool:nN { index-commit } \l__zcache_index_marker_tl
+        \tl_if_in:NVTF \l__zcache_index_marker_tl \c__ztikz_cache_success_str
+          {
+            \__zcache_mem_update:nN
+              { \l__zcache_index_new_digest_tl } \l__zcache_index_write_seq
+          }
+          {
+            \bool_set_false:N \l__zcache_index_write_ok_bool
+            \msg_error:nne { ztikz } { cache-tool } { \l__zcache_index_marker_tl }
+          }
+      }
+      { \__zcache_commit_offline: }
+  }
+
+% Core cache decision predicate.
+\prg_new_protected_conditional:Npnn \__zcache_check_membership:n #1 { T, F, TF }
+  {
+    \seq_if_in:NVTF \g_ztikz_file_hash_seq \l__ztikz_current_hash_tl
+      {
+        \ztikz_term_info:n { CURRENT~HASH~ALREADY~EXISTS }
+        \__zcache_hash_add:nn { #1 } { \l__ztikz_current_hash_tl }
+        \prg_return_false:
+      }
+      {
+        \ztikz_term_info:n { CURRENT~HASH~IS~UNIQUE:RECORDING... }
+        \__zcache_hash_add:nn { #1 } { \l__ztikz_current_hash_tl }
+        \prg_return_true:
+      }
+  }
+
+\prg_set_conditional:Npnn \ztikz_if_run_again:nnn #1#2#3 { p, T, F, TF }
+  {
+    \str_gset:Nn \g__zcache_latest_cache_label_tl { #3 }
+    \__zcache_hash_get:nn { #1 } { #2 }
+    \bool_if:NTF \g_ztikz_hashchg_norun_bool
+      {
+        \ztikz_term_info:n { FORCE~TO~SKIP~... }
+        \bool_gset_false:N \g_ztikz_hashchg_norun_bool
+        \__zcache_hash_extract_by_label:nnn
+          { ztikz_output/ztikz.hash } { #3 } { -1 }
+        \prg_return_false:
+      }
+      {
+        \bool_if:NTF \g_ztikz_hash_nochg_run_bool
+          {
+            \ztikz_term_info:n { FORCE~TO~RUN~AGAIN~... }
+            \bool_gset_false:N \g_ztikz_hash_nochg_run_bool
+            \prg_return_true:
+          }
+          {
+            \__zcache_check_membership:nTF { #3 }
+              { \prg_return_true: } { \prg_return_false: }
+          }
+      }
+  }
+\prg_generate_conditional_variant:Nnn \ztikz_if_run_again:nnn
   { nen } { T, F, TF }
 
-% extract hash or label
-\cs_new_protected:Npn \__zcache_hash_add:nn #1#2 
-  {% #1:label, #2:hash
-    \seq_clear:N \l_tmpa_seq
-    \seq_clear:N \l_tmpb_seq
-    \seq_clear:N \l__zcache_hash_label_seq
-    \ztool_read_file_as_seq:nnN 
-      { \c_false_bool }
-      { ztikz_output/ztikz.hash }
-      \l_tmpa_seq
-    \seq_map_inline:Nn \l_tmpa_seq
-      {
-        \zcache_hash_label_extract:nnN { label }{ ##1 } \l_tmpa_tl 
-        \seq_put_right:NV \l__zcache_hash_label_seq \l_tmpa_tl
-        \tl_if_eq:NnTF \l_tmpa_tl { #1 }
-          { \seq_put_right:Ne \l_tmpb_seq {##1, #2} }
-          { \seq_put_right:Ne \l_tmpb_seq {##1} }
-      }
-    \seq_if_in:NnF \l__zcache_hash_label_seq { #1 }
-      { \seq_put_right:Ne \l_tmpb_seq { #1:#2 } }
-    \ztool_write_seq_to_file:nNn { \c_true_bool } 
-      \l_tmpb_seq { ztikz_output/ztikz.hash }
+\cs_new_protected:Npn \__zcache_hash_get:nn #1#2
+  {
+    \bool_if:nTF { #1 }
+      { \file_get_mdfive_hash:nN { #2 } \l__ztikz_current_hash_tl }
+      { \tl_set:Nn \l__ztikz_current_hash_tl { #2 } }
+    \str_set:Ne \l__ztikz_current_hash_tl { \l__ztikz_current_hash_tl }
+    \__zcache_hash_extract_all:nN
+      { ztikz_output/ztikz.hash } \g_ztikz_file_hash_seq
+    \seq_gremove_duplicates:N \g_ztikz_file_hash_seq
+    \ztikz_term_info:e
+      { \iow_newline: CURRENT~FILE's~HASH:\l__ztikz_current_hash_tl }
   }
-\cs_new_protected:Npn \__zcache_hash_extract_all:nN #1#2 
-  {% #1:file; #2:seq
-    \seq_clear:N \l_tmpa_seq
+
+\cs_new_protected:Npn \__zcache_hash_extract_by_label:nnn #1#2#3
+  { \__zcache_find_hash:nnnN { #1 } { #2 } { #3 } \l__ztikz_current_hash_tl }
+
+\cs_new_protected:Npn \__zcache_hashes_from_records:NN #1#2
+  {
     \clist_clear:N \l_tmpa_clist
-    \ztool_read_file_as_seq:nnN 
-      { \c_false_bool }{ #1 }
-      \l_tmpa_seq
-    \seq_map_inline:Nn \l_tmpa_seq
+    \seq_map_inline:Nn #1
       {
-        \zcache_hash_label_extract:nnN { hash }{ ##1 } \l_tmpa_tl
+        \zcache_hash_label_extract:nnN { hash } { ##1 } \l_tmpa_tl
         \seq_gset_from_clist:NN \g__zcache_tmp_hash_seq \l_tmpa_tl
         \clist_put_right:NV \l_tmpa_clist \l_tmpa_tl
       }
@@ -162,89 +483,267 @@
     \seq_remove_duplicates:N \l_tmpb_seq
     \seq_gset_eq:NN #2 \l_tmpb_seq
   }
-\cs_set:Npn \zcache_cache_hash_last:nnn #1#2#3 
-  {% #1:file; #2:label; #3:index
-    \seq_clear:N \l_tmpa_seq
-    \clist_clear:N \l_tmpa_clist
-    \ztool_read_file_as_seq:nnN 
-      { \c_false_bool }{ #1 }
-      \l_tmpa_seq
-    \seq_map_inline:Nn \l_tmpa_seq
+
+\cs_new_protected:Npn \__zcache_hash_add:nn #1#2
+  {
+    \str_set:Nn \l__zcache_query_label_str { #1 }
+    \str_set:Ne \l__zcache_query_hash_str { #2 }
+    \tl_if_blank:VTF \l__zcache_query_label_str
+      { \msg_error:nn { ztikz } { hash-record-invalid } }
       {
-        \zcache_hash_label_extract:nnN { label }{ ##1 } 
-          \l__zcache_hash_label_tl
-        \zcache_hash_label_extract:nnN { hash }{ ##1 } 
-          \l__zcache_hash_hash_tl
-        \tl_if_eq:NnT \l__zcache_hash_label_tl { #2 }
-          { 
-            \clist_item:en {\l__zcache_hash_hash_tl}{ #3 }
-            \seq_map_break: 
-          }
+        \regex_match:nVTF { \A[A-Za-z0-9\x{2D}]+\Z } \l__zcache_query_hash_str
+          { \__zcache_hash_add_valid: }
+          { \msg_error:nn { ztikz } { hash-record-invalid } }
       }
   }
-\cs_generate_variant:Nn \zcache_cache_hash_last:nnn { nen, eee }
-\ztikz_keys_define:nn { cache/hash }
+
+\cs_new_protected:Npn \__zcache_hash_append_line:n #1
   {
-    label    .tl_set:N  = \l__cache_hash_label_user_tl,
-    label    .initial:e = { \g__zcache_latest_cache_label_tl },
-    file     .tl_set:N  = \l__cache_hash_file_user_tl,
-    file     .initial:e = { ztikz_output/ztikz.hash },
-    index    .int_set:N = \l__cache_hash_index_user_int,
-    index    .initial:n = { -1 },
+    \zcache_hash_label_extract:nnN { label } { #1 } \l_tmpa_tl
+    \seq_put_right:NV \l__zcache_hash_label_seq \l_tmpa_tl
+    \tl_if_eq:NNTF \l_tmpa_tl \l__zcache_query_label_str
+      {
+        \zcache_hash_label_extract:nnN { hash } { #1 } \l__zcache_hash_hash_tl
+        \clist_set:NV \l_tmpa_clist \l__zcache_hash_hash_tl
+        \clist_remove_all:NV \l_tmpa_clist \l__zcache_query_hash_str
+        \clist_put_right:NV \l_tmpa_clist \l__zcache_query_hash_str
+        \seq_put_right:Ne \l_tmpb_seq
+          {
+            \l__zcache_query_label_str \c_colon_str
+            \clist_use:Nn \l_tmpa_clist { , }
+          }
+      }
+      { \seq_put_right:Ne \l_tmpb_seq { #1 } }
   }
-\newcommand{\ztikzCachedHash}[1][]
+
+\cs_new_protected:Npn \__zcache_hash_add_valid:
+  {
+    \seq_clear:N \l_tmpa_seq
+    \seq_clear:N \l_tmpb_seq
+    \seq_clear:N \l__zcache_hash_label_seq
+    \__zcache_read_records:nN { ztikz_output/ztikz.hash } \l_tmpa_seq
+    \seq_map_inline:Nn \l_tmpa_seq { \__zcache_hash_append_line:n { ##1 } }
+    \seq_if_in:NVF \l__zcache_hash_label_seq \l__zcache_query_label_str
+      {
+        \seq_put_right:Ne \l_tmpb_seq
+          { \l__zcache_query_label_str \c_colon_str \l__zcache_query_hash_str }
+      }
+    \tl_if_eq:NNF \l_tmpa_seq \l_tmpb_seq
+      { \bool_set_true:N \l__zcache_index_dirty_bool }
+    \bool_if:NT \l__zcache_index_dirty_bool
+      { \__zcache_write_records:N \l_tmpb_seq }
+    \__zcache_hashes_from_records:NN \l_tmpb_seq \g_ztikz_file_hash_seq
+  }
+
+\cs_new_protected:Npn \__zcache_hash_extract_all:nN #1#2
+  {
+    \seq_clear:N \l_tmpa_seq
+    \__zcache_read_records:nN { #1 } \l_tmpa_seq
+    \__zcache_hashes_from_records:NN \l_tmpa_seq #2
+  }
+
+\cs_set_protected:Npn \zcache_cache_hash_last:nnn #1#2#3
+  {
+    \__zcache_find_hash:nnnN { #1 } { #2 } { #3 } \l__zcache_selected_tl
+    \tl_use:N \l__zcache_selected_tl
+  }
+\cs_generate_variant:Nn \zcache_cache_hash_last:nnn { nen, eee }
+
+\ztikz_keys_define:nn { cache / hash }
+  {
+    label .tl_set:N  = \l__cache_hash_label_user_tl,
+    label .initial:V = \g__zcache_latest_cache_label_tl,
+    file  .tl_set:N  = \l__cache_hash_file_user_tl,
+    file  .initial:n = { ztikz_output/ztikz.hash },
+    index .int_set:N = \l__cache_hash_index_user_int,
+    index .initial:n = { -1 },
+  }
+\NewDocumentCommand \ztikzCachedHash { O{} }
   {
     \group_begin:
-      \ztikz_keys_set:nn { cache/hash } { #1 }
+      \tl_set_eq:NN \l__cache_hash_label_user_tl \g__zcache_latest_cache_label_tl
+      \ztikz_keys_set:nn { cache / hash } { #1 }
       \zcache_cache_hash_last:eee
         { \l__cache_hash_file_user_tl }
         { \l__cache_hash_label_user_tl }
         { \int_use:N \l__cache_hash_index_user_int }
     \group_end:
   }
+
 \cs_set_protected:Npn \zcache_hash_label_extract:nnN #1#2#3
   {
-    \tl_clear:N \l_tmpa_tl
-    \tl_set_rescan:Nnn \l_tmpa_tl
-      { \cctab_select:N \c_code_cctab } 
-      { #2 }
-    \exp_args:NNe \tl_set:Ne #3
-      { 
-        \exp_not:c {__hash_#1_extract:w} 
-        \l_tmpa_tl \exp_not:N \q_stop 
+    \seq_set_split_keep_spaces:Nee \l__zcache_record_seq
+      { \c_colon_str } { \tl_to_str:n { #2 } }
+    % Hash identifiers contain no colon. The final colon is the boundary.
+    \int_compare:nNnTF { \seq_count:N \l__zcache_record_seq } > { 1 }
+      {
+        \seq_pop_right:NN \l__zcache_record_seq \l__zcache_record_hash_tl
+        \str_case:nnF { #1 }
+          {
+            { label }
+              {
+                \tl_set:Ne #3
+                  { \exp_args:NNV \seq_use:Nn \l__zcache_record_seq \c_colon_str }
+              }
+            { hash } { \tl_set_eq:NN #3 \l__zcache_record_hash_tl }
+          }
+          { \tl_clear:N #3 }
+      }
+      { \tl_clear:N #3 }
+  }
+
+% Clearing and forgetting cached hashes.
+\cs_new_protected:Npn \ztikz_clear_hash:
+  {
+    \seq_clear:N \l__zcache_retained_records_seq
+    \file_if_exist:nTF { ztikz_output/ztikz.hash }
+      { \__zcache_write_records:N \l__zcache_retained_records_seq }
+      {
+        \file_if_exist:nT { ztikz_output/ztikz.hash.transaction }
+          { \__zcache_write_records:N \l__zcache_retained_records_seq }
+      }
+    \seq_gclear:N \g_ztikz_file_hash_seq
+    \tl_gclear:N \g__zcache_latest_cache_label_tl
+  }
+
+\str_new:N \l__zcache_clean_label_str
+\bool_new:N \l__zcache_clean_label_given_bool
+\ztikz_keys_define:nn { cache / clean }
+  {
+    label .code:n =
+      {
+        \bool_set_true:N \l__zcache_clean_label_given_bool
+        \str_set:Nn \l__zcache_clean_label_str { #1 }
       }
   }
-\cs_set:Npn \__hash_label_extract:w #1:#2\q_stop
-  { #1 }
-\cs_set:Npn \__hash_hash_extract:w #1:#2\q_stop
-  { #2 }
 
-
-% ==> clear cache hash
-\cs_new_protected:Npn \ztikz_clear_hash: 
+\cs_new_protected:Npn \__zcache_forget_label:n #1
   {
-    \iow_open:Nn \g__ztikz_file_ior {ztikz_output/ztikz.hash}
-    \ior_close:N \g__ztikz_file_ior
+    \str_set:Nn \l__zcache_query_label_str { #1 }
+    \__zcache_read_records:nN { ztikz_output/ztikz.hash }
+      \l__zcache_lookup_records_seq
+    \seq_clear:N \l__zcache_retained_records_seq
+    \seq_map_inline:Nn \l__zcache_lookup_records_seq
+      {
+        \zcache_hash_label_extract:nnN { label } { ##1 } \l__zcache_hash_label_tl
+        \tl_if_eq:NNF \l__zcache_hash_label_tl \l__zcache_query_label_str
+          { \seq_put_right:Nn \l__zcache_retained_records_seq { ##1 } }
+      }
+    \tl_if_eq:NNF \l__zcache_retained_records_seq \l__zcache_lookup_records_seq
+      { \bool_set_true:N \l__zcache_index_dirty_bool }
+    \bool_if:NT \l__zcache_index_dirty_bool
+      { \__zcache_write_records:N \l__zcache_retained_records_seq }
+    \__zcache_hashes_from_records:NN
+      \l__zcache_retained_records_seq \g_ztikz_file_hash_seq
+    \tl_if_eq:NNT \g__zcache_latest_cache_label_tl \l__zcache_query_label_str
+      { \tl_gclear:N \g__zcache_latest_cache_label_tl }
   }
-\NewDocumentCommand{\ztikzHashClean}{s}{
-  \ztikz_clear_hash:
-  \ztikz_term_info:n {CLEAN~ALL~CACHED~HASH~SUCCESSFULLY...}
-}
-\NewDocumentCommand{\ztikzHashCurrent}{s+O{,}}{
-  \IfBooleanTF{#1}
-    { \tl_use:N \l__ztikz_current_hash_tl }
-    { \seq_use:Nn \g_ztikz_file_hash_seq {#2} }
-}
 
+\NewDocumentCommand \ztikzHashClean { s O{} }
+  {
+    \group_begin:
+      \bool_set_false:N \l__zcache_clean_label_given_bool
+      \ztikz_keys_set:nn { cache / clean } { #2 }
+      \bool_if:NTF \l__zcache_clean_label_given_bool
+        {
+          \tl_if_blank:VTF \l__zcache_clean_label_str
+            { \msg_error:nn { ztikz } { hash-record-invalid } }
+            {
+              \exp_args:NV \__zcache_forget_label:n \l__zcache_clean_label_str
+              \ztikz_term_info:e
+                { CLEARED~HASH~LABEL:~\l__zcache_clean_label_str }
+            }
+        }
+        {
+          \ztikz_clear_hash:
+          \ztikz_term_info:n { CLEAN~ALL~CACHED~HASH~SUCCESSFULLY... }
+        }
+    \group_end:
+  }
 
-% ==> override the cache mechanism
-\NewDocumentCommand{\ztikzForceToSkip}{}
+\NewDocumentCommand \ztikzHashCurrent { s +O{,} }
+  {
+    \IfBooleanTF { #1 }
+      { \tl_use:N \l__ztikz_current_hash_tl }
+      { \seq_use:Nn \g_ztikz_file_hash_seq { #2 } }
+  }
+
+% Multi-backend cache pruning interface.
+\tl_new:N \l__zcache_prune_backend_tl
+\tl_new:N \l__zcache_prune_keep_tl
+\bool_new:N \l__zcache_prune_apply_bool
+\tl_new:N \l__zcache_prune_args_tl
+\tl_new:N \l__zcache_prune_out_tl
+\ztikz_keys_define:nn { cache / prune }
+  {
+    backend .choices:nn = { all, wolfram, python }
+      { \tl_set_eq:NN \l__zcache_prune_backend_tl \l_keys_choice_tl },
+    backend .initial:n  = { all },
+    keep    .tl_set:N   = \l__zcache_prune_keep_tl,
+    keep    .initial:n  = { all },
+    apply   .bool_set:N = \l__zcache_prune_apply_bool,
+    apply   .initial:n  = { false },
+    apply   .default:n  = { true },
+  }
+
+\cs_new_protected:Npn \__zcache_prune_exec:nnn #1#2#3
+  {
+    \tl_set:Ne \l__zcache_prune_args_tl { prune~--backend~#1~--keep~#2 }
+    \tl_if_empty:nF { #3 }
+      {
+        \exp_args:Ne \__ztool_shell_quote:nN { #3 } \l_tmpa_tl
+        \tl_put_right:Ne \l__zcache_prune_args_tl { ~--pins~\l_tmpa_tl }
+      }
+    \bool_if:NT \l__zcache_prune_apply_bool
+      { \tl_put_right:Nn \l__zcache_prune_args_tl { ~--apply } }
+    \exp_args:NV \__ztikz_cache_tool:nN
+      \l__zcache_prune_args_tl \l__zcache_prune_out_tl
+    \tl_if_in:NVTF \l__zcache_prune_out_tl \c__ztikz_cache_success_str
+      {
+        \bool_if:NT \l__zcache_prune_apply_bool { \__zcache_mem_invalidate: }
+        \ztikz_term_info:e { \l__zcache_prune_out_tl }
+      }
+      { \msg_error:nne { ztikz } { cache-tool } { \l__zcache_prune_out_tl } }
+  }
+
+\cs_new_protected:Npn \__zcache_prune_run:nnn #1#2#3
+  {
+    \bool_set_false:N \l_tmpa_bool
+    \str_if_eq:eeTF { #2 } { all }
+      { \bool_set_true:N \l_tmpa_bool }
+      {
+        \regex_match:nnT { \A[1-9][0-9]{0,5}\Z } { #2 }
+          { \bool_set_true:N \l_tmpa_bool }
+      }
+    \bool_if:NTF \l_tmpa_bool
+      { \__zcache_prune_exec:nnn { #1 } { #2 } { #3 } }
+      {
+        \msg_error:nnn { ztikz } { cache-prune-setting }
+          { keep~must~be~all~or~1--999999 }
+      }
+  }
+\cs_generate_variant:Nn \__zcache_prune_run:nnn { nVe }
+
+\NewDocumentCommand \ztikzCachePrune { O{} }
+  {
+    \group_begin:
+      \ztikz_keys_set:nn { cache / prune } { #1 }
+      \exp_args:NVV \__zcache_prune_run:nnn
+        \l__zcache_prune_backend_tl \l__zcache_prune_keep_tl { }
+    \group_end:
+  }
+
+% Override the cache decision for the next cacheable request.
+\NewDocumentCommand \ztikzForceToSkip { }
   {
     \bool_gset_false:N \g_ztikz_hash_nochg_run_bool
     \bool_gset_true:N \g_ztikz_hashchg_norun_bool
   }
-\NewDocumentCommand{\ztikzForceToRun}{}
+\NewDocumentCommand \ztikzForceToRun { }
   {
     \bool_gset_false:N \g_ztikz_hashchg_norun_bool
     \bool_gset_true:N \g_ztikz_hash_nochg_run_bool
   }
+
+% Load lightweight standalone TikZ externalization.
+\ztool_code_input:n { library/ztikz.library.external.tex }

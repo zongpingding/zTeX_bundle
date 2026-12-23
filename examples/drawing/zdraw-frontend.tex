@@ -1,0 +1,92 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=20mm]{geometry}
+\usepackage[zdraw]{ztool}
+\usepackage{hyperref}
+\setlength\parindent{0pt}
+\zdrawstyle{front/base}{draw=teal!80!black,line-width=1pt}
+\zdrawstyle{front/panel}{style=front/base,fill=teal!12,radius=.25}
+\newsavebox\SavedDrawingText
+\newcount\TextExecutions
+\begin{document}
+\section*{Braced paths, inherited styles and scopes}
+The triangle is closed; the purple curve is open. The panel inherits its
+stroke from a named parent. The right rectangle restores the canvas style.
+\begin{verbatim}
+\zdraw[fill=teal!12]{(0,0)--(3,0)--(2,2)--cycle}
+\zdraw[draw=purple]{(0,0).. controls (1,2) and (3,2)..(4,0)}
+\end{verbatim}
+\begin{zpic}[unit=1cm,width=15cm,height=10cm,style=front/base]
+  \zdraw[fill=teal!12]{(.5,1)--(4,1)--(2.5,3.5)--cycle}
+  \zdraw[draw=purple,line-width=2pt]
+    {(5,1).. controls (6,4) and (9,4)..(10,1)}
+  \zdrawtext[anchor=base-west](.5,.4){Closed triangle}
+  \zdrawtext[anchor=base-west](5,.4){Open cubic curve}
+  \zdraw[style=front/panel]{(.5,5) rectangle (4,7)}
+  \zdrawtext(2.25,6){Inherited panel}
+  \begin{zdrawscope}[draw=orange,fill=orange!15,line-width=2pt]
+    \zdraw{(7,6)circle[radius=1]}
+    \begin{zdrawscope}[draw=purple,fill=purple!12]
+      \zdraw{(7,8.5)ellipse[x-radius=1.5,y-radius=.6]}
+    \end{zdrawscope}
+  \end{zdrawscope}
+  \zdraw{(10,5)rectangle(14,7)}
+  \zdrawtext(12,6){Canvas style}
+  \zdraw[draw=gray]{(11,8)--({max(12,13)},{8+sind(30)})}
+  \zdrawtext[anchor=base-west](10,9.2){Grouped l3fp expressions}
+\end{zpic}
+\par Black body text after every drawing. No scope color should leak here.
+
+\clearpage\section*{Shapes and compound paths}
+All shapes use the same path core. Arc coordinates specify the center;
+the cross marks it. A new coordinate starts another subpath after a shape.
+The rectangular hole uses the opposite winding direction.
+\begin{verbatim}
+\zdraw{(3,3)arc[radius=2,start=140,end=-70]}
+\zdraw{(0,0)rectangle(3,2) (4,0)--(5,2)}
+\end{verbatim}
+\begin{zpic}[unit=1cm,width=15cm,height=11cm,line-width=1.3pt]
+  \zdraw[draw=teal]{(3,3)arc[radius=2,start=140,end=-70]}
+  \zdraw[draw=red,line-width=.4pt]{(2.8,3)--(3.2,3) (3,2.8)--(3,3.2)}
+  \zdrawtext[anchor=base-west](.5,.5){Clockwise arc; red center}
+  \zdraw[draw=orange,fill=orange!25]
+    {(7,1)--(14,1)--(14,5)--(7,5)--cycle
+     (9,2)--(9,4)--(12,4)--(12,2)--cycle}
+  \zdrawtext(10.5,3){Nonzero fill: hole}
+  \zdraw[draw=purple,fill=purple!12,radius=.5]
+    {(4,9)rectangle(.5,7) (5.5,7)--(6.5,9)}
+  \zdrawtext[anchor=base-west](.5,6.3){Reversed rounded rectangle and separate line}
+  \zdraw[draw=blue]{(10,8)circle[radius=1] (13,8)ellipse[x-radius=1,y-radius=.6]}
+  \zdrawtext[anchor=base-west](9,10){Closed circle and ellipse}
+\end{zpic}
+
+\clearpage\section*{Lengths, transforms and ordinary TeX content}
+The upper horizontal rule is exactly half the current line width, irrespective
+of the canvas unit. In the rotated scope the text remains upright unless
+its own rotation is requested. Each content argument is executed once.
+\begin{verbatim}
+\zdraw[coordinate-mode=dimension]
+  {(0pt,0pt)--(.5\linewidth,12mm)}
+\zdrawtext[anchor=base-west](1,1){\textbf{Text}: $f(x)=x^2$}
+\end{verbatim}
+\begin{lrbox}{\SavedDrawingText}\verb|Saved: \hello %$#|\end{lrbox}
+\begin{zpic}[unit=1cm,width=15cm,height=12cm,style=front/base]
+  \zdraw[coordinate-mode=dimension,draw=purple]
+    {(0pt,10cm)--(.5\linewidth,10cm)}
+  \zdrawtext[anchor=base-west,coordinate-mode=dimension](0pt,10.5cm)
+    {Half the physical line width}
+  \zdraw[fill=teal!10]{(1,1)rectangle(4,3)}
+  \zdrawtext(2.5,2){\textbf{Reference}: $f(x)=x^2$}
+  \begin{zdrawscope}[shift={8,3},rotate=30,xscale=1.3,yscale=.8,draw=orange]
+    \zdraw{(0,0)rectangle(3,2)}
+    \zdrawtext(1.5,1){upright}
+    \zdrawtext[rotate=30,scale=1.2](1.5,3){explicit rotation}
+  \end{zdrawscope}
+  \zdrawtext[anchor=base-west](.5,7)
+    {\global\advance\TextExecutions1\textbf{TeX tokens:} \#\%\&\quad $\int_0^1 x^2\,dx$}
+  \zdrawtext[anchor=base-west](.5,8){\usebox\SavedDrawingText}
+  \zdrawtext[anchor=base-west](.5,.2)
+    {Nested canvas: \begin{zpic}[unit=1mm,width=20mm,height=8mm]
+      \zdraw[fill=cyan!20]{(0,0)rectangle(18,7)}\end{zpic}}
+\end{zpic}
+\par Content counter: \the\TextExecutions\ (must be 1). Body text remains black.
+\end{document}

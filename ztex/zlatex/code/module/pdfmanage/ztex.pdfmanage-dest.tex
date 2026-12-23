@@ -1,0 +1,204 @@
+% This is file 'ztex.pdfmanage-dest.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { pdfmanage } { dest }
+  { 2026/12/08 } { Native~PDF~destinations,~anchors,~and~MakeLinkTarget }
+
+\int_new:N  \g__zpdf_target_int
+\bool_new:N \l__zpdf_target_create_bool
+\bool_set_true:N \l__zpdf_target_create_bool
+
+\prg_new_conditional:Npnn \zpdf_target_if_on: { p, T, F, TF }
+  {
+    \bool_if:NTF \l__zpdf_target_create_bool
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+\tl_new:N   \g__zpdf_next_target_tl
+\str_new:N  \l__zpdf_dest_name_str
+\box_new:N  \l__zpdf_dest_box
+\int_new:N  \l__zpdf_dest_sf_int
+\prop_new:N \g__zpdf_dest_emitted_prop
+
+\tl_if_exist:cF { @currentHref } { \tl_new:c { @currentHref } }
+
+\cs_new_protected:Npn \zpdf_dest_sanitize:nN #1#2
+  { \str_set:Ne #2 { \tl_to_str:e { #1 } } }
+
+\cs_new_protected:Npn \zpdf_dest_emit:n #1
+  {
+    \bool_if:NT \g__zpdf_hyper_bool
+      {
+        \zpdf_dest_sanitize:nN { #1 } \l__zpdf_dest_name_str
+        \str_if_empty:NF \l__zpdf_dest_name_str
+          {
+            \prop_if_in:NVF \g__zpdf_dest_emitted_prop \l__zpdf_dest_name_str
+              {
+                \prop_gput:NVn \g__zpdf_dest_emitted_prop
+                  \l__zpdf_dest_name_str { 1 }
+                \cs_if_exist:NT \pdf_destination:nn
+                  {
+                    \exp_args:NV \pdf_destination:nn
+                      \l__zpdf_dest_name_str { xyz }
+                  }
+              }
+          }
+      }
+  }
+\cs_generate_variant:Nn \zpdf_dest_emit:n { e, V }
+
+\cs_new_protected:Npn \__zpdf_dest_raised_hmode:n #1
+  {
+    \int_set:Nn \l__zpdf_dest_sf_int { \tex_spacefactor:D }
+    \hbox_set:Nn \l__zpdf_dest_box { \zpdf_dest_emit:n { #1 } }
+    \box_set_wd:Nn \l__zpdf_dest_box { 0pt }
+    \box_set_ht:Nn \l__zpdf_dest_box { 0pt }
+    \box_set_dp:Nn \l__zpdf_dest_box { 0pt }
+    \tex_raise:D \normalbaselineskip \box_use:N \l__zpdf_dest_box
+    \tex_spacefactor:D \l__zpdf_dest_sf_int
+  }
+
+\cs_new_protected:Npn \zpdf_dest_raised:n #1
+  {
+    \bool_if:NT \g__zpdf_hyper_bool
+      {
+        \mode_if_horizontal:TF
+          { \__zpdf_dest_raised_hmode:n { #1 } }
+          {
+            \mode_if_vertical:TF
+              {
+                \zpdf_dest_emit:n { #1 }
+                \tex_penalty:D 10000
+              }
+              { \zpdf_dest_emit:n { #1 } }
+          }
+      }
+  }
+\cs_generate_variant:Nn \zpdf_dest_raised:n { e, V }
+
+\cs_new_protected:Npn \__zpdf_dest_make_manual:nn #1#2
+  {
+    \tl_if_empty:nTF { #2 }
+      {
+        \int_gincr:N \g__zpdf_target_int
+        \tl_gset:ce { @currentHref }
+          {
+            \tl_if_empty:nTF { #1 } { target } { #1 }
+            . \int_use:N \g__zpdf_target_int
+          }
+      }
+      { \tl_gset:ce { @currentHref } { #2 } }
+    \zpdf_dest_raised:e { \use:c { @currentHref } }
+  }
+
+\cs_new_protected:Npn \__zpdf_dest_make_counter:nn #1#2
+  {
+    \tl_if_empty:NTF \g__zpdf_next_target_tl
+      {
+        \tl_if_empty:nTF { #2 }
+          { \__zpdf_dest_make_manual:nn { #1 } { } }
+          {
+            \tl_gset:ce { @currentHref }
+              {
+                \tl_if_empty:nTF { #1 } { #2 } { #1 }
+                .
+                \cs_if_exist:cTF { theH#2 }
+                  { \use:c { theH#2 } }
+                  { \cs_if_exist:cT { the#2 } { \use:c { the#2 } } }
+              }
+            \zpdf_dest_raised:e { \use:c { @currentHref } }
+          }
+      }
+      {
+        \tl_gset_eq:cN { @currentHref } \g__zpdf_next_target_tl
+        \tl_gclear:N \g__zpdf_next_target_tl
+        \zpdf_dest_raised:e { \use:c { @currentHref } }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_make_link_target:nnn #1#2#3
+  {
+    \bool_if:NT \l__zpdf_target_create_bool
+      {
+        \IfBooleanTF { #1 }
+          { \__zpdf_dest_make_manual:nn { #2 } { #3 } }
+          { \__zpdf_dest_make_counter:nn { #2 } { #3 } }
+        \cs_if_exist:NT \UseTaggingSocket
+          { \UseTaggingSocket { recordtarget } }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_dest_page_emit:
+  {
+    \bool_lazy_and:nnT
+      { \g__zpdf_hyper_bool }
+      { \l__zpdf_page_anchor_bool }
+      {
+        \put ( 0, 0 )
+          {
+            \zpdf_dest_emit:e { page. \thepage }
+            \cs_if_exist:NT \ReadonlyShipoutCounter
+              {
+                \zpdf_dest_emit:e
+                  { ztex.abspage. \int_use:N \ReadonlyShipoutCounter }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_dest_attach_refstep:
+  {
+    \cs_if_exist:NTF \socket_if_exist:nTF
+      {
+        \socket_if_exist:nTF { refstepcounter / target }
+          {
+            \NewSocketPlug { refstepcounter / target } { ztex-pdfmanage }
+              { \MakeLinkTarget { ##1 } }
+            \AssignSocketPlug { refstepcounter / target } { ztex-pdfmanage }
+          }
+          {
+            \hook_gput_code_with_args:nnn { cmd / refstepcounter / after }
+              { ztex / pdfmanage / dest }
+              { \MakeLinkTarget { ##1 } }
+          }
+      }
+      {
+        \hook_gput_code_with_args:nnn { cmd / refstepcounter / after }
+          { ztex / pdfmanage / dest }
+          { \MakeLinkTarget { ##1 } }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_dest_activate:
+  {
+    \DeclareDocumentCommand { \MakeLinkTarget } { s O{} m }
+      { \__zpdf_make_link_target:nnn { ##1 } { ##2 } { ##3 } }
+    \DeclareDocumentCommand { \NextLinkTarget } { m }
+      { \tl_gset:Ne \g__zpdf_next_target_tl { ##1 } }
+    \DeclareDocumentCommand { \LinkTargetOn } { }
+      { \bool_set_true:N \l__zpdf_target_create_bool }
+    \DeclareDocumentCommand { \LinkTargetOff } { }
+      { \bool_set_false:N \l__zpdf_target_create_bool }
+    \__zpdf_dest_attach_refstep:
+    \hook_gput_code:nnn { shipout / background } { ztex/pdfmanage/page-dest }
+      { \__zpdf_dest_page_emit: }
+  }
+
+\ProvideDocumentCommand { \hypertarget } { m +m }
+  { \zpdf_dest_raised:e { #1 } #2 }
+\ProvideDocumentCommand { \phantomsection } { }
+  { \MakeLinkTarget [ section* ] { } }
+\ProvideDocumentCommand { \hyperpage } { m }
+  { \hyperlink { page.#1 } { #1 } }

@@ -1,0 +1,265 @@
+% This is file 'ztex.sect-toc-print.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { sect } { toc-print }
+  { 2026/11/19 } { toc~print~for~sect }
+% format toc data
+\tl_gclear:N \ztocgroupparserOutput
+\NewDocumentCommand{\ztocgroupparser}{O{toc}O{}mmmmm}
+  {
+    \tl_gclear:N \ztocgroupparserOutput
+    \exp_args:Nc \ztoc_group_parser:NNNnnnnn
+      { g_ztoc_keyval#1_seq } 
+      #3 \ztocgroupparserOutput
+      {#4}{#5}{#6}{#7}{#2}
+  }
+
+% template defaults & one-time toc
+
+\cs_new_protected:Npn \ztoc_once_tocline:nnnn #1#2#3#4
+  {
+    \group_begin:
+    \bool_set_true:N \l__ztoc_standalone_bool
+    \ztex_use_template:nnn {toc}
+      { default  }{ #1 }
+      { #2 }{ #3 }{ #4 }
+    \group_end:
+  }
+\cs_generate_variant:Nn \ztoc_once_tocline:nnnn 
+  { nooo, neee, oooo, eeee }
+\NewDocumentCommand{\ztoclineOnce}{mmmm}
+  {
+    \group_begin:
+    \cs_set:Npn \ztoc@current@class {#2}
+    \cs_set:Npn \@contentsline@destination {}
+    \exp_args:Nne \ztoc_once_tocline:nnnn
+      { #1 } % keyval settings
+      { \ztoc_get_class_level_expandable:n {#2} } % toc depth
+      { #3 } % {name}{title}
+      { #4 } % page
+    \group_end:
+  }
+
+% enable/disable table interface
+\NewDocumentCommand{\ztocenable}{ O{toc} }
+  {
+    \seq_gset_from_clist:Nn \g__ztoc_table_enabled_seq 
+      { #1 }
+    \keyval_parse:nnn
+      { \ztoc_enable_table:nn {\c_sys_jobname_str} }
+      { \ztoc_enable_table_swap:nn }
+      { #1 }
+  }
+\NewDocumentCommand{\ztocstop}{O{toc}}
+  {
+    \clist_map_inline:nn { #1 }
+      {
+        \ztoc_stop_table:n { ##1 }
+      }
+  }
+
+% toc format setup
+\ztex_keys_define:nn { ztoc/option }
+  {
+    style          .tl_gset:N = \g__ztoc_style_tl,
+    rmargin        .code:n = { \setlength\ztoc@rmargin {#1} },
+    ignore.level   .code:n = { \gdef\ztoc@ignore@level {#1} },
+
+    line.end       .code:n = { \long\gdef\ztoc@line@end  {#1} },
+    page.width     .code:n = { \setlength\ztoc@page@width{#1} }, 
+
+    leader.type    .code:n = { \gdef\ztoc@leader@type{#1} },
+    leader.sep     .code:n = { \setlength\ztoc@leader@sep  {#1} },
+    leader.raise   .code:n = { \setlength\ztoc@leader@raise{#1} },
+    leader.content .code:n = { \def\ztoc@leader@content{#1} },
+    defaults       .code:n =
+      { \ztex_edit_template_defaults:nnn { toc } { default } { #1 } },
+  }
+\NewDocumentCommand{\zsetuptoc}{ m }
+  {
+    \ztex_keys_set:nn { ztoc/option }
+      { #1 }
+  }
+\NewDocumentCommand{\zsetuptocformat}{m+m}
+  {
+    \prop_if_in:NnTF \g_ztoc_special_level_prop { #1 }
+      { \exp_args:Nne \ztex_edit_instance:nnn { toc } { ztoc/#1 } { #2 } }
+      { \ztoc_all_format_set:nn {#1}{#2} }
+  }
+\NewDocumentCommand{\ztocgroupinsert}{O{}m+m}
+  {
+    \group_begin:
+    \tl_set:Nn \l__ztoc_hook_scope_tl {next-match}
+    \ztex_keys_set:nn {ztoc/hook}{#1}
+    \str_if_eq:VnTF \l__ztoc_hook_scope_tl {next-match}
+      {\hook_gput_next_code:nn {#2}{#3}}
+      {
+        \tl_set:Ne \l__ztoc_hook_name_tl {#2}
+        \prop_get:NVNTF \g__ztoc_next_table_hooks_prop
+          \l__ztoc_hook_name_tl \l__ztoc_hook_code_tl
+          {\tl_put_right:Nn \l__ztoc_hook_code_tl {#3}}
+          {\tl_set:Nn \l__ztoc_hook_code_tl {#3}}
+        \prop_gput:NVV \g__ztoc_next_table_hooks_prop
+          \l__ztoc_hook_name_tl \l__ztoc_hook_code_tl
+      }
+    \group_end:
+  }
+\NewDocumentCommand{\ztocgroupshow}{}
+  { \bool_set_true:N \l_ztoc_show_hooks_bool }
+\NewDocumentCommand{\ztocgrouphide}{}
+  { \bool_set_false:N \l_ztoc_show_hooks_bool }
+
+% commands to print toc
+% global toc interface
+\DeclareDocumentCommand{\tableofcontents}{ O{\jobname} }
+  {
+    \__ztoc_with_table:nnn {#1}{toc}
+      {\ztoc_table_typeset:Nn \g_ztoc_toc_seq {}}
+  }
+\DeclareDocumentCommand{\multicolcontents}{ O{\jobname}m }
+  {
+    \__ztoc_with_table:nnn {#1}{toc}
+      {
+        \begin{zcolumns}{#2}
+          \ztoc_table_typeset:Nn \g_ztoc_toc_seq {}
+        \end{zcolumns}
+      }
+  }
+% local toc interface
+\ztex_keys_define:nn { localtoc }
+  {
+    left-shift .code:n =
+      {
+        \str_case:enF { \tl_trim_spaces:n { #1 } }
+          {
+            { auto }
+              {
+                \bool_set_true:N \l__ztoc_local_shift_auto_bool
+                \dim_zero:N \l__ztoc_local_shift_dim
+              }
+            { none }
+              {
+                \bool_set_false:N \l__ztoc_local_shift_auto_bool
+                \dim_zero:N \l__ztoc_local_shift_dim
+              }
+          }
+          {
+            \bool_set_false:N \l__ztoc_local_shift_auto_bool
+            \dim_set:Nn \l__ztoc_local_shift_dim { #1 }
+          }
+      },
+    left-shift .value_required:n = true,
+  }
+\NewDocumentCommand{\zsetuplocaltoc}{m}
+  { \ztex_keys_set:nn { localtoc } { #1 } }
+\tl_new:N \l__ztoc_local_class_tl
+\NewDocumentCommand{\zlocaltoc}{O{\jobname}mm}
+  {
+    \group_begin:
+      \tl_set:Ne \l__ztoc_local_class_tl { \__ztoc_norm_str:n { #2 } }
+      \edef\zlocaltoc@curext
+        {
+          \exp_args:NNe \prop_item:Nn \g_ztoc_table_types_prop
+            {
+              \prop_if_in:NVTF \g_zsect_level_prop \l__ztoc_local_class_tl
+                { sect }{ \l__ztoc_local_class_tl }
+            }
+        }
+    \exp_args:Nno \__ztoc_with_table:nnn {#1}{\zlocaltoc@curext}
+      {
+        \ztoc_table_typeset_before:
+        \bool_set_eq:NN \l__ztoc_saved_shift_captured_bool \g__ztoc_local_shift_captured_bool
+        \dim_set_eq:NN  \l__ztoc_saved_active_shift_dim    \g__ztoc_local_active_shift_dim
+        \bool_gset_false:N \g__ztoc_local_shift_captured_bool
+        \dim_gset_eq:NN \g__ztoc_local_active_shift_dim \l__ztoc_local_shift_dim
+        \bool_set_true:N \l__ztoc_local_shift_active_bool
+        \tl_set:Ne \l__ztoc_source_table_tl {\zlocaltoc@curext}
+        \exp_args:Ne \clist_map_inline:nn {#3}
+          {
+            \ztoc_table_filter_byclass:Vncc
+              \l__ztoc_local_class_tl {##1}
+              {g_ztoc_keyval\zlocaltoc@curext _seq}
+              {g_ztoc_local\zlocaltoc@curext _seq}
+            % Keep the original raw entries intact. Each selection has one
+            % root, including repeated / reordered selections; an empty
+            % selection must not transfer the flag to the following one.
+            \exp_args:Nc \seq_map_indexed_inline:Nn
+              {g_ztoc_local\zlocaltoc@curext _seq}
+              {
+                \bool_set:Nn \l__ztoc_local_root_bool
+                  {\int_compare_p:nNn {####1}={1}}
+                ####2
+                \bool_set_false:N \l__ztoc_local_root_bool
+              }
+            \__ztoc_table_close_groups:
+          }
+        \bool_set_false:N \l__ztoc_local_shift_active_bool
+        \bool_gset_eq:NN \g__ztoc_local_shift_captured_bool \l__ztoc_saved_shift_captured_bool
+        \dim_gset_eq:NN  \g__ztoc_local_active_shift_dim    \l__ztoc_saved_active_shift_dim
+        \ztoc_table_typeset_after:
+      }
+    \group_end:
+  }
+
+
+
+\cs_new_protected:Npn \zsect_register_special_list:nnn #1#2#3
+  {
+    \clist_if_in:NnF \g_ztoc_special_level_clist { #1 }
+      { \clist_gput_right:Nn \g_ztoc_special_level_clist { #1 } }
+    \prop_gput:Nnn \g_ztoc_special_level_prop { #1 } { #3 }
+    \clist_if_in:NnF \g_ztoc_table_types_clist { #2 }
+      { \clist_gput_right:Nn \g_ztoc_table_types_clist { #2 } }
+    \prop_gput:Nnn \g_ztoc_table_types_prop { #1 } { #2 }
+    \__ztoc_alloc_table:n { #2 }
+    \__ztoc_define_add_line:nn { #1 } { #2 }
+    \__ztoc_gparser_var_setup:n { #1 }
+    \int_if_exist:cF { g__toc_filter_#1_int }
+      { \int_new:c { g__toc_filter_#1_int } }
+    \ztoc_special_lcmd_setup:nn { #1 } { #3 }
+  }
+\cs_generate_variant:Nn \zsect_register_special_list:nnn { eee }
+
+
+
+\DeclareDocumentCommand{\listoftheorems}{}
+  {
+    \ztoc_table_typeset:Nn \g_ztoc_lom_seq 
+      {}
+  }
+\DeclareDocumentCommand{\listoflistings}{}
+  {
+    \ztoc_table_typeset:Nn \g_ztoc_lol_seq 
+      {}
+  }
+% NOTE: package 'algorithm2e' define '\listofalgorithms'.
+\ztex_commit_hook_gput:nn { structure }
+  {
+    \DeclareDocumentCommand{\listofalgorithms}{}
+      {
+        \ztoc_table_typeset:Nn \g_ztoc_loa_seq 
+          {}
+      }
+  }
+% Leave printglossaries and printindex to the packages that own them.
+\NewDocumentCommand \listofglossaries {O{\jobname}}
+  {\__ztoc_with_table:nnn {#1}{tog}
+    {\ztoc_table_typeset:Nn \g_ztoc_tog_seq {}}}
+\NewDocumentCommand \listofindices {O{\jobname}}
+  {\__ztoc_with_table:nnn {#1}{toi}
+    {\ztoc_table_typeset:Nn \g_ztoc_toi_seq {}}}
+
+
+

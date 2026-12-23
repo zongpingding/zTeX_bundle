@@ -1,0 +1,164 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=170mm,paper-height=230mm,margin=20mm,head-height=16pt}
+\title{原生分页框：使用与边界案例}
+\author{zTeX}
+\date{}
+\begin{document}
+\maketitle
+完整参考共收录 17 份独立样例（含本指南）。每一部分保持自己的页码和页面尺寸，
+使用 PDF 书签切换；分册之间为右页起始可能补一张空白页。
+页码引用指各自分册的印刷页码，不是合并 PDF 的总页序。
+内容从单栏开始，随后覆盖标准双栏、活跃多栏、外框包含多栏及封闭盒子显式交接。
+
+\section{从最小示例开始}
+\begin{verbatim}
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\begin{document}
+\begin{zframed}[style=open,background=teal!4]
+  多段正文、列表、公式和原位图表。
+\end{zframed}
+\end{document}
+\end{verbatim}
+正文只排版一次；分页切的是已经排好的节点。先选择宽度和内距，再选择边框、
+背景和装饰。width 是外框宽度，默认使用调用位置的 linewidth；列表中的框因此
+以列表宽度为基准。尺寸表达式在进入框时求值，放进默认配置的 linewidth 不会
+固定成设置默认值时的宽度。
+
+自定义装饰可使用 zdraw；只读取分片信息，不重复输出正文或改动分片盒。
+装饰需要额外空间时，设置相应分片的 extra-top / extra-bottom。
+whole、first、middle、last 分别表示完整框、首片、中片、末片。
+
+\section{阅读顺序与源码}
+\begin{description}
+  \item[frame-demo.tex] 常规分片、颜色恢复、列表局部宽度、逐字环境、自定义绘制、
+    原位图注；三种编号、可选编号与丢弃。
+  \item[frame-slide.tex] 定理框和 Bergen 内容块使用同一个底层，窄块作为整体处理。
+  \item[frame-fragments.tex] 引注随分片、长脚注及仅有续注的分片；内框整体输出。
+  \item[frame-pages.tex] 窄框与普通页面脚注共存，长脚注可以晚于框结束，内框关联向外传递。
+  \item[frame-references.tex] 正文与脚注首末 marks、三层内框、各段 label 的页码和链接。
+  \item[frame-note-formats.tex] 三种位置的长脚注，嵌套颜色、字体、字号、行距和缩进恢复。
+  \item[fragment-many-markers.tex] 原始英文空间不足用例：45 条脚注，复现首行无法同片的警告。
+  \item[frame-boundaries.tex] 单次执行、延迟宽度、隐藏关联及超高原子对象。
+  \item[frame-twocolumn.tex] 标准双栏的当前栏余量、跨栏长框与三种脚注位置。
+  \item[frame-multicol-atomic.tex] 两栏与三栏中的整体内框、断栏及末段平衡。
+  \item[frame-deferred-protocol.tex] 私有延期协议：取消候选、正式采用及不同源交错；不是普通用户入口。
+  \item[frame-multicol-host.tex] 真实多栏的跨栏与跨页框、内框、框尾注及普通后文。
+  \item[frame-multicol-fragments.tex] 栏下注、长注续栏、仅续注栏、标签和页眉标记。
+  \item[frame-note-allocation.tex] 相同输入下 0.5、0.75、1 三种多栏续注高度比例。
+  \item[frame-multicol-page.tex] 各栏共享的通栏页下注、长注续页与返回单栏。
+  \item[frame-closeout.tex] 外框包住多栏、星号末片、平衡参数，以及未使用 / 使用 export 的两个对照。
+\end{description}
+所有文件都在 Examples/frames 中，可独立编辑。集中构建入口只编译这些样例，
+不会运行整套回归，也不会重编完整手册。
+使用 python3 scripts/build-frame-examples.py --all 可将全部样例从当前源码重新编译后合并。
+
+\clearpage
+\section{脚注的三个独立选择}
+footnotes 决定处理方式：keep 正常保留；discard 不输出引注，也不执行脚注正文，
+因此其中的 label、写入和计数不会发生；error 遇到脚注就报错。
+
+footnote-numbering 决定编号来源：local 为当前框新建局部序列；inherit 使用最近
+的外框编号，无外框时使用文档编号；document 直接使用文档编号。
+继承编号不会把脚注正文转移给外框。可选编号只影响该条，下一条仍继续自动序列。
+
+footnote-placement 决定正文放置位置：
+\begin{description}
+  \item[frame（默认）] 当前逻辑框末尾。长框的引注和脚注可以相隔多页。
+  \item[fragment] 引注行所属分片的底部；过长时允许续片，正文耗尽后仍可有仅脚注分片。
+  \item[page] 框外的原生页面脚注区，按页面列宽排版；余文可晚于逻辑框结束。
+\end{description}
+\begin{verbatim}
+\begin{zframed}[footnote-placement=page,
+  footnote-numbering=document,style=open]
+  正文\footnote{页面脚注；位置和编号独立。}。
+\end{zframed}
+\end{verbatim}
+默认组合是 keep + local + frame。新代码不要使用已撤下的 footnotes=local。
+普通页面脚注与 frame / fragment 是不同的放置机制；不要把框尾脚注误当作页面脚注。
+
+\section{嵌套与长脚注}
+只有主排版流的最外层框可以分页。内部原生框、minipage、公式盒等都是不可拆对象。
+内框的 frame / fragment 脚注属于内框；page 关联显式传给最外层原生框。
+主流中的 breakable=false 外框也可以用 page；普通 minipage 内没有主流所有者时则报错。
+
+首选目标是引注行与脚注第一行同片；单个原子带来的首行总量超过物理空间时，
+只保证警告、内容保留和有限完成。长脚注不会重复编号或重新执行。
+fragment 在框内排完所有余文，page 的余文交给页面机制，所以框后的正文可以先出现。
+
+\clearpage
+\section{标签、链接与页眉标记}
+普通框本身没有自动编号，正文 label 使用调用处的引用上下文。
+编号在收集时固定，页码随真实写入节点到 shipout 时确定；直接在正文输入
+thepage 则按它自己的执行时机工作，不能当作延迟页码的替代。
+
+脚注引注链接到脚注起始；脚注编号上下文中的显式 label 各有自身位置目标。
+同一条长脚注的起始、中段、末段可以同号、不同页；引用句子所在页也可不同。
+请分别点击页码检查实际段落位置。脚注内另行编号的公式保留自身目标。
+
+TeX 读取源码和输出页面并不同步。不能用收集末尾的全局变量代替实际页面 marks。
+引用分册分别显示正文和脚注的首末标记；没有新 marks 的页面继承前页末值。
+脚注中显式插入的 marks 可以参与页面首末标记，因此页眉导航宜使用不同的 mark 类。
+
+原生内框有明确的传递路径，任意保存盒没有。延迟写入可能随保存盒输出而保留，
+但 marks 与插入未必对外可见；重复输出保存盒还会重复其中的写入。
+不要因为 label 正确就推定 marks 和脚注关联也正确。
+需要显式暴露封闭盒子的记录时，使用 zframeboxcapture / zframeboxuse 及对应的
+label、mark、footnote 辅助命令；登记和实际放置分开，句柄只交接一次。
+这不会扫描任意第三方盒子；具体使用与未使用的对照见 frame-closeout 分册。
+
+\section{跨页格式的检查方式}
+混合格式分册有颜色、衬线粗斜体、无衬线、等宽字体、字号、行距、段首及左右缩进，
+以及局部等宽文字和行内公式。对比每个续页第一段，并检查内层分组结束后的逐层恢复；
+前后普通脚注、正文和页眉页脚也应恢复自己的格式。
+
+字体与断行来自原排版节点，跨片恢复的是 graphics/color 与 xcolor 的标准颜色栈。
+独立 l3color 栈、透明度、用户直接写驱动 special 等需要另外适配；
+本示例不能证明任意图形状态都能跨页。
+
+\clearpage
+\section{有限退化与明确错误}
+原始英文用例与最后一份边界分册故意制造空间不足与隐藏关联。其 warning 是说明的一部分，
+不能把有限退化解释成任意位置都能保持引注和首行同页。
+超高原子可能伸出版心，仍只输出一次；隐藏关联会在正文耗尽后报警并排完剩余脚注。
+实际使用应先缩小原子对象，或改用原生嵌套框。
+
+下面是错误用法，作为源码展示，不在本 PDF 中执行：
+\begin{verbatim}
+% 浮动体与普通边注：明确拒绝
+\begin{zframed}
+  \begin{figure}...\end{figure}
+  X\marginpar{...}
+\end{zframed}
+% 分离的引注 / 正文、脚注内再嵌脚注：不支持
+\begin{zframed}
+  X\footnotemark \footnotetext{...}
+  X\footnote{Outer\footnote{Inner}}
+\end{zframed}
+% 禁止脚注、无效几何、无主流所有者的 page：报错
+\begin{zframed}[footnotes=error]X\footnote{...}
+\end{zframed}
+\begin{zframed}[width=2pt]X\end{zframed}
+\begin{minipage}{.8\linewidth}
+  \begin{zframed}[footnote-placement=page]X
+  \end{zframed}
+\end{minipage}
+\end{verbatim}
+图片和表格可原位排放并用 zseccaption 加图注。标准双栏、活跃多栏及流式多栏外框的
+受支持路径见后续各分册，适配器默认接入。
+任意真实浮动体、其他插入类、替换输出例程及完整 Tagged PDF 仍需另外适配；
+保留的 hooks 不是完整支持声明。
+页面 footins 的容量和倍率必须为正。
+
+\section{引擎与复现范围}
+本汇总仅引用分册使用 LuaLaTeX，其余分册使用 XeLaTeX。已审阅的 Lua 引用对照
+使用与 XeTeX 相同源码，
+本机 LuaHBTeX 1.24.0 的样例通过人工审阅；本汇总是新产物，仍需单独审阅。
+本机 XeTeX 0.999998 有部分 mark 类的 split-first / split-bot 残留缺陷，
+可能让脚注首 mark 保持旧值；相同原语输入在受测 pdfTeX / LuaTeX 中正常。
+这是特定引擎版本的已知限制，没有通过更换样例类号或全局分配器掩盖。
+pdfTeX 有实际行为回归，本中文汇总未用 pdfLaTeX 编译；不据此宣称所有引擎和环境都已验证。
+\end{document}

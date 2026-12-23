@@ -1,0 +1,112 @@
+% This is file 'ztex.shipout-outputbox.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { shipout } { outputbox }
+  { 2026/12/05 } { Output-box~rotation~adapter~for~rotated~content~pages }
+
+% Pure expl3 output-box rotation primitive wrapping kernel \@makecol and
+% \@makefcolumn only while active. Physical paper size and headers/footers
+% remain untouched in the enclosing portrait orientation.
+\int_new:N  \g__zshipout_outputbox_angle_int
+\dim_new:N  \g__zshipout_outputbox_target_wd_dim
+\dim_new:N  \g__zshipout_outputbox_target_ht_dim
+\bool_new:N \g__zshipout_outputbox_hooked_bool
+\box_new:N  \l__zshipout_outputbox_tmp_box
+
+\cs_new_protected:Npn \__zshipout_outputbox_rotate:
+  {
+    \bool_lazy_and:nnT
+      { ! \int_compare_p:nNn { \g__zshipout_outputbox_angle_int } = { 0 } }
+      { ! \box_if_empty_p:N \@outputbox }
+      {
+        \hbox_set_to_wd:Nnn \l__zshipout_outputbox_tmp_box
+          { \g__zshipout_outputbox_target_ht_dim }
+          {
+            \vbox_to_ht:nn { \g__zshipout_outputbox_target_wd_dim }
+              {
+                \box_use_drop:N \@outputbox
+                \vss
+              }
+            \hss
+          }
+        \box_rotate:Nn \l__zshipout_outputbox_tmp_box
+          { \g__zshipout_outputbox_angle_int }
+        % Normalize baseline for negative angles (e.g. -90 places extent in depth).
+        \dim_compare:nNnT { \box_dp:N \l__zshipout_outputbox_tmp_box } > { 0pt }
+          {
+            \hbox_set:Nn \l__zshipout_outputbox_tmp_box
+              {
+                \box_move_up:nn { \box_dp:N \l__zshipout_outputbox_tmp_box }
+                  { \box_use_drop:N \l__zshipout_outputbox_tmp_box }
+              }
+          }
+        \vbox_gset_to_ht:Nnn \@outputbox
+          { \g__zshipout_outputbox_target_ht_dim }
+          {
+            \box_use_drop:N \l__zshipout_outputbox_tmp_box
+            \vss
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zshipout_outputbox_install:
+  {
+    \bool_if:NF \g__zshipout_outputbox_hooked_bool
+      {
+        \cs_gset_eq:NN \g__zshipout_orig_makecol_cs \@makecol
+        \cs_gset_eq:NN \g__zshipout_orig_makefcolumn_cs \@makefcolumn
+        \cs_gset_protected:Npn \@makecol
+          {
+            \g__zshipout_orig_makecol_cs
+            \__zshipout_outputbox_rotate:
+          }
+        \cs_gset_protected:Npn \@makefcolumn ##1
+          {
+            \g__zshipout_orig_makefcolumn_cs { ##1 }
+            \legacy_if:nT { @fcolmade }
+              { \__zshipout_outputbox_rotate: }
+          }
+        \bool_gset_true:N \g__zshipout_outputbox_hooked_bool
+      }
+  }
+
+\cs_new_protected:Npn \__zshipout_outputbox_uninstall:
+  {
+    \bool_if:NT \g__zshipout_outputbox_hooked_bool
+      {
+        \cs_gset_eq:NN \@makecol \g__zshipout_orig_makecol_cs
+        \cs_gset_eq:NN \@makefcolumn \g__zshipout_orig_makefcolumn_cs
+        \bool_gset_false:N \g__zshipout_outputbox_hooked_bool
+      }
+  }
+
+\cs_new_protected:Npn \zshipout_outputbox_rotate_set:nnn #1#2#3
+  {
+    \int_gset:Nn \g__zshipout_outputbox_angle_int { #1 }
+    \dim_gset:Nn \g__zshipout_outputbox_target_wd_dim { #2 }
+    \dim_gset:Nn \g__zshipout_outputbox_target_ht_dim { #3 }
+    \int_compare:nNnTF { \g__zshipout_outputbox_angle_int } = { 0 }
+      { \__zshipout_outputbox_uninstall: }
+      { \__zshipout_outputbox_install: }
+  }
+
+\cs_new_protected:Npn \zshipout_outputbox_rotate_clear:
+  {
+    \int_gzero:N \g__zshipout_outputbox_angle_int
+    \__zshipout_outputbox_uninstall:
+  }
+
+\cs_new:Npn \zshipout_outputbox_rotate_value:
+  { \int_use:N \g__zshipout_outputbox_angle_int }

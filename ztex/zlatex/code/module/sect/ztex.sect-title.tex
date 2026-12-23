@@ -1,0 +1,698 @@
+% This is file 'ztex.sect-title.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { sect } { title }
+  { 2026/11/19 } { title~for~sect }
+% title interface (title = num + name)
+\ztex_new_templatetype:nn {sect}{4}
+\ztex_declare_template_interface:nnnn {sect}{default}{4}
+  {
+    type            : tokenlist,
+    hang            : boolean   = { true },
+    break           : tokenlist = { auto },
+    break.inside    : boolean   = { false },
+    pagestyle       : tokenlist,
+    afterindent     : boolean   = { false },
+
+    space.before    : skip,
+    space.after     : skip,
+    space.left      : length,
+
+    title.inline    : boolean    = { false }, 
+    title.format    : tokenlist,
+    title.format+   : tokenlist  = { },
+    title.before    : tokenlist  = { },
+    title.after     : tokenlist  = { \par },
+
+    name.sep        : length     = { 0pt },
+    name.before     : tokenlist  = { },
+    name.after      : tokenlist  = { },
+    name.format     : tokenlist  = { },
+    name.format+    : tokenlist  = { },
+
+    num             : tokenlist  = { },
+    num.show        : boolean    = { true },
+    num.sep         : length,
+    num.with        : tokenlist  = { }, % historical misspelling
+    num.width       : tokenlist  = \KeyValue { num.with },
+    num.format      : tokenlist  = { },
+    num.format+     : tokenlist  = { },
+    num.before      : tokenlist  = { },
+    num.after       : tokenlist  = { },
+
+    format.num      : tokenlist  = \KeyValue { num.format },
+    format.num+     : tokenlist  = \KeyValue { num.format+ },
+    format.name     : tokenlist  = \KeyValue { name.format },
+    format.name+    : tokenlist  = \KeyValue { name.format+ },
+    format.title    : tokenlist  = \KeyValue { title.format },
+    format.title+   : tokenlist  = \KeyValue { title.format+ },
+
+    explicit        : boolean    = { false },
+    code            : tokenlist  = { },
+
+    bookmark.num    : boolean    = false,
+    bookmark.before : tokenlist,
+    bookmark.after  : tokenlist,
+    bookmark.cmd    : function{1} = #1,
+  }
+\ztex_declare_template_code:nnnnn {sect}{default}{4}
+  {
+    type            = \l__zsect_title_type_tl,
+    hang            = \l__zsect_title_hang_bool,
+    break           = \l__zsect_title_break_tl,
+    break.inside    = \l__zsect_title_break_inside_bool,
+    pagestyle       = \l__zsect_title_pagestyle_tl,
+    afterindent     = \l__zsect_title_afterindent_bool,
+
+    space.before    = \l__zsect_title_spbf_skip,
+    space.after     = \l__zsect_title_spaf_skip,
+    space.left      = \l__zsect_title_left_dim,
+
+    format.num      = \l__zsect_title_num_format_tl, 
+    format.num+     = \l__zsect_title_num_format_p_tl, 
+    format.name     = \l__zsect_title_name_format_tl, 
+    format.name+    = \l__zsect_title_name_format_p_tl, 
+    format.title    = \l__zsect_title_format_tl, 
+    format.title+   = \l__zsect_title_format_p_tl, 
+
+    title.inline    = \l__zsect_title_inline_bool,
+    title.format    = \l__zsect_title_format_tl,
+    title.format+   = \l__zsect_title_format_p_tl,
+    title.before    = \l__zsect_title_before_tl,
+    title.after     = \l__zsect_title_after_tl,
+
+    name.sep        = \l__zsect_title_name_sep_dim,
+    name.format     = \l__zsect_title_name_format_tl,
+    name.format+    = \l__zsect_title_name_format_p_tl,
+    name.before     = \l__zsect_title_name_before_tl,
+    name.after      = \l__zsect_title_name_after_tl,
+
+    num             = \l__zsect_title_num_tl,
+    num.show        = \l__zsect_title_num_show_bool,
+    num.sep         = \l__zsect_title_num_sep_dim,
+    num.with        = \l__zsect_title_num_width_legacy_tl,
+    num.width       = \l__zsect_title_num_width_tl,
+    num.format      = \l__zsect_title_num_format_tl,
+    num.format+     = \l__zsect_title_num_format_p_tl,
+    num.before      = \l__zsect_title_num_before_tl,
+    num.after       = \l__zsect_title_num_after_tl,
+
+    explicit        = \l__zsect_title_explicit_bool,
+    code            = \l__zsect_title_code_tl,
+
+    bookmark.num    = \l__zsect_title_bookmark_num_bool,
+    bookmark.before = \l__zsect_title_bookmark_before_tl,
+    bookmark.after  = \l__zsect_title_bookmark_after_tl,
+    bookmark.cmd    = \__zsect_title_bookmark_cmd:n,
+  }{
+    % Instance args spec:
+    %   #1: class name
+    %   #2: bool:\c_true_bool(numberless)|\c_false_bool;
+    %   #3: toc-content
+    %   #4: sec-content
+    % NOTE: 
+    % 1. sectioning hooks will be added by 'lthooks.dtx'.
+    % 2. these groups aim to set TemplateKeys-related variables locally.
+    % 3. '\refstepcounter' can NOT be inside a group, and 
+    %    should be after '\__zsect_title_pagespec_before:'.
+    \group_begin:
+      \AssignTemplateKeys
+      \__zsect_title_pagespec_before:
+      % Resolve the break before anchors, marks and delayed TOC writes.
+      % Never measure/replay a title: its code may have side effects.
+      \bool_if:NF \l__zsect_title_explicit_bool
+        {
+          \__zsect_title_space_before:
+          % A forced break must precede this page's style selection, too.
+          \tl_if_empty:NF \l__zsect_title_pagestyle_tl
+            {
+              \exp_args:No \thispagestyle
+                { \l__zsect_title_pagestyle_tl }
+            }
+        }
+    \group_end:
+    \__zsect_title_cnt_refstep:nn { #2 }{ #1 }
+    \tl_if_empty:oTF {#3}
+      { \__zsect_label_name:n {#4} }
+      { \__zsect_label_name:n {#3} }
+    \zref_context_set:nn {#1}
+      {numbered=\bool_if:NTF \l__zsect_title_numbered_bool {true}{false}}
+    \zref_section_context_set:nnn { #1 }
+      { \bool_if:NT \l__zsect_title_numbered_bool { \@currentlabel } }
+      { \@currentlabelname }
+    \zref_record_dest:V \l__zsect_title_href_tl
+    \group_begin:
+      \AssignTemplateKeys
+      \__zsec_public_macro_setup:nnnn
+        { #1 }{ #2 }{ #3 }{ #4 }
+      % start typesetting sec title:
+      \exp_args:Nno \__zsect_mark_update:nn 
+        { #1 }{ \g__zsect_marker_form_tl }
+      \__zsect_title_typeset:nnnn { #1 }{ #2 }{ #3 }{ #4 }
+      \__zsect_title_pagespec_after:
+      \group_insert_after:N \g__zsect_after_group_tl
+    \group_end:
+    \tl_gclear:N \g__zsect_after_group_tl
+  }
+
+
+% inner components of title below
+% setup sec title alias
+\cs_new:Nn \__zsec_public_macro_setup:nnnn
+  {
+    % alias for internal usage:
+    \bool_if:NTF \l__zsect_title_numbered_bool
+      {
+        \edef\zsect@num
+          {
+            \tl_if_empty:NTF \l__zsect_title_num_tl
+              { \cs:w the#1 \cs_end: }
+              { \l__zsect_title_num_tl }
+          }
+        \edef\zsect@tocnum {\cs:w the#1 \cs_end:}
+      }
+      {
+        \cs_set:Npn \zsect@num {}
+        \cs_set:Npn \zsect@tocnum {}
+      }
+    \edef\zsect@tocHnum
+      {
+        \bool_if:NTF \l__zsect_title_numbered_bool
+          {
+            \zpdf_hyper_if_active:TF
+              { \cs:w theH#1 \cs_end: }
+              { \cs:w the#1 \cs_end: }
+          }
+          { ztex-unnumbered.\int_use:N \g__zsect_unnumbered_target_int }
+      }
+    % alias for users' interface:
+    \cs_set_nopar:Npn \zsecclass   { #1 }
+    \cs_set_nopar:Npn \zsectocname { #3 }
+    \cs_set_nopar:Npn \zsecname    { #4 }
+    \cs_set_nopar:Npn \zsecnum     { \zsect@num }
+    \cs_set_nopar:Npn \zsectocnum  { \zsect@tocnum }
+    \cs_set_nopar:Npn \zsectocHnum { \zsect@tocHnum }
+  }
+\cs_new:Npn \__zsect_title_typeset:nnnn #1#2#3#4
+  {
+    \bool_if:NTF \l__zsect_title_explicit_bool 
+      {
+        \__zsect_title_tagging_begin:nn {#1}{#4}
+        \l__zsect_title_code_tl
+        \__zsect_title_tagging_end:
+      }{
+        \bool_if:nF { #2 }
+          {
+            % 1. enter PDF string mode to support command '\texorpdfstring';
+            % 2. non-empty toc name(#1) comes before the sec name(#2);
+            % 3. command or math shift may occur in '#1'(i.e. toc name), thus
+            %    '\texorpdfstring' need to work well in toc name.
+            \__zsect_bookmark_update:nnn { #1 }{ #3 }{ #4 }
+            \__zsect_title_toc_add:nnn   { #1 }{ #3 }{ #4 }
+          }
+        \__zsect_title_tagging_begin:nn {#1}{#4}
+        % Anchors, marks and delayed writes above must travel with the first
+        % heading line, not stay before a break at its baseline glue.
+        \nobreak
+        \__zsect_title_space_left:
+        \__zsect_title_body:nnn { #1 }{ #2 }{ #4 }
+        \__zsect_title_tagging_end:
+        \__zsect_title_space_after:
+      }
+  }
+% latex-lab's class/after replacement adds these sockets to part/chapter.
+% Keep them when dispatching through ztex's templates, without disabling
+% document metadata or claiming full tagging support for the other templates.
+\bool_new:N \l__zsect_tagging_title_bool
+\tl_new:N \l__zsect_tagging_level_tl
+\cs_new_protected:Npn \__zsect_title_tagging_begin:nn #1#2
+  {
+    \bool_set_false:N \l__zsect_tagging_title_bool
+    \IfPackageLoadedT{latex-lab-testphase-sec}
+      {
+        \clist_if_in:nnT {part,chapter}{#1}
+          {
+            \bool_set_true:N \l__zsect_tagging_title_bool
+            \tl_set:Ne \l__zsect_tagging_level_tl
+              {\prop_item:Nn \c_zsect_level_leagcy_prop {#1}}
+            \par
+            \UseTaggingSocket{sec/end}{\l__zsect_tagging_level_tl}
+            \UseTaggingSocket{sec/begin}
+              {{\l__zsect_tagging_level_tl}
+                {tag=\UseStructureName{sec/\l__zsect_tagging_level_tl}}}
+            \UseTaggingSocket{sec/title/begin}
+              {{\l__zsect_tagging_level_tl}{#2}}
+          }
+      }
+  }
+\cs_new_protected:Npn \__zsect_title_tagging_end:
+  {
+    \bool_if:NT \l__zsect_tagging_title_bool
+      {\UseTaggingSocket{sec/title/end}}
+  }
+\cs_new:Npn \__zsect_mark_update:nn #1#2
+  {
+    \zsect_mark_insert:nn { #1 }{ #2 }
+  }
+\cs_new:Npn \__zsect_bookmark_update:nnn #1#2#3
+  {
+    \zpdf_hyper_if_active:T 
+      {
+        \group_begin:
+          \zpdf_pdfstring_enter:
+          % NOTE: do NOT apply '\zsect_unexpand_protect:'
+          %       to command '\pdfboomark'.
+          \zsect_unexpand_protect:
+            \xdef\zsect@temp@a
+              {
+                \__zsect_title_bookmark_cmd:n
+                  {
+                    \tl_if_empty:oTF {#2}{#3}{#2}
+                  }
+              }
+          \zsect_restore_protect:
+          \exp_after:wN \__zsect_title_bookmark_add:nn 
+            \exp_after:wN { \zsect@temp@a }{ #1 }
+        \group_end:
+        \cs_undefine:N \zsect@temp@a
+      }
+  }
+\bool_new:N \l__zsect_title_numbered_bool
+\bool_new:N \l__zsect_title_star_bool
+\tl_new:N \l__zsect_title_href_tl
+\int_new:N \g__zsect_unnumbered_target_int
+\tl_new:N \l__zsect_label_name_tmp_tl
+\cs_new_protected:Npn \__zsect_label_name:n #1
+  {
+    \group_begin:
+      \cs_set_eq:NN \label \use_none:n
+      \cs_set_eq:NN \index \use_none:n
+      \cs_set_eq:NN \glossary \use_none:n
+      \cs_set_eq:NN \markboth \use_none:nn
+      \cs_set_eq:NN \@mkboth \use_none:nn
+      \cs_set_eq:NN \markright \use_none:n
+      \cs_set_eq:NN \phantomsection \c_empty_tl
+      \cs_set_eq:NN \addcontentsline \use_none:nnn
+      \cs_set_eq:NN \thanks \use_none:n
+      \cs_set_eq:NN \\ \c_space_tl
+      \cs_set_eq:NN \newline \c_space_tl
+      \cs_set_eq:NN \linebreak \c_space_tl
+      \protected@edef \l__zsect_label_name_tmp_tl { #1 }
+      \exp_args:NNNV
+    \group_end:
+    \tl_set:Nn \@currentlabelname \l__zsect_label_name_tmp_tl
+  }
+\cs_new_protected:Npn \__zsect_title_cnt_refstep:nn #1#2
+  {
+    \bool_set:Nn \l__zsect_title_star_bool {#1}
+    % Preserve ztex's existing depth scale and cosmetic num.show setting.
+    % Only genuinely numbered titles may consume/reset user counters.
+    \bool_set_false:N \l__zsect_title_numbered_bool
+    \bool_if:nF {#1}
+      {
+        \int_compare:nNnF
+          { \prop_item:Nn \g_zsect_level_prop {#2} } > {\c@secnumdepth}
+          { \bool_set_true:N \l__zsect_title_numbered_bool }
+        \clist_map_inline:Nn \g__zsect_matter_unnumbered_clist
+          {
+            \str_if_eq:nnT {#2} {##1}
+              {
+                \cs_if_exist:NT \if@mainmatter
+                  {
+                    \legacy_if:nF {@mainmatter}
+                      { \bool_set_false:N \l__zsect_title_numbered_bool }
+                  }
+              }
+          }
+      }
+    \bool_if:NTF \l__zsect_title_numbered_bool
+      { \refstepcounter{#2} }
+      {
+        \int_gincr:N \g__zsect_unnumbered_target_int
+        \cs_set:Npn \@currentcounter {#2}
+        \cs_set:Npn \@currentlabel {}
+        \cs_set:Npe \@currentHref
+          { #2.ztex-unnumbered.\int_use:N \g__zsect_unnumbered_target_int }
+        \exp_args:Ne \ztex_make_link_target:n {\@currentHref}
+      }
+    % Capture the actual reference target (also with custom H forms or
+    % hypertexnames=false); later formatting must not reconstruct it.
+    \tl_set:Ne \l__zsect_title_href_tl {\@currentHref}
+  }
+\cs_new:Npn \__zsect_title_bookmark_add:nn #1#2
+  {% #2:class; #1:can only have valid pdfstring !!!
+    \zsect_bookmark_add:ene
+      {
+        \prop_item:Nn \g_zsect_level_prop
+          { #2 }
+      }{
+        \l__zsect_title_bookmark_before_tl
+          \bool_lazy_and:nnT
+            { \l__zsect_title_bookmark_num_bool }
+            { \l__zsect_title_numbered_bool }
+            { \zsect@tocnum\ }
+          \exp_not:n { #1 }
+        \l__zsect_title_bookmark_after_tl
+      }
+      { \l__zsect_title_href_tl }
+  }
+% page spec
+\cs_new:Npn \__zsect_title_pagespec_before:
+  {
+    \bool_if:NF \l__zsect_title_explicit_bool
+      {
+        \__zsect_title_type_spec:nn { page, top }
+          {
+            \legacy_if:nTF { @openright } { \cleardoublepage } { \newpage }
+            \hspace{0pt}
+          }
+      }
+  }
+\cs_new:Npn \__zsect_title_pagespec_after:
+  {
+    \bool_if:NF \l__zsect_title_explicit_bool
+      {
+        \__zsect_title_type_spec:nn { page }
+          { \hspace{0pt}\newpage }
+      }
+  }
+\cs_new:Npn \__zsect_title_type_spec:nn #1#2 
+  {
+    \exp_args:Nne \clist_if_in:nnT { #1 }
+      { \l__zsect_title_type_tl }
+      { #2 }
+  }
+% space spec
+\int_new:N \l__zsect_title_break_int
+\tl_new:N \l__zsect_title_break_value_tl
+\zlog_define:nnn { sect } { title-break-invalid }
+  { Invalid~title~break~'#1'.~Use~auto~or~a~signed~decimal~integer. }
+\cs_new_protected:Npn \__zsect_title_break_resolve:
+  {
+    \int_set_eq:NN \l__zsect_title_break_int \@secpenalty
+    \tl_set:Ne \l__zsect_title_break_value_tl
+      { \l__zsect_title_break_tl }
+    \tl_trim_spaces:N \l__zsect_title_break_value_tl
+    \str_if_eq:VnF \l__zsect_title_break_value_tl {auto}
+      {
+        \exp_args:NnV \regex_match:nnTF
+          { \A [\+\-]? [0-9]+ \Z } \l__zsect_title_break_value_tl
+          { \int_set:Nn \l__zsect_title_break_int {\l__zsect_title_break_value_tl} }
+          {
+            \zlog_error:nnV { sect } { title-break-invalid }
+              \l__zsect_title_break_value_tl
+          }
+      }
+  }
+\cs_new:Nn \__zsect_title_space_before: 
+  {
+    \exp_args:Nne \clist_if_in:nnTF {page, top}{\l__zsect_title_type_tl}
+      { \vskip\l__zsect_title_spbf_skip\relax }
+      {
+        \__zsect_title_break_resolve:
+        \if@noskipsec \leavevmode \fi \par
+        \zsect@dim@b \l__zsect_title_spbf_skip\relax
+        \ifdim \zsect@dim@b < \z@
+          \zsect@dim@b -\zsect@dim@b\relax
+        \fi
+        \if@nobreak 
+          \everypar{} 
+        \else
+          \addpenalty \l__zsect_title_break_int
+          \addvspace \zsect@dim@b
+        \fi
+      }
+  }
+\tl_gclear_new:N \g__zsect_after_group_tl
+\skip_new:N \l__zsect_title_spaf_eff_skip
+\cs_new:Nn \__zsect_title_space_after: 
+  {
+    \bool_if:NTF \l__zsect_title_inline_bool 
+      {
+        \skip_set_eq:NN \l__zsect_title_spaf_eff_skip \l__zsect_title_spaf_skip
+        \dim_compare:nNnT { \l__zsect_title_spaf_eff_skip } < { 0pt }
+          { \skip_set:Nn \l__zsect_title_spaf_eff_skip { -\l__zsect_title_spaf_eff_skip } }
+        \hskip \l__zsect_title_spaf_eff_skip \relax
+      }
+      {
+        \nobreak
+        \vskip \l__zsect_title_spaf_skip\relax
+        \bool_if:NTF \l__zsect_title_afterindent_bool
+          { 
+            \tl_gset:Nn \g__zsect_after_group_tl 
+              {\@afterindenttrue }
+          }{ 
+            \tl_gset:Nn \g__zsect_after_group_tl 
+              {\@afterindentfalse}
+          }
+        % A page title ends its own page; it must not arm @afterheading
+        % on the next page. Other display titles use the kernel's short
+        % first-paragraph/list protection, not a box around the body.
+        \str_if_eq:VnF \l__zsect_title_type_tl {page}
+          {
+            \tl_gput_right:Nn \g__zsect_after_group_tl
+              { \@afterheading }
+          }
+      }
+  }
+\cs_new:Nn \__zsect_title_space_left: 
+  {
+    \noindent
+    \dim_compare:nNnF { \l__zsect_title_left_dim } = { 0pt }
+      { \hspace*{\l__zsect_title_left_dim} }
+  }
+% title body
+\cs_new_protected:Npn \__zsect_title_number:
+  {
+    \l__zsect_title_num_format_tl
+    \l__zsect_title_num_format_p_tl
+    {
+      \l__zsect_title_num_before_tl { \zsect@num }
+      \l__zsect_title_num_after_tl
+    }
+  }
+\cs_new_protected:Npn \__zsect_title_number_box:
+  {
+    \tl_if_empty:NTF \l__zsect_title_num_width_tl
+      { \__zsect_title_number: }
+      {
+        \hbox_to_wd:nn {\l__zsect_title_num_width_tl}
+          { \__zsect_title_number: \hfil }
+      }
+  }
+\cs_new:Npn \__zsect_title_body:nnn #1#2#3
+  {% #1:class; #2:bool; #3:name
+    \group_begin: % this group make these formats act locally.
+    \l__zsect_title_format_tl
+    \l__zsect_title_format_p_tl
+    % Keep this local until the heading paragraph ends. Run-in headings
+    % share the following paragraph and must not lock that whole paragraph.
+    \bool_lazy_or:nnF
+      { \l__zsect_title_inline_bool }
+      { \l__zsect_title_break_inside_bool }
+      { \interlinepenalty \@M }
+    \l__zsect_title_before_tl
+    \bool_if:nT { #2 }
+      { \bool_set_false:N \l__zsect_title_num_show_bool }
+    \bool_lazy_all:nT
+      {
+        { \l__zsect_title_num_show_bool }
+        { \l__zsect_title_numbered_bool }
+      }{
+        \bool_if:NT \l__zsect_title_hang_bool { \zsect_hang_from:n }
+          {
+            \__zsect_title_number_box:
+            % The default part number ends a paragraph. Keep its separate
+            % line with the title too; interlinepenalty alone cannot do so.
+            \mode_if_vertical:T
+              {
+                \bool_lazy_or:nnF
+                  { \l__zsect_title_inline_bool }
+                  { \l__zsect_title_break_inside_bool }
+                  { \nobreak }
+              }
+            \hskip \l__zsect_title_num_sep_dim\relax
+          }
+      }
+    {
+      \l__zsect_title_name_format_tl
+      \l__zsect_title_name_format_p_tl
+      {
+        \l__zsect_title_name_before_tl
+          { #3 }
+        \l__zsect_title_name_after_tl
+      }
+      \hskip \l__zsect_title_name_sep_dim\relax
+      \zsec_normal_text:n { \l__zsect_title_after_tl }
+      % NOTE: add this '\par' to make current paragraph be processed,
+      %       thus, '\centering'-like commands will make sense. 
+      \bool_if:NF \l__zsect_title_inline_bool {\par} 
+    }
+    \group_end:
+  }
+% inner components of title above
+
+
+% define title
+\cs_new:Npn \zsect_define_title:Nnn #1#2#3
+  {% #1:cmd; #2:style; #3:keyval
+    % setup instance
+    \zcnt_safe_new:ee { \cs_to_str:N #1 }{}
+    \exp_args:Ne \__zsect_setup_instance:nn 
+      { \cs_to_str:N #1 @#2 }{ #3 }
+    \__zsect_title_command_set:N #1
+  }
+% Reinstall the command independently of its already configured instances.
+% Copying an xparse dispatcher's meaning would share mutable code helpers.
+\cs_new_protected:Npn \__zsect_title_command_set:N #1
+  {
+    \DeclareDocumentCommand{ #1 }{sO{}m}
+      {
+        \IfBooleanTF{##1}
+          {
+            \exp_args:Neee \ztex_use_instance:nn {sect}
+              { \cs_to_str:N #1 @\g__zsect_title_style_tl-numberless }
+              { \cs_to_str:N #1 }
+              { \c_true_bool }
+              { ##2 }{ ##3 }
+          }{
+            \exp_args:Neee \ztex_use_instance:nn {sect}
+              { \cs_to_str:N #1 @\g__zsect_title_style_tl }
+              { \cs_to_str:N #1 }
+              { \c_false_bool }
+              { ##2 }{ ##3 }
+          }
+      }
+  }
+\cs_new_protected:Npn \__zsect_title_refresh_active:
+  {
+    \seq_map_inline:Nn \g__zsect_active_classes_seq
+      { \exp_args:Nc \__zsect_title_command_set:N { ##1 } }
+  }
+\IfPackageLoadedT{latex-lab-testphase-sec}
+  {
+    \hook_gput_code:nnn {class/after}{ztex/sect}
+      { \__zsect_title_refresh_active: }
+    \hook_gset_rule:nnnn {class/after}{ztex/sect}
+      {after}{latex-lab-testphase-sec}
+  }
+\cs_generate_variant:Nn \zsect_define_title:Nnn 
+  { No, Ne, c, co, ce }
+\cs_new_protected:Npn \__zsect_setup_instance:nn #1#2
+  {
+    \ztex_declare_instance:nnnn 
+      { sect }{ #1 }
+      { default }{ #2 }
+    \ztex_declare_instance_copy:nnn 
+      { sect }
+      { #1-numberless }
+      { #1 }
+  }
+% Concrete classes declare their own sectioning commands via \zdefinesect.
+\tl_new:N \l__zsect_def_before_tl
+\tl_new:N \l__zsect_def_after_tl
+\tl_new:N \l__zsect_def_within_tl
+\ztex_keys_define:nn { sect / define }
+  {
+    before .tl_set:N = \l__zsect_def_before_tl,
+    after  .tl_set:N = \l__zsect_def_after_tl,
+    within .tl_set:N = \l__zsect_def_within_tl,
+  }
+\cs_new_protected:Npn \__zsect_apply_define_keys:Nn #1#2
+  {
+    \tl_clear:N \l__zsect_def_before_tl
+    \tl_clear:N \l__zsect_def_after_tl
+    \tl_clear:N \l__zsect_def_within_tl
+    \keys_set:nn { ztex / sect / define } { #2 }
+    \tl_if_empty:NF \l__zsect_def_before_tl
+      {
+        \__zsect_insert_class:enV
+          { \cs_to_str:N #1 } { before } \l__zsect_def_before_tl
+      }
+    \tl_if_empty:NF \l__zsect_def_after_tl
+      {
+        \__zsect_insert_class:enV
+          { \cs_to_str:N #1 } { after } \l__zsect_def_after_tl
+      }
+    \tl_if_empty:NF \l__zsect_def_within_tl
+      {
+        \zcnt_set_within:eee
+          { \cs_to_str:N #1 } { \l__zsect_def_within_tl } { false }
+      }
+  }
+\cs_new_protected:Npn \__zsect_register_ref_type:n #1
+  {
+    \prop_if_in:NnF \g__zref_types_prop { #1 }
+      { \zref_type_new:nn { #1 } { } }
+    \zref_counter_register:nn { #1 } { }
+  }
+\NewDocumentCommand { \zdefinesect } { O{} m m +m }
+  {
+    \exp_args:Ne \zcnt_safe_new:nn { \cs_to_str:N #2 } { }
+    \zsect_define_title:Nnn #2 { #3 } { #4 }
+    \exp_args:Ne \__zsect_register_ref_type:n { \cs_to_str:N #2 }
+    \tl_if_blank:nF { #1 }
+      { \__zsect_apply_define_keys:Nn #2 { #1 } }
+  }
+
+% Section title formatting interface.
+\NewDocumentCommand { \zsetupsectformat } { s O{ltx} m +m }
+  {
+    \clist_map_inline:nn { #3 }
+      {
+        \IfBooleanTF { #1 }
+          { \edef\zsect@tmp@instance@name { \cs_to_str:N ##1 @#2 -numberless } }
+          { \edef\zsect@tmp@instance@name { \cs_to_str:N ##1 @#2 } }
+        \IfInstanceExistsTF { ztexsect }
+          { \zsect@tmp@instance@name }
+          {
+            \exp_args:Nne \ztex_edit_instance:nnn
+              { sect }
+              { \zsect@tmp@instance@name }
+              { #4 }
+          }
+          {
+            \zlog_define:nnn { sect } { instance-missing }
+              { Instance~'##1'~of~TemplateType~'ztexsect'~does~not~exist. }
+            \zlog_error:nnV { sect } { instance-missing }
+              \zsect@tmp@instance@name
+          }
+      }
+    \cs_undefine:N \zsect@tmp@instance@name
+  }
+
+% Template defaults and one-time title formatting.
+\NewDocumentCommand { \zsetupsectdefaults } { m }
+  {
+    \ztex_edit_template_defaults:nnn
+      { sect } { default } { #1 }
+  }
+\cs_new_protected:Npn \zsect_once_title:nnnnn #1#2#3#4#5
+  {
+    \ztex_use_template:nnn { sect }
+      { default }{ #1 }
+      { #2 }{ #3 }{ #4 }{ #5 }
+  }
+\cs_generate_variant:Nn \zsect_once_title:nnnnn 
+  { no, ne, ooooo, eeeee }
+\NewDocumentCommand{\zsectitleOnce}{smmO{}m}
+  {
+    \zsect_once_title:nnnnn 
+      { #3 } % keyval settings
+      { #2 } % class
+      { \IfBooleanTF{#1}{\c_true_bool}{\c_false_bool} }
+      { #4 } % toc content
+      { #5 } % sec content
+  }

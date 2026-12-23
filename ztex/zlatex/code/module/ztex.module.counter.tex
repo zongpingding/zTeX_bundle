@@ -1,43 +1,224 @@
-\ProvidesExplFile{ztex.module.counter.tex}
-  {2025/09/23}{\ztex@versi@n}
-  {counter~module~for~ztex}
-
-
-%%%%%     counter module for ztex     %%%%%
-\NewDocumentCommand{\ztexcntwith}{mm}{\@addtoreset{#1}{#2}}
-
-
-% ==> counter spec
-% \setcounter{secnumdepth}{3}
-\setcounter{tocdepth}{3}
-\setcounter{secnumdepth}{3}
-\counterwithin{equation}{section}
-
-
-% ==> counter form
-\cs_new:Npn \zcnt_to_arabic:N #1 
+% This is file 'ztex.module.counter.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_module:nnn { counter } { 2026/11/27 }
+  { Central~counter~creation,~reset~policies,~and~ref~sync }
+\ztex_require_deps:n
   {
-    \exp_after:wN \def \cs:w the#1 \cs_end:
-      { \exp_args:Ne \arabic{#1} }
+    module = { log },
   }
-\cs_generate_variant:Nn \zcnt_to_arabic:N { c }
 
-% create counter safely
+\hook_new_with_args:nn { ztex / counter / within } { 2 }
+
+\tl_new:N \l__zcnt_setup_name_tl
+\tl_new:N \l__zcnt_prev_parent_tl
+\tl_new:N \l__zcnt_prev_starred_tl
+\tl_new:N \l__zcnt_resolved_tl
+\tl_new:N \l__zcnt_tmp_tl
+\prop_new:N \g__zcnt_parent_prop
+\prop_new:N \g__zcnt_policy_prop
+\prop_new:N \g__zcnt_explicit_prop
+\prop_new:N \g__zcnt_starred_prop
+\prop_new:N \g__zcnt_attached_prop
+\prop_new:N \g__zcnt_attached_starred_prop
+\prop_new:N \g__zcnt_format_prop
+
+\prg_new_conditional:Npnn \zcnt_if_explicit:n #1 { p, T, F, TF }
+  {
+    \prop_if_in:NnTF \g__zcnt_explicit_prop { #1 }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+
+\cs_new:Npn \zcnt_parent_of:n #1
+  { \prop_item:Nn \g__zcnt_parent_prop { #1 } }
+
+\cs_new:Npn \__zcnt_starred_of:n #1
+  {
+    \tl_if_empty:eTF { \prop_item:Nn \g__zcnt_starred_prop { #1 } }
+      { false }
+      { \prop_item:Nn \g__zcnt_starred_prop { #1 } }
+  }
+
+\cs_new_protected:Npn \__zcnt_apply_without:nnn #1#2#3
+  {
+    \bool_if:nT { \cs_if_exist_p:c { c@#1 } && \cs_if_exist_p:c { c@#2 } }
+      {
+        \str_if_eq:nnTF { #3 } { true }
+          { \counterwithout* { #1 } { #2 } }
+          { \counterwithout { #1 } { #2 } }
+      }
+  }
+\cs_generate_variant:Nn \__zcnt_apply_without:nnn { nVV }
+
+\cs_new_protected:Npn \__zcnt_apply_within:nnn #1#2#3
+  {
+    \str_if_eq:nnTF { #3 } { true }
+      { \counterwithin* { #1 } { #2 } }
+      { \counterwithin { #1 } { #2 } }
+  }
+
+\cs_new_protected:Npn \__zcnt_reapply_format:n #1
+  {
+    \prop_get:NnNT \g__zcnt_format_prop { #1 } \l__zcnt_tmp_tl
+      {
+        \exp_args:Nce \cs_set:Npn { the#1 }
+          { \exp_not:V \l__zcnt_tmp_tl }
+      }
+  }
+
+\cs_new_protected:Npn \__zcnt_detach_if_changed:nnn #1#2#3
+  {
+    \prop_get:NnNT \g__zcnt_attached_prop { #1 } \l__zcnt_prev_parent_tl
+      {
+        \prop_get:NnNF \g__zcnt_attached_starred_prop { #1 }
+          \l__zcnt_prev_starred_tl
+          { \tl_set:Nn \l__zcnt_prev_starred_tl { false } }
+        \bool_if:nF
+          {
+            \str_if_eq_p:Vn \l__zcnt_prev_parent_tl { #2 }
+            && \str_if_eq_p:Vn \l__zcnt_prev_starred_tl { #3 }
+          }
+          {
+            \__zcnt_apply_without:nVV { #1 }
+              \l__zcnt_prev_parent_tl \l__zcnt_prev_starred_tl
+            \prop_gremove:Nn \g__zcnt_attached_prop { #1 }
+            \prop_gremove:Nn \g__zcnt_attached_starred_prop { #1 }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zcnt_sync_pair:nnn #1#2#3
+  {
+    \__zcnt_detach_if_changed:nnn { #1 } { #2 } { #3 }
+    \bool_if:nT
+      {
+        !\tl_if_empty_p:n { #2 }
+        && \cs_if_exist_p:c { c@#1 }
+        && \cs_if_exist_p:c { c@#2 }
+        && !\prop_if_in_p:Nn \g__zcnt_attached_prop { #1 }
+      }
+      {
+        \__zcnt_apply_within:nnn { #1 } { #2 } { #3 }
+        \prop_gput:Nnn \g__zcnt_attached_prop { #1 } { #2 }
+        \prop_gput:Nnn \g__zcnt_attached_starred_prop { #1 } { #3 }
+      }
+    \__zcnt_reapply_format:n { #1 }
+  }
+\cs_generate_variant:Nn \__zcnt_sync_pair:nnn { nnV }
+
+\cs_new_protected:Npn \zcnt_set_within:nnn #1#2#3
+  {
+    \prop_gput:Nnn \g__zcnt_parent_prop { #1 } { #2 }
+    \prop_gput:Nnn \g__zcnt_starred_prop { #1 } { #3 }
+    \__zcnt_sync_pair:nnn { #1 } { #2 } { #3 }
+    \hook_use:nnw { ztex / counter / within } { 2 } { #1 } { #2 }
+  }
+\cs_generate_variant:Nn \zcnt_set_within:nnn { ooo, eee }
+
+\cs_new_protected:Npn \zcnt_set_policy:nnn #1#2#3
+  {
+    \prop_gput:Nnn \g__zcnt_policy_prop { #1 } { #2 }
+    \zcnt_if_explicit:nF { #1 }
+      { \zcnt_set_within:eee { #1 } { #2 } { #3 } }
+  }
+\cs_generate_variant:Nn \zcnt_set_policy:nnn { ooo, eee }
+
+\cs_new_protected:Npn \zcnt_set_format:nn #1#2
+  {
+    \prop_gput:Nnn \g__zcnt_format_prop { #1 } { #2 }
+    \__zcnt_reapply_format:n { #1 }
+  }
+
+\cs_new_protected:Npn \__zcnt_sync_within_entry:nn #1#2
+  {
+    \hook_use:nnw { ztex / counter / within } { 2 } { #1 } { #2 }
+  }
+
+\cs_new_protected:Npn \zcnt_sync_all_within:
+  {
+    \prop_map_function:NN \g__zcnt_parent_prop \__zcnt_sync_within_entry:nn
+  }
+
+\cs_new_protected:Npn \__zcnt_sync_children:n #1
+  {
+    \prop_map_inline:Nn \g__zcnt_parent_prop
+      {
+        \str_if_eq:nnT { ##2 } { #1 }
+          {
+            \tl_set:Ne \l__zcnt_tmp_tl { \__zcnt_starred_of:n { ##1 } }
+            \__zcnt_sync_pair:nnV { ##1 } { #1 } \l__zcnt_tmp_tl
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zcnt_attach_self:nn #1#2
+  {
+    \prop_get:NnNTF \g__zcnt_policy_prop { #1 } \l__zcnt_resolved_tl
+      {
+        \tl_set_eq:NN \l__zcnt_tmp_tl \l__zcnt_resolved_tl
+        \zcnt_set_within:eee { #1 }
+          { \l__zcnt_tmp_tl } { \__zcnt_starred_of:n { #1 } }
+      }
+      {
+        \tl_if_empty:nF { #2 }
+          { \zcnt_set_within:nnn { #1 } { #2 } { true } }
+      }
+  }
+
+\cs_new_protected:Npn \zcnt_to_arabic:n #1
+  {
+    \exp_args:Nce \cs_set:Npn { the#1 }
+      { \exp_not:N \arabic { #1 } }
+  }
+\cs_generate_variant:Nn \zcnt_to_arabic:n { e }
+
 \cs_new_protected:Npn \zcnt_safe_new:nn #1#2
   {
     \cs_if_exist:cF { c@#1 }
       {
         \tl_if_empty:nTF { #2 }
-          {
-            \newcounter{ #1 }
-          }{
-            \newcounter{ #1 }[ #2 ]
-          }
+          { \newcounter { #1 } }
+          { \newcounter { #1 } [ #2 ] }
       }
+    \__zcnt_attach_self:nn { #1 } { #2 }
+    \__zcnt_sync_children:n { #1 }
   }
-\cs_generate_variant:Nn \zcnt_safe_new:nn
-  { oo, ee }
-\NewDocumentCommand{\zcntnew}{mO{}}
+\cs_generate_variant:Nn \zcnt_safe_new:nn { oo, ee }
+
+\ztex_keys_define:nn { cnt }
   {
-    \zcnt_safe_new:nn {#1}{#2}
+    within .code:n =
+      {
+        \zcnt_set_within:eee { \l__zcnt_setup_name_tl } { #1 } { false }
+        \prop_gput:NVn \g__zcnt_explicit_prop \l__zcnt_setup_name_tl { true }
+      },
+    reset-within .code:n =
+      {
+        \zcnt_set_within:eee { \l__zcnt_setup_name_tl } { #1 } { true }
+        \prop_gput:NVn \g__zcnt_explicit_prop \l__zcnt_setup_name_tl { true }
+      },
+    format .code:n =
+      { \exp_args:NV \zcnt_set_format:nn \l__zcnt_setup_name_tl { #1 } },
   }
+
+\NewDocumentCommand \zsetupcnt { m m }
+  {
+    \tl_set:Ne \l__zcnt_setup_name_tl { #1 }
+    \ztex_keys_set:nn { cnt } { #2 }
+  }
+
+\NewDocumentCommand { \zdefinecnt } { m O{} }
+  { \zcnt_safe_new:nn { #1 } { #2 } }

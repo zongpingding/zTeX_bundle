@@ -1,0 +1,1321 @@
+% This is file 'ztex.module.par.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_module:nnn { par } { 2026/11/13 }
+  { Paragraph~shapes,~margin~notes,~and~wrap~boxes }
+\ztex_require_deps:n
+  {
+    module = { log, color, lang, box, layout, page },
+  }
+
+% Local paragraph geometry, separate from the visual recipes in libraries.
+% No replacement of \par, the output routine, or kernel paragraph hooks.
+\zlog_define:nnn { par } { par-shape }
+  {Invalid~paragraph~shape:~#1.}
+\zlog_define:nnn { par } { par-wrap }
+  {Invalid~paragraph~wrap:~#1.}
+\zlog_define:nnn { par } { par-note }
+  {Margin~material~requires~a~positive~width~and~an~outer~paragraph.}
+\zlog_define:nnn { par } { par-fit }
+  {Invalid~shrink-fit~box:~#1.}
+\zlog_define:nnn { par } { par-note-rerun }
+  {Margin~note~positions~changed.~Rerun~LaTeX~to~update~margin~notes.}
+\zlog_define:nnn { par } { par-note-overflow }
+  {Margin~notes~on~page~#1~exceed~available~text~height~(note~#2).}
+\seq_new:N \l__zpar_left_seq
+\seq_new:N \l__zpar_right_seq
+\tl_new:N \l__zpar_shape_tl
+\dim_new:N \l__zpar_left_dim
+\dim_new:N \l__zpar_right_dim
+\dim_new:N \l__zpar_width_dim
+\bool_new:N \l__zpar_valid_bool
+\bool_new:N \l__zpar_resume_bool
+\ztex_keys_define:nn { par/shape }
+  {resume .bool_set:N = \l__zpar_resume_bool}
+\cs_new_protected:Npn \zpar_shape:nnn #1#2#3
+  {
+    \bool_set_true:N \l__zpar_valid_bool
+    \bool_set_true:N \l__zpar_resume_bool
+    \keys_set:nn {ztex/par/shape}{#1}
+    \seq_set_from_clist:Nn \l__zpar_left_seq {#2}
+    \seq_set_from_clist:Nn \l__zpar_right_seq {#3}
+    \int_compare:nNnF {\seq_count:N \l__zpar_left_seq}=
+      {\seq_count:N \l__zpar_right_seq}
+      {\bool_set_false:N \l__zpar_valid_bool
+       \zlog_error:nnn { par } { par-shape }{left/right~lists~have~different~lengths}}
+    \tl_clear:N \l__zpar_shape_tl
+    \bool_if:NT \l__zpar_valid_bool
+    {\seq_map_indexed_inline:Nn \l__zpar_left_seq
+      {
+        \dim_set:Nn \l__zpar_left_dim {##2}
+        \dim_set:Nn \l__zpar_right_dim {\seq_item:Nn \l__zpar_right_seq {##1}}
+        \dim_set:Nn \l__zpar_width_dim
+          {\linewidth-\l__zpar_left_dim-\l__zpar_right_dim}
+        \dim_compare:nNnF {\l__zpar_width_dim}>{0pt}
+          {\bool_set_false:N \l__zpar_valid_bool
+           \zlog_error:nnn { par } { par-shape }{line~##1~has~no~positive~width}}
+        \tl_put_right:Ne \l__zpar_shape_tl
+          {\dim_eval:n {\@totalleftmargin+\l__zpar_left_dim}~
+           \dim_use:N \l__zpar_width_dim~}
+      }}
+    \bool_if:NT \l__zpar_valid_bool
+      {\seq_if_empty:NTF \l__zpar_left_seq
+        {\tex_parshape:D 0~}
+        {\bool_if:NT \l__zpar_resume_bool
+          {\tl_put_right:Ne \l__zpar_shape_tl
+            {\dim_eval:n {\@totalleftmargin}~\dim_eval:n {\linewidth}~}}
+         \tex_parshape:D
+           \int_eval:n {\seq_count:N \l__zpar_left_seq
+             +\bool_if:NTF \l__zpar_resume_bool {1}{0}}~
+           \l__zpar_shape_tl\scan_stop:}}
+  }
+\NewDocumentCommand \zparshape {O{}mm}{\zpar_shape:nnn {#1}{#2}{#3}}
+
+\int_new:N \g__zpar_object_int
+\tl_new:N \l__zpar_id_tl
+\NewExpandableDocumentCommand \zparobjectid {}{\l__zpar_id_tl}
+\cs_new_protected:Npn \__zpar_id:n #1
+  {\int_gincr:N \g__zpar_object_int
+   \tl_set:Ne \l__zpar_id_tl {zpar-#1-\int_use:N \g__zpar_object_int}}
+\NewHookWithArguments{ztex/par/note/text/before}{1}
+\NewHookWithArguments{ztex/par/note/text/after}{1}
+\NewHookWithArguments{ztex/par/wrap/media/before}{1}
+\NewHookWithArguments{ztex/par/wrap/media/after}{1}
+\NewHookWithArguments{ztex/par/wrap/text/before}{1}
+\NewHookWithArguments{ztex/par/wrap/text/after}{1}
+\NewHookWithArguments{ztex/par/wide/before}{1}
+\NewHookWithArguments{ztex/par/wide/after}{1}
+\cs_new_protected:Npn \__zpar_hook:n #1
+  {\exp_args:NnnV \hook_use:nnw {#1}{1}\l__zpar_id_tl}
+\str_new:N \l__zpar_side_str
+\str_new:N \l__zpar_align_str
+\tl_new:N \l__zpar_note_style_tl
+\tl_new:N \l__zpar_note_defaults_tl
+\tl_new:N \l__zpar_wrap_defaults_tl
+\tl_new:N \l__zpar_wide_defaults_tl
+\ztex_keys_define:nn { par }
+  {
+    side .choices:nn = { left, right, outer, inner }
+      {
+        \tl_put_right:Ne \l__zpar_wrap_defaults_tl
+          { , side = \l_keys_choice_tl }
+        \bool_if:nT
+          {
+            \str_if_eq_p:ee { \l_keys_choice_tl } { outer }
+            || \str_if_eq_p:ee { \l_keys_choice_tl } { inner }
+          }
+          {
+            \tl_put_right:Ne \l__zpar_note_defaults_tl
+              { , side = \l_keys_choice_tl }
+            \tl_put_right:Ne \l__zpar_wide_defaults_tl
+              { , side = \l_keys_choice_tl }
+          }
+      },
+    note     .code:n = { \tl_put_right:Nn \l__zpar_note_defaults_tl { , #1 } },
+    wrap     .code:n = { \tl_put_right:Nn \l__zpar_wrap_defaults_tl { , #1 } },
+    wide     .code:n = { \tl_put_right:Nn \l__zpar_wide_defaults_tl { , #1 } },
+    lettrine .code:n = { \tl_put_right:Nn \l__zpar_let_defaults_tl  { , #1 } },
+  }
+\NewDocumentCommand \zsetuppar { m }
+  { \keys_set:nn { ztex / par } { #1 } }
+\NewDocumentCommand \zsetupparnote {m}
+  {\tl_put_right:Nn \l__zpar_note_defaults_tl {,#1}}
+\NewDocumentCommand \zsetupparwrap {m}
+  {\tl_put_right:Nn \l__zpar_wrap_defaults_tl {,#1}}
+\NewDocumentCommand \zsetupparwide { m }
+  { \tl_put_right:Nn \l__zpar_wide_defaults_tl { , #1 } }
+\bool_new:N \l__zpar_left_bool
+\dim_new:N \l__zpar_gap_dim
+\dim_new:N \l__zpar_overhang_dim
+\dim_new:N \l__zpar_offset_dim
+\dim_new:N \l__zpar_vgap_dim
+\dim_new:N \l__zpar_vextra_dim
+\fp_new:N \l__zpar_vbalance_fp
+\dim_new:N \l__zpar_media_x_dim
+\box_new:N \l__zpar_media_box
+\int_new:N \l__zpar_start_int
+\int_new:N \l__zpar_lines_int
+\int_new:N \l__zpar_keep_int
+\int_new:N \l__zpar_used_int
+\ztex_keys_define:nn { par/note }
+  {
+    side .choices:nn = {outer,inner}
+      {\str_set:NV \l__zpar_side_str \l_keys_choice_tl},
+    width .dim_set:N = \l__zpar_width_dim,
+    gap .dim_set:N = \l__zpar_gap_dim,
+    offset .dim_set:N = \l__zpar_offset_dim,
+    align .choices:nn = {auto,left,right,justify}
+      {\str_set:NV \l__zpar_align_str \l_keys_choice_tl},
+    style .tl_set:N = \l__zpar_note_style_tl,
+    avoid-collision .bool_set:N = \l__zpar_avoid_collision_bool,
+    avoid-collision .default:n  = true,
+    min-sep .dim_set:N = \l__zpar_min_sep_dim,
+    bottom-policy .choices:nn = { push-up, clamp, warn, ignore }
+      { \str_set_eq:NN \l__zpar_bottom_policy_str \l_keys_choice_tl },
+  }
+\fp_new:N \l__zpar_wrap_ratio_fp
+\str_new:N \l__zpar_wrap_shape_str
+\tl_new:N \l__zpar_wrap_shape_fn_tl
+\dim_new:N \l__zpar_wrap_top_sep_dim
+\dim_new:N \l__zpar_wrap_bottom_sep_dim
+\int_new:N \l__zpar_wrap_rem_sp_int
+\ztex_keys_define:nn { par/wrap }
+  {
+    side .choices:nn = {left,right,outer,inner,center}
+      {\str_set:NV \l__zpar_side_str \l_keys_choice_tl},
+    overhang .dim_set:N = \l__zpar_overhang_dim,
+    gap .dim_set:N = \l__zpar_gap_dim,
+    start-line .int_set:N = \l__zpar_start_int,
+    vgap .dim_set:N = \l__zpar_vgap_dim,
+    ratio .fp_set:N = \l__zpar_wrap_ratio_fp,
+    shape .choices:nn = {rect,circle,trapezoid}
+      {\str_set:NV \l__zpar_wrap_shape_str \l_keys_choice_tl},
+    shape-fn .tl_set:N = \l__zpar_wrap_shape_fn_tl,
+    top-sep .dim_set:N = \l__zpar_wrap_top_sep_dim,
+    bottom-sep .dim_set:N = \l__zpar_wrap_bottom_sep_dim,
+    vbalance .code:n =
+      {\str_case:nnF {#1}
+        {{top}{\fp_zero:N \l__zpar_vbalance_fp}
+         {center}{\fp_set:Nn \l__zpar_vbalance_fp {.5}}
+         {bottom}{\fp_set:Nn \l__zpar_vbalance_fp {1}}}
+        {\fp_set:Nn \l__zpar_vbalance_fp {#1}}},
+  }
+\cs_new_protected:Npn \__zpar_side:
+  {
+    \bool_set_false:N \l__zpar_left_bool
+    \str_case:Vn \l__zpar_side_str
+      {
+        {left}{\bool_set_true:N \l__zpar_left_bool}
+        {outer}{\legacy_if:nT {@twoside}
+          {\zpageifoddTF{\l__zpar_id_tl}{}{\bool_set_true:N \l__zpar_left_bool}}}
+        {inner}{\bool_set_true:N \l__zpar_left_bool
+          \legacy_if:nT {@twoside}
+            {\zpageifoddTF{\l__zpar_id_tl}{}{\bool_set_false:N \l__zpar_left_bool}}}
+      }
+  }
+% Two-pass .aux margin-note collision avoidance and page-bottom solver.
+\cs_generate_variant:Nn \prop_put:Nnn { NeV }
+\cs_generate_variant:Nn \zlog_warn:nnnn { nnVV }
+\str_new:N  \l__zpar_bottom_policy_str
+\dim_new:N  \l__zpar_solved_shift_dim
+\dim_new:N  \l__zpar_note_ht_dim
+\bool_new:N \g__zpar_read_aux_bool
+\bool_gset_true:N \g__zpar_read_aux_bool
+\seq_new:N  \g__zpar_groups_seq
+\seq_new:N  \g__zpar_old_records_seq
+\seq_new:N  \g__zpar_live_records_seq
+\int_new:N  \l__zpar_s_n_int
+\int_new:N  \l__zpar_s_cursor_int
+\int_new:N  \l__zpar_s_ytop_int
+\int_new:N  \l__zpar_s_ybot_int
+\int_new:N  \l__zpar_s_yzero_int
+\int_new:N  \l__zpar_s_y_int
+\int_new:N  \l__zpar_s_delta_int
+\int_new:N  \l__zpar_s_need_int
+\tl_new:N   \l__zpar_s_page_tl
+\tl_new:N   \l__zpar_s_policy_tl
+\tl_new:N   \l__zpar_s_last_id_tl
+\prop_new:N \l__zpar_s_id_prop
+\prop_new:N \l__zpar_s_yzero_prop
+\prop_new:N \l__zpar_s_y_prop
+\prop_new:N \l__zpar_s_h_prop
+\prop_new:N \l__zpar_s_sep_prop
+
+\cs_new_protected:Npn \__zpar_set_bound:nnn #1#2#3
+  {
+    \tl_if_exist:cF { g__zpar_page_#1_#2_tl }
+      { \tl_new:c { g__zpar_page_#1_#2_tl } }
+    \tl_gset:cn { g__zpar_page_#1_#2_tl } { #3 }
+  }
+\cs_new_protected:Npn \__zpar_set_shift:nn #1#2
+  {
+    \tl_if_exist:cF { g__zpar_shift_#1_tl }
+      { \tl_new:c { g__zpar_shift_#1_tl } }
+    \tl_gset:cn { g__zpar_shift_#1_tl } { #2 }
+  }
+\cs_generate_variant:Nn \__zpar_set_shift:nn { ee }
+\cs_new:Npn \__zpar_shift_item:n #1
+  {
+    \tl_if_exist:cT { g__zpar_shift_#1_tl }
+      { \tl_use:c { g__zpar_shift_#1_tl } }
+  }
+
+\cs_new_protected:Npn \zparPageBounds #1#2#3
+  {
+    \bool_if:NT \g__zpar_read_aux_bool
+      {
+        \__zpar_set_bound:nnn { top } { #1 } { #2 }
+        \__zpar_set_bound:nnn { bot } { #1 } { #3 }
+      }
+  }
+
+\cs_new_protected:Npn \zparNoteRecord #1#2#3#4#5#6#7#8
+  {
+    \bool_if:NT \g__zpar_read_aux_bool
+      {
+        \seq_gput_right:Ne \g__zpar_old_records_seq
+          { \tl_to_str:n { {#1}{#3}{#5}{#6}{#7}{#8} } }
+        \tl_if_exist:cF { g__zpar_grp_seen_#2/#3_tl }
+          {
+            \tl_new:c { g__zpar_grp_seen_#2/#3_tl }
+            \seq_gput_right:Nn \g__zpar_groups_seq { #2/#3 }
+            \seq_if_exist:cF { g__zpar_grp_#2/#3_seq }
+              { \seq_new:c { g__zpar_grp_#2/#3_seq } }
+            \seq_gclear:c { g__zpar_grp_#2/#3_seq }
+          }
+        \seq_gput_right:cn { g__zpar_grp_#2/#3_seq }
+          { {#1}{#4}{#5}{#6}{#7}{#8} }
+      }
+  }
+
+\cs_new_protected:Npn \__zpar_solve_store_item:nnnnnnn #1#2#3#4#5#6#7
+  {% #1:idx, #2:id, #3:anchor_y, #4:h, #5:user_off, #6:min_sep, #7:policy
+    \prop_put:Nnn \l__zpar_s_id_prop  { #1 } { #2 }
+    \prop_put:Nnn \l__zpar_s_h_prop   { #1 } { #4 }
+    \prop_put:Nnn \l__zpar_s_sep_prop { #1 } { #6 }
+    \int_set:Nn \l__zpar_s_yzero_int { #3 - #5 }
+    \prop_put:NnV \l__zpar_s_yzero_prop { #1 } \l__zpar_s_yzero_int
+    \int_compare:nNnTF { \l__zpar_s_yzero_int } > { \l__zpar_s_cursor_int }
+      { \int_set_eq:NN \l__zpar_s_y_int \l__zpar_s_cursor_int }
+      { \int_set_eq:NN \l__zpar_s_y_int \l__zpar_s_yzero_int }
+    \prop_put:NnV \l__zpar_s_y_prop { #1 } \l__zpar_s_y_int
+    \int_set:Nn \l__zpar_s_cursor_int { \l__zpar_s_y_int - #4 - #6 }
+    \tl_set:Nn \l__zpar_s_policy_tl { #7 }
+    \tl_set:Nn \l__zpar_s_last_id_tl { #2 }
+  }
+
+\cs_new_protected:Npn \__zpar_solve_group:n #1
+  {
+    \group_begin:
+      \seq_set_split:Nnn \l_tmpa_seq { / } { #1 }
+      \tl_set:Ne \l__zpar_s_page_tl { \seq_item:Nn \l_tmpa_seq { 1 } }
+      \tl_if_exist:cTF { g__zpar_page_top_\l__zpar_s_page_tl _tl }
+        {
+          \int_set:Nn \l__zpar_s_ytop_int
+            { \tl_use:c { g__zpar_page_top_\l__zpar_s_page_tl _tl } }
+        }
+        { \int_set:Nn \l__zpar_s_ytop_int { 1000000000 } }
+      \tl_if_exist:cTF { g__zpar_page_bot_\l__zpar_s_page_tl _tl }
+        {
+          \int_set:Nn \l__zpar_s_ybot_int
+            { \tl_use:c { g__zpar_page_bot_\l__zpar_s_page_tl _tl } }
+        }
+        { \int_set:Nn \l__zpar_s_ybot_int { -1000000000 } }
+      \prop_clear:N \l__zpar_s_id_prop
+      \prop_clear:N \l__zpar_s_yzero_prop
+      \prop_clear:N \l__zpar_s_y_prop
+      \prop_clear:N \l__zpar_s_h_prop
+      \prop_clear:N \l__zpar_s_sep_prop
+      \int_zero:N \l__zpar_s_n_int
+      \int_set:Nn \l__zpar_s_cursor_int { 1000000000 }
+      \seq_map_inline:cn { g__zpar_grp_#1_seq }
+        {
+          \int_incr:N \l__zpar_s_n_int
+          \exp_args:Ne \__zpar_solve_store_item:nnnnnnn
+            { \int_use:N \l__zpar_s_n_int } ##1
+        }
+      \int_compare:nNnT { \l__zpar_s_n_int } > { 0 }
+        {
+          % Check bottom overflow on last note in group.
+          \int_set:Nn \l__zpar_s_delta_int
+            {
+              \l__zpar_s_ybot_int
+              - ( \prop_item:Ne \l__zpar_s_y_prop { \int_use:N \l__zpar_s_n_int }
+                - \prop_item:Ne \l__zpar_s_h_prop { \int_use:N \l__zpar_s_n_int } )
+            }
+          \int_compare:nNnT { \l__zpar_s_delta_int } > { 0 }
+            {
+              \str_case:Vn \l__zpar_s_policy_tl
+                {
+                  { warn }
+                    {
+                      \zlog_warn:nnVV { par } { par-note-overflow }
+                        \l__zpar_s_page_tl \l__zpar_s_last_id_tl
+                    }
+                  { clamp }
+                    {
+                      \int_set:Nn \l__zpar_s_y_int
+                        { \prop_item:Ne \l__zpar_s_y_prop { \int_use:N \l__zpar_s_n_int } + \l__zpar_s_delta_int }
+                      \prop_put:NeV \l__zpar_s_y_prop { \int_use:N \l__zpar_s_n_int } \l__zpar_s_y_int
+                    }
+                  { push-up }
+                    {
+                      \int_set:Nn \l__zpar_s_y_int
+                        { \prop_item:Ne \l__zpar_s_y_prop { \int_use:N \l__zpar_s_n_int } + \l__zpar_s_delta_int }
+                      \prop_put:NeV \l__zpar_s_y_prop { \int_use:N \l__zpar_s_n_int } \l__zpar_s_y_int
+                      \int_step_inline:nnnn { \l__zpar_s_n_int - 1 } { -1 } { 1 }
+                        {
+                          \int_set:Nn \l__zpar_s_need_int
+                            {
+                              \prop_item:Ne \l__zpar_s_y_prop { \int_eval:n { ##1 + 1 } }
+                              + \prop_item:Nn \l__zpar_s_h_prop { ##1 }
+                              + \prop_item:Nn \l__zpar_s_sep_prop { ##1 }
+                            }
+                          \int_compare:nNnT { \prop_item:Nn \l__zpar_s_y_prop { ##1 } } < { \l__zpar_s_need_int }
+                            { \prop_put:NnV \l__zpar_s_y_prop { ##1 } \l__zpar_s_need_int }
+                        }
+                      \int_set:Nn \l__zpar_s_delta_int
+                        { \prop_item:Nn \l__zpar_s_y_prop { 1 } - \l__zpar_s_ytop_int }
+                      \int_compare:nNnT { \l__zpar_s_delta_int } > { 0 }
+                        {
+                          \zlog_warn:nnVV { par } { par-note-overflow }
+                            \l__zpar_s_page_tl \l__zpar_s_last_id_tl
+                          \int_step_inline:nn { \l__zpar_s_n_int }
+                            {
+                              \int_set:Nn \l__zpar_s_y_int
+                                { \prop_item:Nn \l__zpar_s_y_prop { ##1 } - \l__zpar_s_delta_int }
+                              \prop_put:NnV \l__zpar_s_y_prop { ##1 } \l__zpar_s_y_int
+                            }
+                        }
+                    }
+                }
+            }
+          % Emit solved extra downward shifts (y0 - y) in sp.
+          \int_step_inline:nn { \l__zpar_s_n_int }
+            {
+              \int_set:Nn \l__zpar_s_delta_int
+                { \prop_item:Nn \l__zpar_s_yzero_prop { ##1 } - \prop_item:Nn \l__zpar_s_y_prop { ##1 } }
+              \__zpar_set_shift:ee
+                { \prop_item:Nn \l__zpar_s_id_prop { ##1 } }
+                { \int_use:N \l__zpar_s_delta_int }
+            }
+        }
+    \group_end:
+  }
+
+\AddToHook { begindocument } [ ztex/par/notes ]
+  {
+    \sys_if_engine_luatex:F
+      {
+        \bool_gset_false:N \g__zpar_read_aux_bool
+        \seq_map_function:NN \g__zpar_groups_seq \__zpar_solve_group:n
+      }
+  }
+
+\AddToHook { shipout/foreground } [ ztex/par/bounds ]
+  {
+    \sys_if_engine_luatex:F
+      {
+        \if@filesw
+          \iow_now:Ne \@auxout
+            {
+              \token_to_str:N \zparPageBounds
+                { \int_eval:n { \ReadonlyShipoutCounter } }
+                { \dim_to_decimal_in_sp:n { \paperheight - 1in - \voffset - \topmargin - \headheight - \headsep } }
+                { \dim_to_decimal_in_sp:n { \paperheight - 1in - \voffset - \topmargin - \headheight - \headsep - \textheight } }
+            }
+        \fi
+      }
+  }
+
+\AddToHook { enddocument/afterlastpage } [ ztex/par/notes ]
+  {
+    \sys_if_engine_luatex:F
+      {
+        \if@filesw
+          \tl_if_eq:NNF \g__zpar_live_records_seq \g__zpar_old_records_seq
+            { \zlog_warn:nn { par } { par-note-rerun } }
+        \fi
+      }
+  }
+
+% The adjustment migrates with its text line.  It starts at that line's top,
+% independently of the horizontal position at which the command was called.
+\cs_new_protected:Npn \__zpar_write_note_aux:nnnnnn #1#2#3#4#5#6
+  {% #1:id, #2:side, #3:ht_sp, #4:off_sp, #5:sep_sp, #6:policy
+    \tex_savepos:D
+    \if@filesw
+      \protected@write \@auxout { }
+        {
+          \token_to_str:N \zparNoteRecord
+            {#1}
+            { \the\numexpr\ReadonlyShipoutCounter+1\relax }
+            {#2}
+            { \the\tex_lastypos:D }
+            {#3}{#4}{#5}{#6}
+        }
+    \fi
+  }
+\cs_generate_variant:Nn \__zpar_write_note_aux:nnnnnn { eeeeee }
+\cs_new_protected:Npn \__zpar_record_note_aux:
+  {
+    \bool_if:NT \l__zpar_avoid_collision_bool
+      {
+        \__zpar_write_note_aux:eeeeee
+          { \l__zpar_id_tl }
+          { \bool_if:NTF \l__zpar_left_bool { left } { right } }
+          { \dim_to_decimal_in_sp:n { \l__zpar_note_ht_dim } }
+          { \dim_to_decimal_in_sp:n { \l__zpar_offset_dim } }
+          { \dim_to_decimal_in_sp:n { \l__zpar_min_sep_dim } }
+          { \l__zpar_bottom_policy_str }
+        \seq_gput_right:Ne \g__zpar_live_records_seq
+          {
+            \tl_to_str:e
+              {
+                { \l__zpar_id_tl }
+                { \bool_if:NTF \l__zpar_left_bool { left } { right } }
+                { \dim_to_decimal_in_sp:n { \l__zpar_note_ht_dim } }
+                { \dim_to_decimal_in_sp:n { \l__zpar_offset_dim } }
+                { \dim_to_decimal_in_sp:n { \l__zpar_min_sep_dim } }
+                { \l__zpar_bottom_policy_str }
+              }
+          }
+      }
+  }
+\cs_new_protected:Npn \__zpar_place_aux:
+  {
+    \dim_zero:N \l__zpar_solved_shift_dim
+    \bool_if:NT \l__zpar_avoid_collision_bool
+      {
+        \tl_if_exist:cT { g__zpar_shift_\l__zpar_id_tl _tl }
+          {
+            \dim_set:Nn \l__zpar_solved_shift_dim
+              { \tl_use:c { g__zpar_shift_\l__zpar_id_tl _tl } sp }
+          }
+      }
+    \tex_vadjust:D pre
+      {\vbox_to_zero:n
+        {\__zpar_record_note_aux:
+         \kern\dim_eval:n {\l__zpar_offset_dim+\l__zpar_solved_shift_dim}
+         \hbox_to_zero:n
+           {\kern\dim_eval:n {\@totalleftmargin+\l__zpar_media_x_dim}
+            \zpage_record:n {\l__zpar_id_tl}
+            \box_use_drop:N \l__zpar_media_box\hss}\vss}\nobreak}
+  }
+\cs_new_protected:Npn \__zpar_place_lua_reg:
+  {
+    \lua_now:e
+      {
+        ztex_par_note.register({
+          side="\l__zpar_side_str",
+          ht=\dim_to_decimal_in_sp:n{\l__zpar_note_ht_dim},
+          offset=\dim_to_decimal_in_sp:n{\l__zpar_offset_dim},
+          sep=\dim_to_decimal_in_sp:n{\l__zpar_min_sep_dim},
+          avoid=\bool_if:NTF\l__zpar_avoid_collision_bool{true}{false},
+          policy="\l__zpar_bottom_policy_str",
+          width=\dim_to_decimal_in_sp:n{\l__zpar_width_dim},
+          gap=\dim_to_decimal_in_sp:n{\l__zpar_gap_dim},
+          linewidth=\dim_to_decimal_in_sp:n{\linewidth},
+          lmargin=\dim_to_decimal_in_sp:n{\@totalleftmargin},
+          twoside=\legacy_if:nTF{@twoside}{true}{false}
+        })
+      }
+  }
+\cs_new_protected:Npn \__zpar_place_lua:
+  {
+    \tex_vadjust:D pre
+      {
+        \__zpar_place_lua_reg:
+        \vbox_to_zero:n
+          {
+            \kern\l__zpar_offset_dim
+            \hbox_to_zero:n
+              {
+                \kern\dim_eval:n{\@totalleftmargin+\l__zpar_media_x_dim}
+                \zpage_record:n{\l__zpar_id_tl}
+                \box_use_drop:N\l__zpar_media_box\hss
+              }
+            \vss
+          }
+        \lua_now:n{ztex_par_note.clear_attr()}
+        \nobreak
+      }
+  }
+\cs_new_protected:Npn \__zpar_place:
+  {
+    \sys_if_engine_luatex:TF
+      { \__zpar_place_lua: }
+      { \__zpar_place_aux: }
+  }
+% A wrap is positioned from the first baseline, rather than from the top of
+% a pre-adjustment.  Its strut fixes the first line's minimum depth.  The
+% post-adjustment stays attached to that line, including at a page break.
+\cs_new_protected:Npn \__zpar_wrap_place:
+  {\tex_vadjust:D
+    {\vbox_to_zero:n
+      {\kern\l__zpar_offset_dim
+       \hbox_to_zero:n
+         {\kern\dim_eval:n {\@totalleftmargin+\l__zpar_media_x_dim}
+          \zpage_record:n {\l__zpar_id_tl}
+          \box_use_drop:N \l__zpar_media_box\hss}\vss}}}
+\NewDocumentCommand \zparnote {O{}+m}
+  {
+    % Start the anchor paragraph before saving spacefactor: saving in vertical
+    % mode and restoring after leavevmode would restore the sentinel value 0.
+    \mode_leave_vertical:
+    \@bsphack
+    \group_begin:
+      \__zpar_id:n {note}
+      \str_set:Nn \l__zpar_side_str {outer}
+      \str_set:Nn \l__zpar_align_str {auto}
+      \tl_clear:N \l__zpar_note_style_tl
+      \dim_set:Nn \l__zpar_width_dim {\marginparwidth}
+      \dim_set:Nn \l__zpar_gap_dim {\marginparsep}
+      \dim_zero:N \l__zpar_offset_dim
+      \bool_set_true:N \l__zpar_avoid_collision_bool
+      \dim_set:Nn \l__zpar_min_sep_dim { .5\baselineskip }
+      \str_set:Nn \l__zpar_bottom_policy_str { push-up }
+      \keys_set:nV {ztex/par/note}\l__zpar_note_defaults_tl
+      \keys_set:nn {ztex/par/note}{#1}
+      \bool_if:nTF
+        {\dim_compare_p:nNn {\l__zpar_width_dim}>{0pt}
+         && !\mode_if_inner_p: && !\mode_if_math_p:}
+        {\__zpar_side:
+         \dim_set:Nn \l__zpar_media_x_dim
+           {\bool_if:NTF \l__zpar_left_bool
+             {-\l__zpar_width_dim-\l__zpar_gap_dim}
+             {\linewidth+\l__zpar_gap_dim}}
+         \hbox_set:Nn \l__zpar_media_box
+           {\begin{minipage}[t]{\l__zpar_width_dim}
+              \str_case:Vn \l__zpar_align_str
+                {{auto}{\bool_if:NTF \l__zpar_left_bool {\raggedleft}{\raggedright}}
+                 {left}{\raggedright}{right}{\raggedleft}}
+              \l__zpar_note_style_tl
+              \__zpar_hook:n {ztex/par/note/text/before}
+              #2\par
+              \__zpar_hook:n {ztex/par/note/text/after}
+            \end{minipage}}
+         \dim_set:Nn \l__zpar_note_ht_dim { \box_ht_plus_dp:N \l__zpar_media_box }
+         \mode_leave_vertical:\__zpar_place:}
+        {\zlog_error:nn { par } { par-note }}
+    \group_end:
+    \@esphack
+  }
+\cs_new_protected:Npn \__zpar_wrap_init:nn #1#2
+  {
+    \__zpar_id:n {wrap}
+    \str_set:Nn \l__zpar_side_str {outer}
+    \dim_set:Nn \l__zpar_gap_dim {\columnsep}
+    \dim_set:Nn \l__zpar_vgap_dim {.25\baselineskip}
+    \fp_set:Nn \l__zpar_vbalance_fp {.5}
+    \dim_zero:N \l__zpar_overhang_dim
+    \int_set:Nn \l__zpar_start_int {1}
+    \fp_set:Nn \l__zpar_wrap_ratio_fp {-1}
+    \str_set:Nn \l__zpar_wrap_shape_str {rect}
+    \tl_clear:N \l__zpar_wrap_shape_fn_tl
+    \dim_zero:N \l__zpar_wrap_top_sep_dim
+    \dim_zero:N \l__zpar_wrap_bottom_sep_dim
+    \keys_set:nV {ztex/par/wrap}\l__zpar_wrap_defaults_tl
+    \keys_set:nn {ztex/par/wrap}{#1}
+    \hbox_set:Nn \l__zpar_media_box
+      {\__zpar_hook:n {ztex/par/wrap/media/before}
+       #2
+       \__zpar_hook:n {ztex/par/wrap/media/after}}
+    \dim_set:Nn \l__zpar_width_dim
+      {\dim_max:nn {0pt}
+        {\box_wd:N \l__zpar_media_box-\l__zpar_overhang_dim+\l__zpar_gap_dim}}
+  }
+\cs_new_protected:Npn \__zpar_wrap_check_dims:
+  {
+    \bool_set_true:N \l__zpar_valid_bool
+    \bool_if:nF
+      {\int_compare_p:nNn {\l__zpar_start_int}>{0}
+       && !\dim_compare_p:nNn {\l__zpar_overhang_dim}<{0pt}
+       && !\dim_compare_p:nNn {\l__zpar_gap_dim}<{0pt}
+       && !\dim_compare_p:nNn {\l__zpar_vgap_dim}<{0pt}
+       && \fp_compare_p:n {0 <= \l__zpar_vbalance_fp <= 1}
+       && \dim_compare_p:nNn
+         {\box_ht:N \l__zpar_media_box+\box_dp:N \l__zpar_media_box}>{0pt}
+       && \dim_compare_p:nNn {\baselineskip}>{0pt}
+       && !\mode_if_inner_p:}
+      {\bool_set_false:N \l__zpar_valid_bool
+       \zlog_error:nnn { par } { par-wrap }{dimensions~or~context~are~not~suitable}}
+  }
+\cs_new_protected:Npn \__zpar_wrap_lua_reg:
+  {
+    \hbox_set:Nn \l__zpar_media_box
+      {\zpage_record:n {\l__zpar_id_tl}\box_use_drop:N \l__zpar_media_box}
+    \lua_now:e
+      {
+        ztex_par_wrap.begin_wrap({
+          box_num=\int_use:N \l__zpar_media_box,
+          side="\l__zpar_side_str",
+          ratio=\fp_use:N \l__zpar_wrap_ratio_fp,
+          shape="\l__zpar_wrap_shape_str",
+          shape_fn="\lua_escape:e{\l__zpar_wrap_shape_fn_tl}",
+          media_w=\dim_to_decimal_in_sp:n{\box_wd:N \l__zpar_media_box},
+          media_h=\dim_to_decimal_in_sp:n{\box_ht:N \l__zpar_media_box},
+          media_d=\dim_to_decimal_in_sp:n{\box_dp:N \l__zpar_media_box},
+          overhang=\dim_to_decimal_in_sp:n{\l__zpar_overhang_dim},
+          gap=\dim_to_decimal_in_sp:n{\l__zpar_gap_dim},
+          vgap=\dim_to_decimal_in_sp:n{\l__zpar_vgap_dim},
+          top_sep=\dim_to_decimal_in_sp:n{\l__zpar_wrap_top_sep_dim},
+          bottom_sep=\dim_to_decimal_in_sp:n{\l__zpar_wrap_bottom_sep_dim},
+          start_line=\int_use:N \l__zpar_start_int,
+          vbalance=\fp_use:N \l__zpar_vbalance_fp,
+          linewidth=\dim_to_decimal_in_sp:n{\linewidth},
+          lmargin=\dim_to_decimal_in_sp:n{\@totalleftmargin},
+          twoside=\legacy_if:nTF{@twoside}{true}{false}
+        })
+      }
+    \box_clear:N \l__zpar_media_box
+  }
+\cs_new_protected:Npn \__zpar_wrap_clear_lua:
+  {
+    \par
+    \int_set:Nn \l__zpar_wrap_rem_sp_int
+      { \lua_now:n { tex.sprint(ztex_par_wrap.clear_wraps()) } }
+    \int_compare:nNnT { \l__zpar_wrap_rem_sp_int } > { 0 }
+      { \nobreak\vskip \int_use:N \l__zpar_wrap_rem_sp_int sp\relax }
+  }
+\NewDocumentCommand \zparwrapnext { O{} +m }
+  {
+    \par
+    \group_begin:
+      \__zpar_wrap_init:nn {#1}{#2}
+      \__zpar_wrap_check_dims:
+      \sys_if_engine_luatex:TF
+        {
+          \bool_if:NTF \l__zpar_valid_bool
+            { \__zpar_wrap_lua_reg: }
+            { \noindent\box_use_drop:N \l__zpar_media_box\par }
+        }
+        {
+          \zlog_warn:nnn { par } { par-wrap }
+            { zparwrapnext~requires~LuaTeX }
+          \noindent\box_use_drop:N \l__zpar_media_box\par
+        }
+    \group_end:
+  }
+\NewDocumentCommand \zparwrapclear { }
+  {
+    \sys_if_engine_luatex:TF
+      { \__zpar_wrap_clear_lua: }
+      { \par }
+  }
+\cs_new_protected:Npn \__zpar_wrap_legacy_shape:
+  {
+    \__zpar_side:
+    \dim_set:Nn \l__zpar_media_x_dim
+      {\bool_if:NTF \l__zpar_left_bool
+        {-\l__zpar_overhang_dim}
+        {\linewidth+\l__zpar_overhang_dim-\box_wd:N \l__zpar_media_box}}
+    \tl_clear:N \l__zpar_shape_tl
+    \prg_replicate:nn {\l__zpar_start_int-1}
+      {\tl_put_right:Ne \l__zpar_shape_tl
+        {\dim_eval:n {\@totalleftmargin}~\dim_eval:n {\linewidth}~}}
+    \prg_replicate:nn {\l__zpar_lines_int}
+      {\tl_put_right:Ne \l__zpar_shape_tl
+        {\dim_eval:n {\@totalleftmargin
+           +\bool_if:NTF \l__zpar_left_bool {\l__zpar_width_dim}{0pt}}~
+         \dim_eval:n {\linewidth-\l__zpar_width_dim}~}}
+    \tl_put_right:Ne \l__zpar_shape_tl
+      {\dim_eval:n {\@totalleftmargin}~\dim_eval:n {\linewidth}~}
+    \tex_parshape:D \int_eval:n {\l__zpar_keep_int+1}~\l__zpar_shape_tl\scan_stop:
+  }
+\cs_new_protected:Npn \__zpar_wrap_legacy_body:n #1
+  {
+    \__zpar_wrap_legacy_shape:
+    \tex_interlinepenalties:D \int_max:nn {1}{\l__zpar_keep_int}~
+      \prg_replicate:nn {\l__zpar_keep_int-1}{10000~}
+      \int_use:N \tex_interlinepenalty:D\scan_stop:
+    \__zpar_hook:n {ztex/par/wrap/text/before}
+    \noindent\strut\__zpar_wrap_place:\ignorespaces #1\par
+    \int_set:Nn \l__zpar_used_int {\prevgraf}
+    \__zpar_hook:n {ztex/par/wrap/text/after}
+    \int_compare:nNnT {\l__zpar_used_int}<{\l__zpar_keep_int}
+      {\nobreak\vskip\dim_eval:n
+        {\int_eval:n {\l__zpar_keep_int-\l__zpar_used_int}\baselineskip}}
+  }
+\cs_new_protected:Npn \__zpar_wrap_legacy:nnn #1#2#3
+  {
+    \__zpar_wrap_init:nn {#1}{#2}
+    \__zpar_wrap_check_dims:
+    \bool_if:nF
+      {\dim_compare_p:nNn {\l__zpar_width_dim}<{\linewidth}
+       && \dim_compare_p:nNn
+         {\box_ht:N \l__zpar_media_box+\box_dp:N \l__zpar_media_box
+           +2\l__zpar_vgap_dim
+           +\int_eval:n {\l__zpar_start_int-1}\baselineskip}<{\textheight}}
+      {\bool_set_false:N \l__zpar_valid_bool
+       \zlog_error:nnn { par } { par-wrap }{dimensions~or~context~are~not~suitable}}
+    \tl_if_in:nnT {#3}{\par}
+      {\bool_set_false:N \l__zpar_valid_bool
+       \zlog_error:nnn { par } { par-wrap }{use~one~paragraph~per~environment}}
+    \bool_if:NT \l__zpar_valid_bool
+      {
+        \int_set:Nn \l__zpar_lines_int
+          {\fp_eval:n {ceil((\dim_to_fp:n
+            {\box_ht:N \l__zpar_media_box+\box_dp:N \l__zpar_media_box
+             +2\l__zpar_vgap_dim})
+             /\dim_to_fp:n {\baselineskip})}}
+        \int_set:Nn \l__zpar_keep_int
+          {\l__zpar_start_int-1+\l__zpar_lines_int}
+        \dim_set:Nn \l__zpar_vextra_dim
+          {\l__zpar_lines_int\baselineskip
+           -\box_ht:N \l__zpar_media_box-\box_dp:N \l__zpar_media_box
+           -2\l__zpar_vgap_dim}
+        \dim_set:Nn \l__zpar_offset_dim
+          {\int_eval:n {\l__zpar_start_int-1}\baselineskip
+           -\box_ht:N \strutbox-\box_dp:N \strutbox
+           +\l__zpar_vgap_dim
+           +\fp_to_dim:n {\l__zpar_vbalance_fp
+             *\dim_to_fp:n {\l__zpar_vextra_dim}}}
+        \dim_compare:nNnF {\l__zpar_keep_int\baselineskip}<{\textheight}
+          {\bool_set_false:N \l__zpar_valid_bool
+           \zlog_error:nnn { par } { par-wrap }
+             {rounded~line~block~exceeds~the~page}}
+      }
+    \bool_if:NTF \l__zpar_valid_bool
+      {\__zpar_wrap_legacy_body:n {#3}}
+      {\noindent\box_use_drop:N \l__zpar_media_box\par #3\par}
+  }
+\NewDocumentEnvironment{zparwrap}{O{}+m+b}
+  {
+    \par
+    \sys_if_engine_luatex:TF
+      {
+        \__zpar_wrap_init:nn {#1}{#2}
+        \__zpar_wrap_check_dims:
+        \bool_if:NTF \l__zpar_valid_bool
+          {
+            \__zpar_side:
+            \__zpar_wrap_lua_reg:
+            \__zpar_hook:n {ztex/par/wrap/text/before}
+            \ignorespaces #3\par
+            \__zpar_hook:n {ztex/par/wrap/text/after}
+            \__zpar_wrap_clear_lua:
+          }
+          { \noindent\box_use_drop:N \l__zpar_media_box\par #3\par }
+      }
+      { \__zpar_wrap_legacy:nnn {#1}{#2}{#3} }
+  }{}
+
+% Single-pass shrink-to-fit paragraph box replacing varwidth.
+\dim_new:N  \g__zpar_fit_wd_dim
+\dim_new:N  \l__zpar_fit_cap_dim
+\dim_new:N  \l__zpar_fit_orig_dim
+\dim_new:N  \l__zpar_fit_kern_dim
+\skip_new:N \l__zpar_fit_skip
+\int_new:N  \l__zpar_fit_depth_int
+\seq_new:N  \g__zpar_fit_stack_seq
+\tl_new:N   \l__zpar_fit_pop_tl
+\box_new:N  \l__zpar_fit_out_box
+\box_new:N  \l__zpar_fit_work_box
+
+\cs_new_protected:Npn \__zpar_fit_ensure_slot:n #1
+  {
+    \box_if_exist:cF { l__zpar_fit_slot_#1_box }
+      { \box_new:c { l__zpar_fit_slot_#1_box } }
+  }
+\cs_generate_variant:Nn \__zpar_fit_ensure_slot:n { V }
+\int_step_inline:nn { 8 } { \__zpar_fit_ensure_slot:n { #1 } }
+
+\cs_new_protected:Npn \__zpar_fit_peel_hlist:
+  {
+    \int_incr:N \l__zpar_fit_depth_int
+    \__zpar_fit_ensure_slot:V \l__zpar_fit_depth_int
+    \exp_args:Nc \__zpar_fit_capture_hlist:N
+      { l__zpar_fit_slot_\int_use:N \l__zpar_fit_depth_int _box }
+  }
+
+\cs_new_protected:Npn \__zpar_fit_capture_hlist:N #1
+  {
+    \tex_setbox:D #1 \tex_lastbox:D
+    \dim_set:Nn \l__zpar_fit_orig_dim { \box_wd:N #1 }
+    \hbox_set:Nn #1 { \tex_unhbox:D #1 }
+    \dim_gset:Nn \g__zpar_fit_wd_dim
+      {
+        \dim_max:nn { \g__zpar_fit_wd_dim }
+          { \dim_min:nn { \box_wd:N #1 } { \l__zpar_fit_orig_dim } }
+      }
+    \__zpar_fit_peel:
+    \nointerlineskip
+    \hbox_to_wd:nn { \g__zpar_fit_wd_dim } { \tex_unhbox:D #1 }
+  }
+
+\cs_new_protected:Npn \__zpar_fit_peel_vlist:
+  {
+    \int_incr:N \l__zpar_fit_depth_int
+    \__zpar_fit_ensure_slot:V \l__zpar_fit_depth_int
+    \exp_args:Nc \__zpar_fit_capture_vlist:N
+      { l__zpar_fit_slot_\int_use:N \l__zpar_fit_depth_int _box }
+  }
+
+\cs_new_protected:Npn \__zpar_fit_capture_vlist:N #1
+  {
+    \tex_setbox:D #1 \tex_lastbox:D
+    \dim_gset:Nn \g__zpar_fit_wd_dim
+      { \dim_max:nn { \g__zpar_fit_wd_dim } { \box_wd:N #1 } }
+    \__zpar_fit_peel:
+    \nointerlineskip
+    \box_use_drop:N #1
+  }
+
+\cs_new_protected:Npn \__zpar_fit_peel_glue:
+  {
+    \skip_set:Nn \l__zpar_fit_skip { \tex_lastskip:D }
+    \tex_unskip:D
+    \exp_args:Ne \__zpar_fit_peel_glue_aux:n
+      { \skip_use:N \l__zpar_fit_skip }
+  }
+
+\cs_new_protected:Npn \__zpar_fit_peel_glue_aux:n #1
+  {
+    \__zpar_fit_peel:
+    \tex_vskip:D #1 \scan_stop:
+  }
+
+\cs_new_protected:Npn \__zpar_fit_peel_kern:
+  {
+    \dim_set:Nn \l__zpar_fit_kern_dim { \tex_lastkern:D }
+    \tex_unkern:D
+    \exp_args:Ne \__zpar_fit_peel_kern_aux:n
+      { \dim_use:N \l__zpar_fit_kern_dim }
+  }
+
+\cs_new_protected:Npn \__zpar_fit_peel_kern_aux:n #1
+  {
+    \__zpar_fit_peel:
+    \tex_kern:D #1 \scan_stop:
+  }
+
+\cs_new_protected:Npn \__zpar_fit_peel_penalty:
+  {
+    \exp_args:Ne \__zpar_fit_peel_penalty_aux:n
+      { \int_use:N \tex_lastpenalty:D }
+  }
+
+\cs_new_protected:Npn \__zpar_fit_peel_penalty_aux:n #1
+  {
+    \tex_unpenalty:D
+    \__zpar_fit_peel:
+    \tex_penalty:D #1 \scan_stop:
+  }
+
+\cs_new_protected:Npn \__zpar_fit_peel:
+  {
+    \int_case:nn { \tex_lastnodetype:D }
+      {
+        { 1 }  { \__zpar_fit_peel_hlist: }
+        { 2 }  { \__zpar_fit_peel_vlist: }
+        { 11 } { \__zpar_fit_peel_glue: }
+        { 12 } { \__zpar_fit_peel_kern: }
+        { 13 } { \__zpar_fit_peel_penalty: }
+      }
+  }
+
+\cs_new_protected:Npn \__zpar_fit_build_inner:n #1
+  {
+    \dim_gset:Nn \g__zpar_fit_wd_dim { 0pt }
+    \int_zero:N \l__zpar_fit_depth_int
+    \hsize = \l__zpar_fit_cap_dim
+    \linewidth = \hsize
+    \columnwidth = \hsize
+    \@parboxrestore
+    \parindent = 0pt
+    \ignorespaces #1 \endgraf
+    \__zpar_fit_peel:
+  }
+
+\cs_new_protected:Npn \__zpar_fit_set_aligned:Nnn #1#2#3
+  {
+    \str_case:nnF { #2 }
+      {
+        { t }
+          { \vbox_set_top:Nn #1 { \__zpar_fit_build_inner:n { #3 } } }
+        { b }
+          { \vbox_set:Nn #1 { \__zpar_fit_build_inner:n { #3 } } }
+        { c }
+          { \__zpar_fit_set_center:Nn #1 { #3 } }
+      }
+      {
+        \box_set_eq:NN #1 \c_empty_box
+        \zlog_error:nnn { par } { par-fit } { unknown~alignment~'#2' }
+      }
+  }
+
+\cs_new_protected:Npn \__zpar_fit_set_center:Nn #1#2
+  {
+    \vbox_set:Nn \l__zpar_fit_work_box { \__zpar_fit_build_inner:n { #2 } }
+    \box_if_empty:NTF \l__zpar_fit_work_box
+      { \box_set_eq:NN #1 \c_empty_box }
+      {
+        \hbox_set:Nn #1
+          {
+            \box_move_down:nn
+              {
+                ( \box_ht:N \l__zpar_fit_work_box
+                - \box_dp:N \l__zpar_fit_work_box ) / 2
+              }
+              { \box_use_drop:N \l__zpar_fit_work_box }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \zpar_fit_box:Nnnn #1#2#3#4
+  {
+    \dim_set:Nn \l__zpar_fit_cap_dim { #3 }
+    \dim_compare:nNnTF { \l__zpar_fit_cap_dim } > { 0pt }
+      {
+        \seq_gpush:Ne \g__zpar_fit_stack_seq
+          { \dim_use:N \g__zpar_fit_wd_dim }
+        \__zpar_fit_set_aligned:Nnn #1 { #2 } { #4 }
+        \seq_gpop:NN \g__zpar_fit_stack_seq \l__zpar_fit_pop_tl
+        \dim_gset:Nn \g__zpar_fit_wd_dim { \l__zpar_fit_pop_tl }
+      }
+      {
+        \box_set_eq:NN #1 \c_empty_box
+        \zlog_error:nnn { par } { par-fit } { width~must~be~positive }
+      }
+  }
+
+\cs_new_protected:Npn \zpar_fit_box:nnn #1#2#3
+  {
+    \zpar_fit_box:Nnnn \l__zpar_fit_out_box { #1 } { #2 } { #3 }
+    \mode_leave_vertical:
+    \box_use_drop:N \l__zpar_fit_out_box
+  }
+
+\NewDocumentCommand { \zparfitbox } { O{c} m +m }
+  { \zpar_fit_box:nnn { #1 } { #2 } { #3 } }
+
+% Full-width / margin-extending block (environment + command dual interface).
+\str_new:N  \l__zpar_wide_side_str
+\str_new:N  \l__zpar_wide_overhang_mode_str
+\str_new:N  \l__zpar_wide_inner_mode_str
+\str_new:N  \l__zpar_wide_outer_mode_str
+\dim_new:N  \l__zpar_wide_overhang_dim
+\dim_new:N  \l__zpar_wide_inner_dim
+\dim_new:N  \l__zpar_wide_outer_dim
+\dim_new:N  \l__zpar_wide_left_dim
+\dim_new:N  \l__zpar_wide_right_dim
+\dim_new:N  \l__zpar_wide_inner_page_dim
+\dim_new:N  \l__zpar_wide_outer_page_dim
+\skip_new:N \l__zpar_wide_before_sep_skip
+\skip_new:N \l__zpar_wide_after_sep_skip
+\bool_new:N \l__zpar_wide_in_env_bool
+\int_new:N  \l__zpar_wide_prev_attr_int
+\cs_new_protected:Npn \__zpar_load_lua_core:
+  {
+    \lua_now:n
+      {
+        if~not~_G.ztex_lua_core~then~
+          local~p=kpse.find_file("module/ztex-lua-core.lua","tex")
+            ~or~kpse.find_file("ztex-lua-core.lua","tex")
+            ~or~kpse.find_file("ztex-lua-core.lua","lua")
+          if~not~p~then~
+            local~ip=token.get_macro("input@path")~or~""~
+            for~d~in~string.gmatch(ip,"{(.-)}")~do~
+              for~_,s~in~ipairs({"module/",""})~do~
+                local~c=d..s.."ztex-lua-core.lua"~
+                local~f=io.open(c,"r")~
+                if~f~then~f:close()~p=c~break~end~
+              end~
+              if~p~then~break~end~
+            end~
+          end~
+          dofile(assert(p,"ztex-lua-core.lua~not~found"))
+        end~
+        ztex_par_wide=ztex_lua_core.load_module(
+          "ztex_par_wide","module/par/ztex-par-wide.lua")
+        ztex_par_note=ztex_lua_core.load_module(
+          "ztex_par_note","module/par/ztex-par-note.lua")
+        ztex_par_wrap=ztex_lua_core.load_module(
+          "ztex_par_wrap","module/par/ztex-par-wrap.lua")
+      }
+  }
+\sys_if_engine_luatex:T
+  {
+    \__zpar_load_lua_core:
+    \AddToHook { para / begin }
+      {
+        \mode_if_inner:F
+          {
+            \lua_now:n
+              {
+                if~ztex_par_wrap~and~ztex_par_wrap.has_active()~then~
+                  ztex_par_wrap.apply_para_shape()~
+                end
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpar_wide_parse_ext:NNn #1#2#3
+  {
+    \str_case:nnF { #3 }
+      {
+        { auto } { \str_set:Nn #1 { auto } }
+        { page } { \str_set:Nn #1 { page } }
+      }
+      {
+        \str_set:Nn #1 { dim }
+        \dim_set:Nn #2 { #3 }
+      }
+  }
+
+\ztex_keys_define:nn { par / wide }
+  {
+    side .choices:nn = { outer, inner, both }
+      { \str_set_eq:NN \l__zpar_wide_side_str \l_keys_choice_tl },
+    overhang .code:n =
+      {
+        \__zpar_wide_parse_ext:NNn
+          \l__zpar_wide_overhang_mode_str
+          \l__zpar_wide_overhang_dim { #1 }
+      },
+    inner .code:n =
+      {
+        \__zpar_wide_parse_ext:NNn
+          \l__zpar_wide_inner_mode_str
+          \l__zpar_wide_inner_dim { #1 }
+      },
+    outer .code:n =
+      {
+        \__zpar_wide_parse_ext:NNn
+          \l__zpar_wide_outer_mode_str
+          \l__zpar_wide_outer_dim { #1 }
+      },
+    before-sep .skip_set:N = \l__zpar_wide_before_sep_skip,
+    after-sep  .skip_set:N = \l__zpar_wide_after_sep_skip,
+  }
+
+\cs_new_protected:Npn \__zpar_wide_measure_page:N #1
+  {
+    \dim_set:Nn \l_tmpa_dim
+      {
+        1in + \hoffset +
+        \bool_if:NTF #1 { \oddsidemargin } { \evensidemargin }
+      }
+    \dim_set:Nn \l_tmpb_dim { \paperwidth - \l_tmpa_dim - \textwidth }
+    \bool_if:NTF #1
+      {
+        \dim_set_eq:NN \l__zpar_wide_inner_page_dim \l_tmpa_dim
+        \dim_set_eq:NN \l__zpar_wide_outer_page_dim \l_tmpb_dim
+      }
+      {
+        \dim_set_eq:NN \l__zpar_wide_outer_page_dim \l_tmpa_dim
+        \dim_set_eq:NN \l__zpar_wide_inner_page_dim \l_tmpb_dim
+      }
+    \dim_set:Nn \l__zpar_wide_inner_page_dim
+      { \dim_max:nn { 0pt } { \l__zpar_wide_inner_page_dim } }
+    \dim_set:Nn \l__zpar_wide_outer_page_dim
+      { \dim_max:nn { 0pt } { \l__zpar_wide_outer_page_dim } }
+  }
+
+\cs_new_protected:Npn \__zpar_wide_auto_dim:nN #1#2
+  {
+    \dim_set:Nn \l_tmpa_dim
+      { \dim_max:nn { 0pt } { \marginparwidth + \marginparsep } }
+    \dim_set:Nn \l_tmpb_dim
+      { \dim_max:nn { 0pt } { \l__zpar_wide_outer_page_dim - \l_tmpa_dim } }
+    \str_if_eq:nnTF { #1 } { outer }
+      { \dim_set_eq:NN #2 \l__zpar_wide_outer_page_dim }
+      {
+        \dim_set:Nn #2
+          {
+            \str_if_eq:nnTF { #1 } { inner }
+              { \l__zpar_wide_inner_page_dim }
+              {
+                \dim_min:nn
+                  { \l__zpar_wide_inner_page_dim }
+                  { \l__zpar_wide_outer_page_dim }
+              }
+            - \l_tmpb_dim
+          }
+      }
+    \dim_set:Nn #2
+      { \dim_min:nn { \l_tmpa_dim } { \dim_max:nn { 0pt } { #2 } } }
+  }
+
+\cs_new_protected:Npn \__zpar_wide_resolve_ext:nNNNN #1#2#3#4#5
+  {
+    \str_case:Vn #2
+      {
+        { auto } { \__zpar_wide_auto_dim:nN { #1 } #3 }
+        { page } { \dim_set_eq:NN #3 #4 }
+        { dim }  { \dim_set_eq:NN #3 #5 }
+      }
+  }
+
+\cs_new_protected:Npn \__zpar_wide_resolve_side:nNNNN #1#2#3#4#5
+  {
+    \str_if_eq:VnTF #2 { none }
+      {
+        \str_if_eq:VnTF \l__zpar_wide_side_str { #1 }
+          {
+            \__zpar_wide_resolve_ext:nNNNN { #1 }
+              \l__zpar_wide_overhang_mode_str
+              #3 #4 \l__zpar_wide_overhang_dim
+          }
+          {
+            \str_if_eq:VnTF \l__zpar_wide_side_str { both }
+              {
+                \__zpar_wide_resolve_ext:nNNNN { both }
+                  \l__zpar_wide_overhang_mode_str
+                  #3 #4 \l__zpar_wide_overhang_dim
+              }
+              { \dim_zero:N #3 }
+          }
+      }
+      { \__zpar_wide_resolve_ext:nNNNN { #1 } #2 #3 #4 #5 }
+  }
+
+\cs_new_protected:Npn \__zpar_wide_apply_sides:
+  {
+    \str_set:Nn \l__zpar_side_str { inner }
+    \__zpar_side:
+    \__zpar_wide_measure_page:N \l__zpar_left_bool
+    \__zpar_wide_resolve_side:nNNNN { inner }
+      \l__zpar_wide_inner_mode_str \l__zpar_wide_inner_dim
+      \l__zpar_wide_inner_page_dim \l__zpar_wide_inner_dim
+    \__zpar_wide_resolve_side:nNNNN { outer }
+      \l__zpar_wide_outer_mode_str \l__zpar_wide_outer_dim
+      \l__zpar_wide_outer_page_dim \l__zpar_wide_outer_dim
+    \bool_if:NTF \l__zpar_left_bool
+      {
+        \dim_set_eq:NN \l__zpar_wide_left_dim  \l__zpar_wide_inner_dim
+        \dim_set_eq:NN \l__zpar_wide_right_dim \l__zpar_wide_outer_dim
+      }
+      {
+        \dim_set_eq:NN \l__zpar_wide_left_dim  \l__zpar_wide_outer_dim
+        \dim_set_eq:NN \l__zpar_wide_right_dim \l__zpar_wide_inner_dim
+      }
+  }
+
+\cs_new_protected:Npn \__zpar_wide_reset:
+  {
+    \str_set:Nn \l__zpar_wide_side_str { outer }
+    \str_set:Nn \l__zpar_wide_overhang_mode_str { auto }
+    \str_set:Nn \l__zpar_wide_inner_mode_str { none }
+    \str_set:Nn \l__zpar_wide_outer_mode_str { none }
+    \dim_zero:N \l__zpar_wide_overhang_dim
+    \dim_zero:N \l__zpar_wide_inner_dim
+    \dim_zero:N \l__zpar_wide_outer_dim
+    \skip_zero:N \l__zpar_wide_before_sep_skip
+    \skip_zero:N \l__zpar_wide_after_sep_skip
+  }
+
+\cs_new_protected:Npn \__zpar_wide_lua_begin:
+  {
+    \sys_if_engine_luatex:T
+      {
+        \int_set:Nn \l__zpar_wide_prev_attr_int
+          { \lua_now:n { tex.sprint(ztex_par_wide.get_attr()) } }
+        \lua_now:e
+          {
+            ztex_par_wide.begin_wide(
+              \int_eval:n { -\l__zpar_wide_inner_dim },
+              \legacy_if:nTF { @twoside }
+                { \int_eval:n { -\l__zpar_wide_outer_dim } }
+                { \int_eval:n { -\l__zpar_wide_inner_dim } }
+            )
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpar_wide_lua_end:
+  {
+    \sys_if_engine_luatex:T
+      {
+        \lua_now:e
+          {
+            ztex_par_wide.end_wide(
+              \int_use:N \l__zpar_wide_prev_attr_int
+            )
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpar_wide_list_margins:
+  {
+    \sys_if_engine_luatex:TF
+      {
+        \dim_zero:N \leftmargin
+        \dim_set:Nn \rightmargin
+          { -\l__zpar_wide_inner_dim - \l__zpar_wide_outer_dim }
+      }
+      {
+        \dim_set:Nn \leftmargin { -\l__zpar_wide_left_dim }
+        \dim_set:Nn \rightmargin { -\l__zpar_wide_right_dim }
+      }
+  }
+
+\cs_new_protected:Npn \__zpar_wide_begin:n #1
+  {
+    \__zpar_id:n { wide }
+    \__zpar_wide_reset:
+    \keys_set:nV { ztex / par / wide } \l__zpar_wide_defaults_tl
+    \keys_set:nn { ztex / par / wide } { #1 }
+    \__zpar_wide_apply_sides:
+    \__zpar_hook:n { ztex / par / wide / before }
+    \skip_if_eq:nnF { \l__zpar_wide_before_sep_skip } { 0pt }
+      { \par \addvspace { \l__zpar_wide_before_sep_skip } }
+    \__zpar_wide_lua_begin:
+    \list { \zpage_record:n { \l__zpar_id_tl } }
+      {
+        \__zpar_wide_list_margins:
+        \skip_zero:N \topsep
+        \skip_zero:N \partopsep
+        \skip_set_eq:NN \parsep \parskip
+        \dim_zero:N \itemindent
+        \dim_set_eq:NN \listparindent \parindent
+        \dim_zero:N \labelwidth
+        \dim_zero:N \labelsep
+      }
+    \item\relax
+  }
+
+\cs_new_protected:Npn \__zpar_wide_end:
+  {
+    \endlist
+    \__zpar_wide_lua_end:
+    \skip_if_eq:nnF { \l__zpar_wide_after_sep_skip } { 0pt }
+      { \addvspace { \l__zpar_wide_after_sep_skip } }
+    \__zpar_hook:n { ztex / par / wide / after }
+  }
+
+\cs_new_protected:Npn \__zpar_wide_cmd_start:n #1
+  {
+    \group_begin:
+      \__zpar_wide_begin:n { #1 }
+      \peek_catcode_remove_ignore_spaces:NTF \c_group_begin_token
+        { \__zpar_wide_cmd_body: }
+        { \__zpar_wide_cmd_single:n }
+  }
+
+\cs_new_protected:Npn \__zpar_wide_cmd_body:
+  {
+    \c_group_begin_token
+    \tex_aftergroup:D \__zpar_wide_cmd_close:
+  }
+
+\cs_new_protected:Npn \__zpar_wide_cmd_single:n #1
+  {
+    #1
+    \__zpar_wide_cmd_close:
+  }
+
+\cs_new_protected:Npn \__zpar_wide_cmd_close:
+  {
+    \__zpar_wide_end:
+    \group_end:
+  }
+
+\NewDocumentCommand { \zparwide } { O{} }
+  {
+    \bool_if:nTF
+      { \str_if_eq_p:ee { \@currenvir } { zparwide } && !\l__zpar_wide_in_env_bool }
+      {
+        \bool_set_true:N \l__zpar_wide_in_env_bool
+        \__zpar_wide_begin:n { #1 }
+      }
+      { \__zpar_wide_cmd_start:n { #1 } }
+  }
+\cs_new_protected:Npn \endzparwide
+  { \__zpar_wide_end: }
+
+\ztex_code_input:n { module/par/ztex.par-lettrine.tex }

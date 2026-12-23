@@ -1,0 +1,48 @@
+\documentclass[book]{zfancy}
+\zsetuplayout{sides=twoside}
+\zsetuppdf{hyper=true}
+\usepackage{fontspec}
+\setmainfont{TeX Gyre Pagella}
+\setsansfont{TeX Gyre Heros}
+\zsetupfancy{paper={190mm,250mm},chapter-font=\rmfamily,
+  running-title={Adaptive chapter sayings}}
+\setcounter{tocdepth}{3}\setcounter{secnumdepth}{3}
+\ztocenable[toc]
+\ExplSyntaxOn
+\newcommand\SayingContents[1]
+  {\exp_args:Nne \zlocaltoc {chapter}{\ztocindex{chapter}{#1}}}
+\ExplSyntaxOff
+\newcommand\SevenSections{%
+  \section{Basic definitions}A short body paragraph.
+  \section{Basic theorems}A short body paragraph.
+  \section{Partial derivatives}A short body paragraph.
+  \section{Derivatives}A short body paragraph.
+  \section{Inverse functions}A short body paragraph.
+  \section{Implicit functions}A short body paragraph.
+  \section{Notation}A short body paragraph.}
+\begin{document}
+\mainmatter
+\zsetupfancychap{subtitle={SHORT CONTENT},
+  saying={A clear structure makes room for the content.},sayauthor={}}
+\chapter{A short saying}
+The frame fits a single line instead of retaining a fixed height.
+
+\zsetupfancychap{subtitle={TEXT AND AUTHOR},
+  saying={A chapter opening is part of the reading rhythm. Its quotation can
+    occupy several lines, with room for an additional paragraph.\par
+    Both paragraphs and the author belong between the two shading rules.},
+  sayauthor={A typesetting study}}
+\chapter{Several paragraphs}
+Text and author are measured together and printed once.
+
+\zsetupfancychap{subtitle={LOCAL CONTENTS / RAISE 0PT},
+  saying={\SayingContents{A chapter guide}},sayauthor={}}
+\chapter{A chapter guide}
+\SevenSections
+
+\zsetupfancy{chapter-style={saying-raise=12mm}}
+\zsetupfancychap{subtitle={LOCAL CONTENTS / RAISE 12MM},
+  saying={\SayingContents{A raised chapter guide}},sayauthor={}}
+\chapter{A raised chapter guide}
+\SevenSections
+\end{document}

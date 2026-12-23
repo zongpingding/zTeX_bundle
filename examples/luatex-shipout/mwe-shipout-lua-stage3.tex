@@ -1,0 +1,128 @@
+% MWE (Stage 3): zTeX LuaTeX Booklet/Signature (with Creep) & Handout Mode
+% Compile with: lualatex mwe-shipout-lua-stage3.tex
+\documentclass{zarticle}
+\zsetuplayout{paper=a5,margin=15mm,head-height=14pt}
+\usepackage{xcolor}
+
+\definecolor{zb1}{RGB}{28, 78, 148}
+\definecolor{zb2}{RGB}{24, 122, 88}
+\definecolor{zb3}{RGB}{168, 76, 26}
+\definecolor{zb4}{RGB}{108, 48, 138}
+\definecolor{zsheetbar}{RGB}{30, 38, 52}
+\definecolor{zbg}{RGB}{247, 249, 252}
+
+\newcommand{\CardColor}{zb1}
+\newcommand{\CardTag}{Booklet Logical Page}
+
+\AddToHook{shipout/background}{%
+  \put(0,0){%
+    \color{zbg}\rule[-\paperheight]{\paperwidth}{\paperheight}%
+  }%
+  \put(0,0){%
+    \color{\CardColor}\rule[-11mm]{\paperwidth}{11mm}%
+  }%
+  \put(9mm,-7.2mm){%
+    \color{white}\bfseries\sffamily\small \CardTag
+  }%
+  \put(\dimexpr\paperwidth-30mm\relax,-7.2mm){%
+    \color{white}\sffamily\footnotesize p.~\thepage
+  }%
+}
+
+\AddToHook{ztex/shipout/sheet/before}{%
+  \makebox[0pt][l]{\color{zsheetbar}\rule[-8.5mm]{\zshipoutsheetvalue{sheet-width}}{8.5mm}}%
+  \makebox[0pt][l]{\hspace{9mm}\raisebox{-5.8mm}[0pt][0pt]{%
+    \color{white}\sffamily\footnotesize\bfseries
+    SHEET \#\zshipoutsheetvalue{sheet-number}
+    \quad|\quad Side: \zshipoutsheetvalue{sheet-side}
+    \quad|\quad Logical Pages: [\zshipoutsheetvalue{logical-pages}]%
+  }}%
+}
+
+\newcommand{\BookPage}[4]{%
+  \renewcommand{\CardColor}{#1}%
+  \renewcommand{\CardTag}{#2}%
+  \vspace*{6mm}
+  {\Huge\bfseries\sffamily\color{#1}#3\par}
+  \vspace{4mm}
+  \noindent #4\par
+  \vfill
+  \noindent{\sffamily\footnotesize\color{gray}
+    zTeX Stage 3 Demo --- Logical Page \thepage}%
+}
+
+\begin{document}
+\pagestyle{ztex-empty}
+
+% Part 1: 8-page Saddle-Stitch Booklet (4 physical A4 landscape sides)
+\begin{zshipoutcollect}{
+  booklet=true,
+  creep=2.5mm,
+  margin-x=10mm,
+  margin-y=14mm,
+  gutter-x=4mm,
+  frame=true,
+  frame-width=0.5pt,
+  crop-marks=true,
+  crop-length=6pt,
+  crop-offset=2pt,
+}
+\BookPage{zb1}{Booklet --- Cover}{Page 1 (Front Cover)}{%
+  Outer leaf front, right half (\texttt{[8 | 1]}). Automatic spread sizing
+  doubles the A5 logical width to A4 landscape.}
+\newpage
+\BookPage{zb2}{Booklet --- Inside Front}{Page 2 (Inside Front)}{%
+  Outer leaf back, left half (\texttt{[2 | 7]}).}
+\newpage
+\BookPage{zb3}{Booklet --- Chapter 1}{Page 3 (Inner Leaf)}{%
+  Inner leaf front, right half (\texttt{[6 | 3]}). Shifted inward toward
+  the center spine by \texttt{creep=2.5mm} to compensate for paper thickness.}
+\newpage
+\BookPage{zb4}{Booklet --- Center Left}{Page 4 (Center Spread L)}{%
+  Inner leaf back, left half (\texttt{[4 | 5]}). Meets Page 5 at the center
+  saddle-stitch fold.}
+\newpage
+\BookPage{zb4}{Booklet --- Center Right}{Page 5 (Center Spread R)}{%
+  Inner leaf back, right half (\texttt{[4 | 5]}).}
+\newpage
+\BookPage{zb3}{Booklet --- Chapter 2}{Page 6 (Inner Leaf)}{%
+  Inner leaf front, left half (\texttt{[6 | 3]}). Shifted right by
+  \texttt{+2.5mm} toward the spine.}
+\newpage
+\BookPage{zb2}{Booklet --- Inside Back}{Page 7 (Inside Back)}{%
+  Outer leaf back, right half (\texttt{[2 | 7]}).}
+\newpage
+\BookPage{zb1}{Booklet --- Back Cover}{Page 8 (Back Cover)}{%
+  Outer leaf front, left half (\texttt{[8 | 1]}).}
+\end{zshipoutcollect}
+
+% Part 2: 3-up Lecture Handout with Lined Notes on A4 Portrait
+\begin{zshipoutcollect}{
+  handout=true,
+  handout-rows=3,
+  handout-side=right,
+  handout-ratio=0.45,
+  handout-lines=6,
+  handout-line-gray=0.65,
+  sheet-paper=a4,
+  margin-x=14mm,
+  margin-y=15mm,
+  gutter-x=10mm,
+  gutter-y=8mm,
+  frame=true,
+  frame-width=0.5pt,
+}
+\BookPage{zb1}{Lecture Handout --- Slide 1}{Topic 1: Page Pool}{%
+  LuaTeX captures the complete logical page after \texttt{shipout/background}
+  and \texttt{shipout/foreground} assembly.}
+\newpage
+\BookPage{zb2}{Lecture Handout --- Slide 2}{Topic 2: Imposition}{%
+  Streaming windows emit N-up and handout sheets as soon as each physical
+  sheet fills, bounding node memory to $O(\mathrm{slots})$.}
+\newpage
+\BookPage{zb3}{Lecture Handout --- Slide 3}{Topic 3: Booklet Creep}{%
+  Saddle-stitch signatures pair pages \texttt{(S-2k, 2k+1)} and apply
+  progressive spine-inward creep compensation.}
+\end{zshipoutcollect}
+
+\end{document}

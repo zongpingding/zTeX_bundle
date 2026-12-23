@@ -1,0 +1,52 @@
+% This is file 'ztex.slide-colortheme.Spruce.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ExplSyntaxOn
+\ztex_provide_sublibrary:nnnn { slide } { colortheme.Spruce }
+  { 2026/11/27 } { slide~colortheme~Spruce~sublibrary }
+\ExplSyntaxOff
+% Spruce color component. Contains colors only; no layout or metadata.
+\definecolor{Ann-spr-I}{HTML}{005128}   % UL bg
+\definecolor{Ann-spr-II}{HTML}{d8e8e0}  % UR bg
+\definecolor{Ann-spr-III}{HTML}{99c1ad} % BC bg
+\definecolor{Ann-spr-IV}{HTML}{7fb298}  % UL/BL fg
+\definecolor{Ann-spr-V}{HTML}{e5efea}   % sec bg
+\zdefineslidecolortheme{Spruce}
+  {
+    normal={fg=black,bg=white},
+    accent={fg=Ann-spr-I},
+    frametitle={fg=Ann-spr-I,bg=Ann-spr-V},
+    headline={fg=Ann-spr-IV,bg=Ann-spr-I},
+    head-left={fg=Ann-spr-IV,bg=Ann-spr-I},
+    head-right={fg=Ann-spr-I,bg=Ann-spr-II},
+    footline={fg=Ann-spr-I,bg=Ann-spr-II},
+    foot-left={fg=Ann-spr-IV,bg=Ann-spr-I},
+    foot-center={fg=Ann-spr-I,bg=Ann-spr-III},
+    foot-right={fg=Ann-spr-I,bg=Ann-spr-II},
+    titlepage={fg=black,bg=zslide@title@color},
+    divider={fg=black,bg=white},
+    sidebar={fg=Ann-spr-IV,bg=Ann-spr-I},
+    navigation={fg=Ann-spr-IV,bg=Ann-spr-I},
+    navigation-inactive={fg=Ann-spr-IV!40!white,bg=Ann-spr-I},
+    logo={fg=Ann-spr-IV,bg=Ann-spr-I},
+    progress={fg=Ann-spr-I,bg=Ann-spr-I!50!black!30},
+    block-title={fg=Ann-spr-IV,bg=Ann-spr-I},
+    block-body={fg=black,bg=Ann-spr-I!10!white},
+    alerted-title={fg=white,bg=red!75!black},
+    alerted-body={fg=black,bg=red!10!white},
+    example-title={fg=white,bg=green!50!black},
+    example-body={fg=black,bg=green!10!white}
+  }
+\endinput

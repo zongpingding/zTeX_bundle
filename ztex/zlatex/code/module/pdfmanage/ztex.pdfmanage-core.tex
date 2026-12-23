@@ -1,0 +1,347 @@
+% This is file 'ztex.pdfmanage-core.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { pdfmanage } { core }
+  { 2026/12/08 } { PDF~management~lifecycle~and~metadata~core }
+
+\zlog_define:nnn { pdfmanage } { pdfmanagement-missing }
+  {
+    Package~'pdfmanagement'~is~not~available;~PDF~links~and~outlines~
+    will~remain~inactive.~\msg_line_context:
+  }
+\zlog_define:nnn { pdfmanage } { unknown-pagemode }
+  {
+    Unknown~PDF~pagemode~'#1';~expected~UseNone,~UseOutlines,~UseThumbs,~
+    FullScreen,~UseOC,~or~UseAttachments.~\msg_line_context:
+  }
+\zlog_define:nnn { pdfmanage } { unknown-pagelayout }
+  {
+    Unknown~PDF~pagelayout~'#1';~expected~SinglePage,~OneColumn,~
+    TwoColumnLeft,~TwoColumnRight,~TwoPageLeft,~or~TwoPageRight.~
+    \msg_line_context:
+  }
+\zlog_define:nnn { pdfmanage } { unknown-hyper-suppress }
+  {
+    Unknown~hyper-suppress~category~'#1';~expected~all,~none,~ref,~zref,~
+    footnotes,~toc,~or~url.~\msg_line_context:
+  }
+
+\bool_new:N \g__zpdf_hyper_bool
+\bool_new:N \g__zpdf_active_bool
+\bool_new:N \g__zpdf_tagging_bool
+\bool_new:N \g__zpdf_committed_bool
+\bool_new:N \g__zpdf_auto_meta_bool
+\bool_gset_true:N \g__zpdf_auto_meta_bool
+\bool_new:N \l__zpdf_page_anchor_bool
+\bool_set_true:N \l__zpdf_page_anchor_bool
+\bool_new:N \g__zpdf_suppress_all_bool
+\prop_new:N \g__zpdf_suppress_prop
+\bool_new:N \l__zpdf_nohyper_bool
+
+\tl_new:N  \g__zpdf_title_tl
+\tl_new:N  \g__zpdf_author_tl
+\tl_new:N  \g__zpdf_subject_tl
+\tl_new:N  \g__zpdf_keywords_tl
+\tl_new:N  \g__zpdf_creator_tl
+\tl_new:N  \g__zpdf_producer_tl
+\tl_new:N  \g__zpdf_lang_tl
+\tl_new:N  \l__zpdf_meta_plain_tl
+\tl_new:N  \l__zpdf_meta_hex_tl
+\tl_new:N  \l__zpdf_lang_tmp_tl
+\str_new:N \g__zpdf_pagemode_str
+\str_new:N \g__zpdf_pagelayout_str
+\dim_new:N \g__zpdf_link_margin_dim
+\dim_gset:Nn \g__zpdf_link_margin_dim { 1pt }
+
+\prg_new_conditional:Npnn \zpdf_hyper_if_active: { p, T, F, TF }
+  {
+    \bool_if:NTF \g__zpdf_hyper_bool
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+\prg_new_conditional:Npnn \zpdf_hyper_if_suppressed:n #1 { p, T, F, TF }
+  {
+    \bool_lazy_or:nnTF
+      { \l__zpdf_nohyper_bool }
+      {
+        \bool_lazy_or_p:nn
+          { \g__zpdf_suppress_all_bool }
+          { \prop_if_in_p:Nn \g__zpdf_suppress_prop { #1 } }
+      }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+\prg_new_conditional:Npnn \zpdf_link_if_enabled: { p, T, F, TF }
+  {
+    \bool_if:nTF
+      {
+        \g__zpdf_hyper_bool
+        && ! \g__zpdf_suppress_all_bool
+        && ! \l__zpdf_nohyper_bool
+      }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+\prg_new_conditional:Npnn \zpdf_if_tagging: { p, T, F, TF }
+  {
+    \bool_if:NTF \g__zpdf_tagging_bool
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+\prg_new_conditional:Npnn \zpdf_page_anchor_if_on: { p, T, F, TF }
+  {
+    \bool_if:NTF \l__zpdf_page_anchor_bool
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+\cs_new_protected:Npn \zpdf_page_anchor_set:n #1
+  {
+    \str_if_eq:nnTF { #1 } { true }
+      { \bool_set_true:N \l__zpdf_page_anchor_bool }
+      { \bool_set_false:N \l__zpdf_page_anchor_bool }
+  }
+
+\ztex_keys_define:nn { pdf }
+  {
+    hyper          .bool_gset:N = \g__zpdf_hyper_bool,
+    hyper          .default:n   = { true },
+    hyper-suppress .code:n      = { \__zpdf_set_hyper_suppress:n { #1 } },
+    pdf-string  .code:n      = { \zpdf_pdfstring_add:n { #1 } },
+    title       .tl_gset:N   = \g__zpdf_title_tl,
+    author      .tl_gset:N   = \g__zpdf_author_tl,
+    subject     .tl_gset:N   = \g__zpdf_subject_tl,
+    keywords    .tl_gset:N   = \g__zpdf_keywords_tl,
+    creator     .tl_gset:N   = \g__zpdf_creator_tl,
+    producer    .tl_gset:N   = \g__zpdf_producer_tl,
+    lang        .tl_gset:N   = \g__zpdf_lang_tl,
+    auto-meta   .bool_gset:N = \g__zpdf_auto_meta_bool,
+    auto-meta   .default:n   = { true },
+    link-margin .dim_gset:N  = \g__zpdf_link_margin_dim,
+    page-anchor .bool_set:N  = \l__zpdf_page_anchor_bool,
+    page-anchor .default:n   = { true },
+    pagemode    .code:n      = { \__zpdf_set_pagemode:n { #1 } },
+    pagelayout  .code:n      = { \__zpdf_set_pagelayout:n { #1 } },
+    link-color  .code:n      = { \zpdf_link_color_set:n { #1 } },
+    url-color   .code:n      = { \zpdf_url_color_set:n { #1 } },
+  }
+
+\cs_new_protected:Npn \__zpdf_suppress_add:n #1
+  {
+    \str_case:nnF { #1 }
+      {
+        { none }
+          {
+            \bool_gset_false:N \g__zpdf_suppress_all_bool
+            \prop_gclear:N \g__zpdf_suppress_prop
+          }
+        { all } { \bool_gset_true:N \g__zpdf_suppress_all_bool }
+        { ref } { \prop_gput:Nnn \g__zpdf_suppress_prop { ref } { 1 } }
+        { zref } { \prop_gput:Nnn \g__zpdf_suppress_prop { zref } { 1 } }
+        { footnotes }
+          { \prop_gput:Nnn \g__zpdf_suppress_prop { footnotes } { 1 } }
+        { toc } { \prop_gput:Nnn \g__zpdf_suppress_prop { toc } { 1 } }
+        { url } { \prop_gput:Nnn \g__zpdf_suppress_prop { url } { 1 } }
+      }
+      { \zlog_warn:nnn { pdfmanage } { unknown-hyper-suppress } { #1 } }
+  }
+
+\cs_new_protected:Npn \__zpdf_set_hyper_suppress:n #1
+  {
+    \bool_gset_false:N \g__zpdf_suppress_all_bool
+    \prop_gclear:N \g__zpdf_suppress_prop
+    \clist_map_function:nN { #1 } \__zpdf_suppress_add:n
+  }
+
+\cs_new_protected:Npn \__zpdf_set_pagemode:n #1
+  {
+    \clist_if_in:nnTF
+      { UseNone, UseOutlines, UseThumbs, FullScreen, UseOC, UseAttachments }
+      { #1 }
+      { \str_gset:Nn \g__zpdf_pagemode_str { #1 } }
+      { \zlog_warn:nnn { pdfmanage } { unknown-pagemode } { #1 } }
+  }
+
+\cs_new_protected:Npn \__zpdf_set_pagelayout:n #1
+  {
+    \clist_if_in:nnTF
+      {
+        SinglePage, OneColumn, TwoColumnLeft, TwoColumnRight,
+        TwoPageLeft, TwoPageRight
+      }
+      { #1 }
+      { \str_gset:Nn \g__zpdf_pagelayout_str { #1 } }
+      { \zlog_warn:nnn { pdfmanage } { unknown-pagelayout } { #1 } }
+  }
+
+\cs_new_protected:Npn \__zpdf_bootstrap_management:
+  {
+    \cs_if_exist:NT \IfPDFManagementActiveTF
+      {
+        \IfPDFManagementActiveTF
+          { \bool_gset_true:N \g__zpdf_active_bool }
+          {
+            \file_if_exist:nT { pdfmanagement.sty }
+              {
+                \RequirePackage { pdfmanagement }
+                \IfPDFManagementActiveT
+                  { \bool_gset_true:N \g__zpdf_active_bool }
+              }
+          }
+      }
+  }
+
+\__zpdf_bootstrap_management:
+
+\cs_new_protected:Npn \__zpdf_ensure_management:
+  {
+    \bool_if:NF \g__zpdf_active_bool
+      {
+        \cs_if_exist:NT \IfPDFManagementActiveT
+          {
+            \IfPDFManagementActiveT
+              { \bool_gset_true:N \g__zpdf_active_bool }
+          }
+      }
+    \bool_if:NF \g__zpdf_active_bool
+      { \zlog_warn:nn { pdfmanage } { pdfmanagement-missing } }
+  }
+
+\cs_new_protected:Npn \__zpdf_detect_tagging:
+  {
+    \cs_if_exist:NT \IfTaggingOnTF
+      {
+        \IfTaggingOnTF
+          { \bool_gset_true:N \g__zpdf_tagging_bool }
+          { \bool_gset_false:N \g__zpdf_tagging_bool }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_add_doc_prop:nnn #1#2#3
+  { \AddToDocumentProperties [ #1 ] { #2 } { #3 } }
+\cs_generate_variant:Nn \__zpdf_add_doc_prop:nnn { nnV }
+
+\cs_new_protected:Npn \__zpdf_meta_write_field:nnN #1#2#3
+  {
+    \tl_if_empty:NF #3
+      {
+        \zpdf_pdfstring_plain:VN #3 \l__zpdf_meta_plain_tl
+        \zpdf_pdfstring_encode:VN #3 \l__zpdf_meta_hex_tl
+        \cs_if_exist:NT \pdfmanagement_add:nne
+          { \pdfmanagement_add:nne { Info } { #1 } { \l__zpdf_meta_hex_tl } }
+        \cs_if_exist:NT \AddToDocumentProperties
+          { \__zpdf_add_doc_prop:nnV { hyperref } { #2 } \l__zpdf_meta_plain_tl }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_meta_capture_defaults:
+  {
+    \bool_if:NT \g__zpdf_auto_meta_bool
+      {
+        \tl_if_empty:NT \g__zpdf_title_tl
+          {
+            \cs_if_exist:NT \@title
+              {
+                \tl_if_empty:NF \@title
+                  {
+                    \tl_if_in:NnF \@title { \@latex@error }
+                      { \tl_gset_eq:NN \g__zpdf_title_tl \@title }
+                  }
+              }
+          }
+        \tl_if_empty:NT \g__zpdf_author_tl
+          {
+            \cs_if_exist:NT \@author
+              {
+                \tl_if_empty:NF \@author
+                  {
+                    \tl_if_in:NnF \@author
+                      { \@latex@warning@no@line }
+                      { \tl_gset_eq:NN \g__zpdf_author_tl \@author }
+                  }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_meta_write_lang:
+  {
+    \tl_if_empty:NTF \g__zpdf_lang_tl
+      {
+        \str_case:VnF \g__ztex_lang_str
+          {
+            { cn } { \tl_set:Nn \l__zpdf_lang_tmp_tl { zh-CN } }
+            { en } { \tl_set:Nn \l__zpdf_lang_tmp_tl { en-US } }
+          }
+          { \tl_set:Ne \l__zpdf_lang_tmp_tl { \g__ztex_lang_str } }
+      }
+      { \tl_set_eq:NN \l__zpdf_lang_tmp_tl \g__zpdf_lang_tl }
+    \tl_if_empty:NF \l__zpdf_lang_tmp_tl
+      {
+        \cs_if_exist:NT \pdfmanagement_add:nne
+          {
+            \pdfmanagement_add:nne { Catalog } { Lang }
+              { ( \l__zpdf_lang_tmp_tl ) }
+          }
+        \cs_if_exist:NT \AddToDocumentProperties
+          { \__zpdf_add_doc_prop:nnV { document } { lang } \l__zpdf_lang_tmp_tl }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_meta_commit:
+  {
+    \__zpdf_meta_capture_defaults:
+    \__zpdf_meta_write_field:nnN { Title }    { pdftitle }    \g__zpdf_title_tl
+    \__zpdf_meta_write_field:nnN { Author }   { pdfauthor }   \g__zpdf_author_tl
+    \__zpdf_meta_write_field:nnN { Subject }  { pdfsubject }  \g__zpdf_subject_tl
+    \__zpdf_meta_write_field:nnN { Keywords } { pdfkeywords } \g__zpdf_keywords_tl
+    \__zpdf_meta_write_field:nnN { Creator }  { pdfcreator }  \g__zpdf_creator_tl
+    \__zpdf_meta_write_field:nnN { Producer } { pdfproducer } \g__zpdf_producer_tl
+    \__zpdf_meta_write_lang:
+    \str_if_empty:NF \g__zpdf_pagemode_str
+      {
+        \cs_if_exist:NT \pdfmanagement_add:nne
+          {
+            \pdfmanagement_add:nne { Catalog } { PageMode }
+              { / \g__zpdf_pagemode_str }
+          }
+      }
+    \str_if_empty:NF \g__zpdf_pagelayout_str
+      {
+        \cs_if_exist:NT \pdfmanagement_add:nne
+          {
+            \pdfmanagement_add:nne { Catalog } { PageLayout }
+              { / \g__zpdf_pagelayout_str }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_commit:
+  {
+    \__zpdf_detect_tagging:
+    \bool_if:NT \g__zpdf_hyper_bool
+      {
+        \__zpdf_ensure_management:
+        \__zpdf_dest_activate:
+        \__zpdf_link_activate:
+        \__zpdf_outline_activate:
+        \cs_if_exist:NT \pdfannot_link_margin:n
+          { \pdfannot_link_margin:n { \g__zpdf_link_margin_dim } }
+      }
+    \bool_if:NT \g__zpdf_active_bool { \__zpdf_meta_commit: }
+    \bool_gset_true:N \g__zpdf_committed_bool
+  }
+
+\ztex_commit_hook_gput:nnn { ref-hyper } { ztex/pdfmanage/core }
+  { \__zpdf_commit: }

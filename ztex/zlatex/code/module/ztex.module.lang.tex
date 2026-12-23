@@ -1,0 +1,284 @@
+% This is file 'ztex.module.lang.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_module:nnn { lang } { 2026/11/27 }
+  { Extensible~multi-language~registry~and~dispatch }
+\ztex_require_deps:n
+  {
+    module  = { log, font },
+    disable = { ctex, LuaCJK },
+  }
+
+\hook_new:n { ztex / lang / after }
+\bool_new:N \g__zlang_cn_loaded_bool
+\clist_new:N \g__zlang_supported_clist
+\prop_new:N \g__zlang_activate_prop
+\prop_new:N \g__zlang_check_prop
+
+\tl_new:N \l__zlang_choice_tl
+\tl_new:N \l__zlang_define_id_tl
+\tl_new:N \l__zlang_define_activate_tl
+\tl_new:N \l__zlang_define_check_tl
+\tl_new:N \l__zlang_tmpa_tl
+
+\zlog_define:nnn { lang } { option-language }
+  {
+    Invalid~language~choice~'#1'.~
+    Supported~languages:~#2.~\msg_line_context:
+  }
+\zlog_define:nnn { lang } { compile-engine-xetex }
+  {
+    Current~compile~engine~is~pdfTeX;~
+    Chinese~material~requires~XeTeX~or~LuaTeX.~\msg_line_context:
+  }
+\zlog_define:nnn { lang } { compile-engine-pdftex }
+  {
+    Current~compile~engine~is~XeTeX~without~fontspec;~
+    consider~pdfTeX~for~default~English~fonts.~\msg_line_context:
+  }
+\zlog_define:nnn { lang } { empty-language }
+  {
+    Language~identifier~must~not~be~empty.~\msg_line_context:
+  }
+
+\cs_new_protected:Npn \__zlang_load_cjk_once:
+  {
+    \bool_if:NF \g__zlang_cn_loaded_bool
+      {
+        \zfont_load_cjk_backend:
+        \bool_gset_true:N \g__zlang_cn_loaded_bool
+      }
+  }
+
+\cs_new_protected:Npn \__zlang_today_cn:
+  { \the\year 年 \the\month 月 \the\day 日 }
+
+\cs_new_protected:Npn \__zlang_today_fr:
+  {
+    \int_compare:nNnTF { \day } = { 1 } { 1\textsuperscript{er} } { \the\day }
+    ~
+    \int_case:nn { \month }
+      {
+        { 1 }  { janvier }
+        { 2 }  { f\'evrier }
+        { 3 }  { mars }
+        { 4 }  { avril }
+        { 5 }  { mai }
+        { 6 }  { juin }
+        { 7 }  { juillet }
+        { 8 }  { ao\^ut }
+        { 9 }  { septembre }
+        { 10 } { octobre }
+        { 11 } { novembre }
+        { 12 } { d\'ecembre }
+      }
+    ~\the\year
+  }
+
+\cs_new_protected:Npn \__zlang_apply_cn_indent:
+  { \dim_set:Nn \parindent { 2\ccwd } }
+
+\cs_new_protected:Npn \__zlang_ensure_dict:n #1
+  {
+    \prop_if_exist:cF { g__zlang_dict_#1_prop }
+      { \prop_new:c { g__zlang_dict_#1_prop } }
+  }
+
+\cs_new_protected:Npn \__zlang_dict_put:nnn #1#2#3
+  {
+    \__zlang_ensure_dict:n { #1 }
+    \prop_gput:cnn { g__zlang_dict_#1_prop } { #2 } { #3 }
+  }
+\cs_generate_variant:Nn \__zlang_dict_put:nnn { Vnn }
+
+\cs_new_protected:Npn \__zlang_dict_set_kv:nn #1#2
+  {
+    \__zlang_ensure_dict:n { #1 }
+    \prop_gput_from_keyval:cn { g__zlang_dict_#1_prop } { #2 }
+  }
+\cs_generate_variant:Nn \__zlang_dict_set_kv:nn { Vn }
+
+\ztex_keys_define:nn { lang / define }
+  {
+    activate        .tl_set:N = \l__zlang_define_activate_tl,
+    check           .tl_set:N = \l__zlang_define_check_tl,
+    dict            .code:n   =
+      { \__zlang_dict_set_kv:Vn \l__zlang_define_id_tl { #1 } },
+    figure          .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { figure } { #1 } },
+    table           .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { table } { #1 } },
+    listing         .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { listing } { #1 } },
+    contents        .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { contents } { #1 } },
+    references      .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { references } { #1 } },
+    index           .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { index } { #1 } },
+    glossary        .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { glossary } { #1 } },
+    part            .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { part } { #1 } },
+    chapter         .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { chapter } { #1 } },
+    appendix        .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { appendix } { #1 } },
+    listfigure      .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { listfigure } { #1 } },
+    listtable       .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { listtable } { #1 } },
+    author-label    .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { author-label } { #1 } },
+    institute-label .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { institute-label } { #1 } },
+    date-label      .code:n   =
+      { \__zlang_dict_put:Vnn \l__zlang_define_id_tl { date-label } { #1 } },
+  }
+
+\cs_new_protected:Npn \__zlang_register_id:n #1
+  {
+    \clist_if_in:NnF \g__zlang_supported_clist { #1 }
+      { \clist_gput_right:Nn \g__zlang_supported_clist { #1 } }
+    \__zlang_ensure_dict:n { #1 }
+  }
+\cs_generate_variant:Nn \__zlang_register_id:n { V }
+
+\cs_new_protected:Npn \zlang_define:nn #1#2
+  {
+    \tl_set:Ne \l__zlang_define_id_tl { \tl_to_str:n { #1 } }
+    \tl_trim_spaces:N \l__zlang_define_id_tl
+    \tl_if_empty:NTF \l__zlang_define_id_tl
+      { \zlog_error:nn { lang } { empty-language } }
+      {
+        \__zlang_register_id:V \l__zlang_define_id_tl
+        \tl_clear:N \l__zlang_define_activate_tl
+        \tl_clear:N \l__zlang_define_check_tl
+        \keys_set:nn { ztex / lang / define } { #2 }
+        \tl_if_empty:NF \l__zlang_define_activate_tl
+          {
+            \prop_gput:NVV \g__zlang_activate_prop
+              \l__zlang_define_id_tl \l__zlang_define_activate_tl
+          }
+        \tl_if_empty:NF \l__zlang_define_check_tl
+          {
+            \prop_gput:NVV \g__zlang_check_prop
+              \l__zlang_define_id_tl \l__zlang_define_check_tl
+          }
+      }
+  }
+
+\NewDocumentCommand \zdefinelang { m m }
+  { \zlang_define:nn { #1 } { #2 } }
+\@onlypreamble \zdefinelang
+
+\prg_new_conditional:Npnn \zlang_if_supported:n #1 { p, T, F, TF }
+  {
+    \clist_if_in:NnTF \g__zlang_supported_clist { #1 }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+\prg_generate_conditional_variant:Nnn \zlang_if_supported:n
+  { V } { p, T, F, TF }
+
+\cs_new:Npn \zlang_supported_list:
+  { \clist_use:Nn \g__zlang_supported_clist { ,~ } }
+
+\cs_new:Npn \zlang_get:nn #1#2
+  {
+    \prop_if_exist:cTF { g__zlang_dict_#1_prop }
+      {
+        \prop_if_in:cnTF { g__zlang_dict_#1_prop } { #2 }
+          { \prop_item:cn { g__zlang_dict_#1_prop } { #2 } }
+          { \prop_item:cn { g__zlang_dict_en_prop } { #2 } }
+      }
+      { \prop_item:cn { g__zlang_dict_en_prop } { #2 } }
+  }
+\cs_generate_variant:Nn \zlang_get:nn { Vn }
+
+\cs_new:Npn \zlang_get:n #1
+  { \zlang_get:Vn \g__ztex_lang_str { #1 } }
+
+\cs_new_protected:Npn \__zlang_activate_cn:
+  {
+    \sys_if_engine_pdftex:TF
+      { \zlog_error:nn { lang } { compile-engine-xetex } }
+      {
+        \__zlang_load_cjk_once:
+        \__zlang_apply_cn_indent:
+        \cs_set_eq:NN \today \__zlang_today_cn:
+        \str_gset:Nn \g__ztex_lang_str { cn }
+        \hook_use:n { ztex / lang / after }
+      }
+  }
+
+\cs_new_protected:Npn \__zlang_activate_fr:
+  {
+    \str_gset:Nn \g__ztex_lang_str { fr }
+    \cs_set_eq:NN \today \__zlang_today_fr:
+    \hook_use:n { ztex / lang / after }
+  }
+
+\cs_new_protected:Npn \__zlang_check_en:
+  {
+    \sys_if_engine_xetex:T
+      {
+        \@ifpackageloaded { fontspec } { }
+          { \zlog_warn:nn { lang } { compile-engine-pdftex } }
+      }
+  }
+
+\cs_new_protected:Npn \__zlang_setup:n #1
+  {
+    \zlang_if_supported:nTF { #1 }
+      {
+        \prop_get:NnNTF \g__zlang_activate_prop { #1 } \l__zlang_tmpa_tl
+          { \tl_use:N \l__zlang_tmpa_tl }
+          {
+            \str_gset:Nn \g__ztex_lang_str { #1 }
+            \hook_use:n { ztex / lang / after }
+          }
+      }
+      {
+        \zlog_error:nne { lang } { option-language }
+          { #1 } { \zlang_supported_list: }
+      }
+  }
+\cs_generate_variant:Nn \__zlang_setup:n { V }
+
+\NewDocumentCommand \zsetuplang { m }
+  {
+    \tl_set:Ne \l__zlang_choice_tl { \tl_to_str:n { #1 } }
+    \tl_trim_spaces:N \l__zlang_choice_tl
+    \__zlang_setup:V \l__zlang_choice_tl
+  }
+\@onlypreamble \zsetuplang
+
+\cs_new_protected:Npn \__zlang_engine_check:
+  {
+    \prop_get:NVNT \g__zlang_check_prop \g__ztex_lang_str \l__zlang_tmpa_tl
+      { \tl_use:N \l__zlang_tmpa_tl }
+  }
+\ztex_commit_hook_gput:nn { lang-font } { \__zlang_engine_check: }
+
+% Standard LaTeX document name contracts backed by zlang dictionary.
+\ProvideDocumentCommand \contentsname   { } { \zlang_get:n { contents } }
+\ProvideDocumentCommand \figurename     { } { \zlang_get:n { figure } }
+\ProvideDocumentCommand \tablename      { } { \zlang_get:n { table } }
+\ProvideDocumentCommand \listfigurename { } { \zlang_get:n { listfigure } }
+\ProvideDocumentCommand \listtablename  { } { \zlang_get:n { listtable } }
+\ProvideDocumentCommand \partname       { } { \zlang_get:n { part } }
+\ProvideDocumentCommand \chaptername    { } { \zlang_get:n { chapter } }
+\ProvideDocumentCommand \appendixname   { } { \zlang_get:n { appendix } }

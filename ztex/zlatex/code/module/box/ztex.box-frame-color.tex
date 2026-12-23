@@ -1,0 +1,194 @@
+% This is file 'ztex.box-frame-color.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-color }
+  { 2026/11/14 } { Color~state~at~committed~footnote~boundaries }
+% a note is typeset once; only backend color operations are replayed
+% Fonts, glyphs, paragraph settings, writes and anchors stay in their nodes.
+% Reuse the private note-start record, now {last-started ordinal}{color stack}.
+% No new mark class, running-header class or global allocator is introduced.
+\seq_new:N \g__zframe_color_stack_seq
+\seq_new:N \l__zframe_saved_color_stack_seq
+\tl_new:N \l__zframe_color_stack_tl
+\tl_new:N \l__zframe_color_record_tl
+\tl_new:N \l__zframe_color_before_tl
+\tl_new:N \l__zframe_color_after_tl
+\tl_new:N \l__zframe_color_restore_tl
+\tl_new:N \l__zframe_fragment_color_tl
+\tl_new:N \l__zframe_tail_color_tl
+\tl_new:N \g__zframe_page_color_tl
+\tl_new:N \l__zframe_page_color_tl
+\box_new:N \l__zframe_color_probe_box
+\box_new:N \l__zframe_color_split_box
+\dim_new:N \l__zframe_color_height_dim
+\dim_new:N \l__zframe_color_depth_dim
+\dim_new:N \l__zframe_color_width_dim
+\dim_new:N \l__zframe_color_boxmaxdepth_dim
+\bool_new:N \g__zframe_color_backend_bool
+\bool_new:N \l__zframe_color_collecting_bool
+\bool_new:N \g__zframe_note_started_bool
+\bool_new:N \l__zframe_saved_note_started_bool
+
+\cs_new:Npn \__zframe_note_record_index:nn #1#2 {#1}
+\cs_new:Npn \__zframe_note_record_color:nn #1#2 {#2}
+
+\cs_new_protected:Npn \__zframe_note_record:
+  {
+    \tl_clear:N \l__zframe_color_stack_tl
+    \seq_map_inline:Nn \g__zframe_color_stack_seq
+      { \tl_put_right:Nn \l__zframe_color_stack_tl { \__zframe_color_item:n {##1} } }
+    \tex_marks:D \g__zframe_note_start_marks
+      {
+        { \int_eval:n { \l__zframe_note_ordinal_int
+            - \bool_if:NTF \g__zframe_note_started_bool {0}{1} } }
+        { \exp_not:V \l__zframe_color_stack_tl }
+      }
+  }
+
+% The graphics/color driver is captured after packages have selected it.
+% Its normal push schedules a group-end pop. A boundary push must not do so:
+% the actual ending stack determines the explicit pops below. The temporary
+% aftergroup binding is confined to this one saved driver call.
+\cs_new_protected:Npn \__zframe_color_backend_init:
+  {
+    \bool_if:NF \g__zframe_color_backend_bool
+      {
+        \cs_gset_eq:NN \__zframe_color_backend_set: \set@color
+        \cs_gset_eq:NN \__zframe_color_backend_reset: \reset@color
+        \bool_gset_true:N \g__zframe_color_backend_bool
+      }
+  }
+\cs_new_protected:Npn \__zframe_color_item:n #1
+  {
+    \group_begin:
+      \cs_set:Npn \current@color {#1}
+      \cs_set_eq:NN \aftergroup \use_none:n
+      \__zframe_color_backend_set:
+    \group_end:
+  }
+\cs_new_protected:Npn \__zframe_color_close:n #1
+  {
+    \group_begin:
+      \cs_set_protected:Npn \__zframe_color_item:n ##1
+        { \__zframe_color_backend_reset: }
+      #1
+    \group_end:
+  }
+
+
+% local interception, including nested groups and inherited source color
+% Global stack updates survive a user's color groups; the collector restores
+% its caller's stack when done. Original user declarations are never replayed.
+\cs_new_protected:Npn \__zframe_color_collect_begin:
+  {
+    \__zframe_color_backend_init:
+    \seq_set_eq:NN \l__zframe_saved_color_stack_seq \g__zframe_color_stack_seq
+    \seq_gclear:N \g__zframe_color_stack_seq
+    \bool_set_eq:NN \l__zframe_saved_note_started_bool \g__zframe_note_started_bool
+    \bool_gset_false:N \g__zframe_note_started_bool
+    % Nested collectors share the unwrapped source driver. Saving the
+    % parent's wrapper under its own source alias would make it recurse.
+    % Stack/ordinal snapshots above still belong to each collection scope.
+    \bool_if:NF \l__zframe_color_collecting_bool
+      {
+        \cs_set_eq:NN \__zframe_color_source_set: \set@color
+        \cs_set_eq:NN \__zframe_color_source_reset: \reset@color
+        \bool_set_true:N \l__zframe_color_collecting_bool
+      }
+    \cs_set_protected:Npn \set@color
+      {
+        \__zframe_color_source_set:
+        \seq_gput_right:Ne \g__zframe_color_stack_seq { \exp_not:V \current@color }
+        \__zframe_note_record:
+      }
+    \cs_set_protected:Npn \reset@color
+      {
+        \__zframe_color_source_reset:
+        \seq_gpop_right:NN \g__zframe_color_stack_seq \l__zframe_color_stack_tl
+        \__zframe_note_record:
+      }
+  }
+\cs_new_protected:Npn \__zframe_color_collect_end:
+  {
+    \seq_gset_eq:NN \g__zframe_color_stack_seq \l__zframe_saved_color_stack_seq
+    \bool_gset_eq:NN \g__zframe_note_started_bool \l__zframe_saved_note_started_bool
+  }
+
+
+% inspect a COPY of the selected physical material, not a trial candidate
+% A slice without a new record inherits its incoming state. An explicit empty
+% stack is different: the note has closed and following material is independent.
+\cs_new_protected:Npn \__zframe_color_balance:NN #1#2
+  {
+    \tl_set_eq:NN \l__zframe_color_before_tl #2
+    \tl_set_eq:NN \l__zframe_color_after_tl #2
+    \tl_set:Ne \l__zframe_color_restore_tl
+      {
+        \splittopskip=\skip_use:N \splittopskip \scan_stop:
+        \splitmaxdepth=\dim_use:N \splitmaxdepth \scan_stop:
+        \vbadness=\int_use:N \vbadness \scan_stop:
+        \vfuzz=\dim_use:N \vfuzz \scan_stop:
+      }
+    \splittopskip=0pt \splitmaxdepth=0pt \vbadness=10000 \vfuzz=\maxdimen
+    \box_set_eq:NN \l__zframe_color_probe_box #1
+    \vbox_set_split_to_ht:NNn \l__zframe_color_split_box
+      \l__zframe_color_probe_box { \c_max_dim }
+    \tl_set:Ne \l__zframe_color_record_tl
+      { \tex_splitbotmarks:D \g__zframe_note_start_marks }
+    \tl_if_empty:NF \l__zframe_color_record_tl
+      { \tl_set:Ne \l__zframe_color_after_tl
+          { \exp_after:wN \__zframe_note_record_color:nn \l__zframe_color_record_tl } }
+    \l__zframe_color_restore_tl
+    \bool_lazy_or:nnT
+      { !\tl_if_empty_p:N \l__zframe_color_before_tl }
+      { !\tl_if_empty_p:N \l__zframe_color_after_tl }
+      {
+        % Preserve the selected box's packing, including any glue shrink.
+        % A natural-height rebox could enlarge an otherwise valid fragment.
+        \dim_set:Nn \l__zframe_color_height_dim { \box_ht:N #1 }
+        \dim_set:Nn \l__zframe_color_depth_dim { \box_dp:N #1 }
+        \dim_set:Nn \l__zframe_color_width_dim { \box_wd:N #1 }
+        % TeX restores local assignments before packaging a completed vbox.
+        % Therefore boxmaxdepth must be set outside that box's own group.
+        \dim_set:Nn \l__zframe_color_boxmaxdepth_dim { \tex_boxmaxdepth:D }
+        \tex_boxmaxdepth:D=\l__zframe_color_depth_dim
+        \vbox_set_to_ht:Nnn #1 { \l__zframe_color_height_dim }
+          {
+            \vbadness=10000 \vfuzz=\maxdimen
+            \l__zframe_color_before_tl
+            \vbox_unpack_drop:N #1
+            \exp_args:NV \__zframe_color_close:n \l__zframe_color_after_tl
+          }
+        \tex_boxmaxdepth:D=\l__zframe_color_boxmaxdepth_dim
+        \box_set_wd:Nn #1 { \l__zframe_color_width_dim }
+      }
+    \tl_set_eq:NN #2 \l__zframe_color_after_tl
+  }
+
+% Page notes can outlive the logical frame. Advance their state only when the
+% real output routine has selected footins; unrelated body/header colors stay
+% outside these balanced operations. Custom output routines need an adapter.
+\AddToHook { build/column/before } [ ztex/frame-note-color ]
+  {
+    \bool_if:NT \g__zframe_color_backend_bool
+      {
+        \box_if_empty:NF \footins
+          {
+            \tl_set_eq:NN \l__zframe_page_color_tl \g__zframe_page_color_tl
+            \__zframe_color_balance:NN \footins \l__zframe_page_color_tl
+            \tl_gset_eq:NN \g__zframe_page_color_tl \l__zframe_page_color_tl
+          }
+      }
+  }

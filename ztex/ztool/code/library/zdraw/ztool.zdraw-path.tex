@@ -1,0 +1,122 @@
+\ProvidesExplFile{ztool.zdraw-path.tex}{2026/11/18}{2.3.1}{Frozen~drawing~paths}
+
+\tl_new:N \l__zdraw_path_tl
+\bool_new:N \l__zdraw_point_bool
+\dim_new:N \l__zdraw_x_dim
+\dim_new:N \l__zdraw_y_dim
+\dim_new:N \l__zdraw_bounds_left_dim
+\dim_new:N \l__zdraw_bounds_right_dim
+\dim_new:N \l__zdraw_bounds_top_dim
+\dim_new:N \l__zdraw_bounds_bottom_dim
+\bool_new:N \l__zdraw_bounds_bool
+\tl_new:N \l__zdraw_curve_tl
+\cs_new_protected:Npn \zdraw_path_clear:
+  {\tl_clear:N \l__zdraw_path_tl \bool_set_false:N \l__zdraw_point_bool
+   \bool_set_false:N \l__zdraw_bounds_bool}
+
+% Only numbers and fixed dimensions enter the recorded backend operations.
+% The conservative geometric bounds include Bezier control points; no ink bounds.
+\cs_new_protected:Npn \__zdraw_point_dim:nn #1#2
+  {
+    \dim_set:Nn \l__zdraw_x_dim {#1}
+    \dim_set:Nn \l__zdraw_y_dim {#2}
+    \bool_if:NF \l__zdraw_identity_bool
+      {
+        \fp_set:Nn \l__zdraw_x_fp {\dim_to_fp:n {\l__zdraw_x_dim}}
+        \fp_set:Nn \l__zdraw_y_fp {\dim_to_fp:n {\l__zdraw_y_dim}}
+        \dim_set:Nn \l__zdraw_x_dim {\fp_to_dim:n {\l__zdraw_a_fp*\l__zdraw_x_fp+\l__zdraw_c_fp*\l__zdraw_y_fp+\l__zdraw_e_fp}}
+        \dim_set:Nn \l__zdraw_y_dim {\fp_to_dim:n {\l__zdraw_b_fp*\l__zdraw_x_fp+\l__zdraw_d_fp*\l__zdraw_y_fp+\l__zdraw_f_fp}}
+      }
+    \bool_if:NTF \l__zdraw_bounds_bool
+      {
+        \dim_compare:nNnT {\l__zdraw_x_dim}<{\l__zdraw_bounds_left_dim}
+          {\dim_set_eq:NN \l__zdraw_bounds_left_dim \l__zdraw_x_dim}
+        \dim_compare:nNnT {\l__zdraw_x_dim}>{\l__zdraw_bounds_right_dim}
+          {\dim_set_eq:NN \l__zdraw_bounds_right_dim \l__zdraw_x_dim}
+        \dim_compare:nNnT {\l__zdraw_y_dim}<{\l__zdraw_bounds_bottom_dim}
+          {\dim_set_eq:NN \l__zdraw_bounds_bottom_dim \l__zdraw_y_dim}
+        \dim_compare:nNnT {\l__zdraw_y_dim}>{\l__zdraw_bounds_top_dim}
+          {\dim_set_eq:NN \l__zdraw_bounds_top_dim \l__zdraw_y_dim}
+      }
+      {
+        \bool_set_true:N \l__zdraw_bounds_bool
+        \dim_set_eq:NN \l__zdraw_bounds_left_dim \l__zdraw_x_dim
+        \dim_set_eq:NN \l__zdraw_bounds_right_dim \l__zdraw_x_dim
+        \dim_set_eq:NN \l__zdraw_bounds_bottom_dim \l__zdraw_y_dim
+        \dim_set_eq:NN \l__zdraw_bounds_top_dim \l__zdraw_y_dim
+      }
+  }
+\cs_new_protected:Npn \__zdraw_record:NNnn #1#2#3#4
+  {
+    \bool_if:NTF \l__zdraw_active_bool
+      {
+        \__zdraw_point_dim:nn {#3}{#4}
+        \tl_put_right:Ne #1
+          {\exp_not:N #2 {\dim_use:N \l__zdraw_x_dim}{\dim_use:N \l__zdraw_y_dim}}
+      }
+      {\msg_error:nn {zdraw}{context}}
+  }
+\cs_new_protected:Npn \zdraw_path_moveto_dim:nn #1#2
+  {\__zdraw_record:NNnn \l__zdraw_path_tl \__zdraw_backend_move:nn {#1}{#2}
+   \bool_set_true:N \l__zdraw_point_bool}
+\cs_new_protected:Npn \zdraw_path_lineto_dim:nn #1#2
+  {
+    \bool_if:NTF \l__zdraw_point_bool
+      {\__zdraw_record:NNnn \l__zdraw_path_tl \__zdraw_backend_line:nn {#1}{#2}}
+      {\msg_error:nn {zdraw}{path}}
+  }
+% Unit one is common for physical geometry. Skip its floating multiply,
+% while still evaluating every public coordinate expression exactly once.
+\cs_new:Npn \__zdraw_coord_dim:n #1
+  {
+    \dim_compare:nNnTF {\l__zdraw_unit_dim}={1pt}
+      {\fp_to_dim:n {#1}}
+      {\fp_to_dim:n {(#1)*\l__zdraw_unit_fp}}
+  }
+\cs_new_protected:Npn \zdraw_path_moveto:nn #1#2
+  {\zdraw_path_moveto_dim:nn {\__zdraw_coord_dim:n {#1}}{\__zdraw_coord_dim:n {#2}}}
+\cs_new_protected:Npn \zdraw_path_lineto:nn #1#2
+  {\zdraw_path_lineto_dim:nn {\__zdraw_coord_dim:n {#1}}{\__zdraw_coord_dim:n {#2}}}
+\cs_new_protected:Npn \zdraw_path_curveto_dim:nnnnnn #1#2#3#4#5#6
+  {
+    \bool_if:NTF \l__zdraw_point_bool
+      {
+        \tl_clear:N \l__zdraw_curve_tl
+        \__zdraw_curve_point:nn {#1}{#2}
+        \__zdraw_curve_point:nn {#3}{#4}
+        \__zdraw_curve_point:nn {#5}{#6}
+        \tl_put_right:Ne \l__zdraw_path_tl
+          {\exp_not:N \__zdraw_backend_curve:nnnnnn \l__zdraw_curve_tl}
+      }
+      {\msg_error:nn {zdraw}{path}}
+  }
+\cs_new_protected:Npn \__zdraw_curve_point:nn #1#2
+  {
+    \__zdraw_point_dim:nn {#1}{#2}
+    \tl_put_right:Ne \l__zdraw_curve_tl
+      {{\dim_use:N \l__zdraw_x_dim}{\dim_use:N \l__zdraw_y_dim}}
+  }
+\cs_new_protected:Npn \zdraw_path_curveto:nnnnnn #1#2#3#4#5#6
+  {
+    \zdraw_path_curveto_dim:nnnnnn
+      {\__zdraw_coord_dim:n {#1}}{\__zdraw_coord_dim:n {#2}}
+      {\__zdraw_coord_dim:n {#3}}{\__zdraw_coord_dim:n {#4}}
+      {\__zdraw_coord_dim:n {#5}}{\__zdraw_coord_dim:n {#6}}
+  }
+\cs_new_protected:Npn \zdraw_path_close:
+  {
+    \bool_if:NTF \l__zdraw_point_bool
+      {\tl_put_right:Nn \l__zdraw_path_tl {\__zdraw_backend_close:}}
+      {\msg_error:nn {zdraw}{path}}
+  }
+\cs_new_protected:Npn \zdraw_path_use:n #1
+  {
+    \bool_if:NTF \l__zdraw_active_bool
+      {\group_begin:\bool_set_true:N \l__zdraw_painting_bool
+       \zdraw_set:n {#1}\__zdraw_backend_paint:\group_end:}
+      {\msg_error:nn {zdraw}{context}}
+    \zdraw_path_clear:
+  }
+% This rectangle bounds the path's control polygon. It is not a clipping region.
+\cs_new:Npn \zdraw_path_bound:n #1
+  {\dim_use:c {l__zdraw_bounds_#1_dim}}

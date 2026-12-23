@@ -1,0 +1,331 @@
+% This is file 'ztex.index-write.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { index } { write } { 2026/12/09 }
+  { Lazy~idx~streams,~encap~parsing,~hyperpage~and~footnote~hooks }
+
+\prop_new:N \g__zidx_open_prop
+\prop_new:N \g__zidx_closed_prop
+\bool_new:N \l__zidx_in_footnote_bool
+\bool_new:N \l__zidx_escaped_bool
+\bool_new:N \l__zidx_in_encap_bool
+\bool_new:N \l__zidx_hyperlink_bool
+\str_new:N \l__zidx_raw_str
+\str_new:N \l__zidx_body_str
+\str_new:N \l__zidx_encap_str
+\str_new:N \l__zidx_range_str
+\str_new:N \l__zidx_final_str
+\tl_new:N \l__zidx_fnmode_tl
+\tl_new:N \l__zidx_file_tl
+\seq_new:N \l__zidx_pages_seq
+\seq_new:N \l__zidx_range_seq
+\dim_new:N \l__zidx_mark_wd_dim
+\tl_new:N \l__zidx_fn_style_tl
+\tl_new:N \l__zidx_fn_sep_tl
+\tl_set:Nn \l__zidx_fn_style_tl { \textit }
+\tl_set:Nn \l__zidx_fn_sep_tl { .\, }
+
+\hook_gput_code:nnn { cmd / @footnotetext / before } { ztex/index }
+  { \bool_set_true:N \l__zidx_in_footnote_bool }
+\hook_gput_code:nnn { cmd / @footnotetext / after } { ztex/index }
+  { \bool_set_false:N \l__zidx_in_footnote_bool }
+
+\cs_generate_variant:Nn \iow_open:Nn { ce }
+\cs_generate_variant:Nn \iow_shipout:Nn { ce }
+
+\cs_new_protected:Npn \__zidx_open_stream:n #1
+  {
+    \prop_if_in:NnF \g__zidx_open_prop { #1 }
+      {
+        \tl_set:Ne \l__zidx_file_tl { \__zidx_cfg:n { file } }
+        \cs_if_exist:cF { g__zidx_iow_#1 }
+          { \iow_new:c { g__zidx_iow_#1 } }
+        \iow_open:ce { g__zidx_iow_#1 } { \l__zidx_file_tl .idx }
+        \prop_gput:Nnn \g__zidx_open_prop { #1 } { 1 }
+        \prop_gremove:Nn \g__zidx_closed_prop { #1 }
+      }
+  }
+\cs_generate_variant:Nn \__zidx_open_stream:n { V }
+
+\cs_new_protected:Npn \__zidx_scan_char:n #1
+  {
+    \bool_if:NTF \l__zidx_in_encap_bool
+      { \str_put_right:Nn \l__zidx_encap_str { #1 } }
+      { \__zidx_scan_body_char:n { #1 } }
+  }
+
+\cs_new_protected:Npn \__zidx_scan_body_char:n #1
+  {
+    \bool_if:NTF \l__zidx_escaped_bool
+      {
+        \str_put_right:Nn \l__zidx_body_str { #1 }
+        \bool_set_false:N \l__zidx_escaped_bool
+      }
+      {
+        \str_case:nnF { #1 }
+          {
+            { " }
+              {
+                \str_put_right:Nn \l__zidx_body_str { " }
+                \bool_set_true:N \l__zidx_escaped_bool
+              }
+            { | }
+              { \bool_set_true:N \l__zidx_in_encap_bool }
+          }
+          { \str_put_right:Nn \l__zidx_body_str { #1 } }
+      }
+  }
+
+\cs_new_protected:Npn \__zidx_split_encap:N #1
+  {
+    \str_clear:N \l__zidx_body_str
+    \str_clear:N \l__zidx_encap_str
+    \bool_set_false:N \l__zidx_escaped_bool
+    \bool_set_false:N \l__zidx_in_encap_bool
+    \str_map_function:NN #1 \__zidx_scan_char:n
+  }
+
+\prg_new_conditional:Npnn \__zidx_has_prefix:Nnn #1#2#3 { p, T, F, TF }
+  {
+    \str_if_eq:eeTF
+      { \str_range:Nnn #1 { 1 } { #2 } } { #3 }
+      { \prg_return_true: } { \prg_return_false: }
+  }
+
+\prg_new_conditional:Npnn \__zidx_is_xref:N #1 { p, T, F, TF }
+  {
+    \bool_lazy_any:nTF
+      {
+        { \__zidx_has_prefix_p:Nnn #1 { 4 } { see\c_left_brace_str } }
+        { \__zidx_has_prefix_p:Nnn #1 { 5 } { zsee\c_left_brace_str } }
+        { \__zidx_has_prefix_p:Nnn #1 { 8 } { seealso\c_left_brace_str } }
+        { \__zidx_has_prefix_p:Nnn #1 { 9 } { zseealso\c_left_brace_str } }
+      }
+      { \prg_return_true: } { \prg_return_false: }
+  }
+
+\cs_new_protected:Npn \__zidx_extract_range:
+  {
+    \str_clear:N \l__zidx_range_str
+    \str_if_empty:NF \l__zidx_encap_str
+      {
+        \str_case:en { \str_head:N \l__zidx_encap_str }
+          {
+            { ( }
+              {
+                \str_set:Nn \l__zidx_range_str { ( }
+                \str_set:Ne \l__zidx_encap_str
+                  { \str_tail:N \l__zidx_encap_str }
+              }
+            { ) }
+              {
+                \str_set:Nn \l__zidx_range_str { ) }
+                \str_set:Ne \l__zidx_encap_str
+                  { \str_tail:N \l__zidx_encap_str }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zidx_build_plain_encap:
+  {
+    \bool_if:NTF \l__zidx_hyperlink_bool
+      {
+        \str_set:Ne \l__zidx_final_str
+          { \l__zidx_body_str | \l__zidx_range_str zidxhyperpage }
+      }
+      {
+        \str_if_empty:NTF \l__zidx_range_str
+          { \str_set_eq:NN \l__zidx_final_str \l__zidx_body_str }
+          {
+            \str_set:Ne \l__zidx_final_str
+              { \l__zidx_body_str | \l__zidx_range_str }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zidx_build_fn_encap:
+  {
+    \str_case:VnF \l__zidx_fnmode_tl
+      {
+        { mark }
+          {
+            \str_set:Ne \l__zidx_final_str
+              {
+                \l__zidx_body_str | \l__zidx_range_str
+                \bool_if:NTF \l__zidx_hyperlink_bool
+                  { zidxhypernote } { zidxnote }
+              }
+          }
+        { number }
+          {
+            \str_set:Ne \l__zidx_final_str
+              {
+                \l__zidx_body_str | \l__zidx_range_str
+                \bool_if:NTF \l__zidx_hyperlink_bool
+                  { zidxhypernotenum } { zidxnotenum }
+                \c_left_brace_str \thefootnote \c_right_brace_str
+              }
+          }
+      }
+      { \__zidx_build_plain_encap: }
+  }
+
+\cs_new_protected:Npn \__zidx_build_custom_encap:
+  {
+    \bool_if:NTF \l__zidx_hyperlink_bool
+      {
+        \str_set:Ne \l__zidx_final_str
+          {
+            \l__zidx_body_str | \l__zidx_range_str
+            zidxhyperencap
+            \c_left_brace_str \l__zidx_encap_str \c_right_brace_str
+          }
+      }
+      {
+        \str_set:Ne \l__zidx_final_str
+          { \l__zidx_body_str | \l__zidx_range_str \l__zidx_encap_str }
+      }
+  }
+
+\cs_new_protected:Npn \__zidx_build_final_entry:
+  {
+    \__zidx_split_encap:N \l__zidx_raw_str
+    \__zidx_is_xref:NTF \l__zidx_encap_str
+      {
+        \str_set:Ne \l__zidx_final_str
+          { \l__zidx_body_str | \l__zidx_encap_str }
+      }
+      {
+        \__zidx_extract_range:
+        \str_if_empty:NTF \l__zidx_encap_str
+          {
+            \bool_if:NTF \l__zidx_in_footnote_bool
+              { \__zidx_build_fn_encap: }
+              { \__zidx_build_plain_encap: }
+          }
+          { \__zidx_build_custom_encap: }
+      }
+  }
+
+\cs_new_protected:Npn \__zidx_show_mark:nn #1#2
+  {
+    \bool_lazy_all:nT
+      {
+        { \str_if_eq_p:ee { \__zidx_cfg:n { show-marks } } { true } }
+        { ! \l__zidx_in_footnote_bool }
+        { ! \mode_if_inner_p: }
+        { ! \mode_if_math_p: }
+      }
+      {
+        \dim_set:Nn \l__zidx_mark_wd_dim
+          { \dim_compare:nNnTF { \marginparwidth } > { 0pt }
+              { \marginparwidth } { 2cm } }
+        \zparnote
+          [
+            width = \l__zidx_mark_wd_dim,
+            align = left,
+            style = { \normalfont \ttfamily \scriptsize },
+          ]
+          {
+            \color { \zcolor_use:n { index/mark } }
+            \str_if_eq:nnF { #1 } { default } { [ #1 ] ~ } #2
+          }
+      }
+  }
+\cs_generate_variant:Nn \__zidx_show_mark:nn { VV }
+
+\cs_new_protected:Npn \zindex_write:nn #1#2
+  {
+    \__zidx_normalize_name:n { #1 }
+    \zindex_if_exist:VTF \l__zidx_name_tl
+      {
+        \__zidx_load_cfg:V \l__zidx_name_tl
+        \__zidx_open_stream:V \l__zidx_name_tl
+        \bool_set:Nn \l__zidx_hyperlink_bool
+          { \str_if_eq_p:ee { \__zidx_cfg:n { hyperlink } } { true } }
+        \tl_set:Ne \l__zidx_fnmode_tl { \__zidx_cfg:n { footnote-mode } }
+        \str_set:Ne \l__zidx_raw_str { \tl_to_str:n { #2 } }
+        \__zidx_build_final_entry:
+        \iow_shipout:ce { g__zidx_iow_\l__zidx_name_tl }
+          {
+            \token_to_str:N \indexentry
+            \c_left_brace_str \l__zidx_final_str \c_right_brace_str
+            \c_left_brace_str \thepage \c_right_brace_str
+          }
+        \__zidx_show_mark:VV \l__zidx_name_tl \l__zidx_raw_str
+      }
+      { \zlog_warn:nnV { index } { undefined-index } \l__zidx_name_tl }
+  }
+
+\cs_new_protected:Npn \__zidx_hyper_single:n #1
+  {
+    \cs_if_exist:NTF \hyperpage
+      { \hyperpage { #1 } } { #1 }
+  }
+
+\cs_new_protected:Npn \__zidx_hyper_item:n #1
+  {
+    \seq_set_split:Nnn \l__zidx_range_seq { -- } { #1 }
+    \int_compare:nNnTF { \seq_count:N \l__zidx_range_seq } > { 1 }
+      {
+        \seq_map_indexed_inline:Nn \l__zidx_range_seq
+          {
+            \int_compare:nNnT { ##1 } > { 1 } { -- }
+            \__zidx_hyper_single:n { ##2 }
+          }
+      }
+      { \__zidx_hyper_single:n { #1 } }
+  }
+
+\cs_new_protected:Npn \zidxhyperpage #1
+  {
+    \seq_set_split:Nnn \l__zidx_pages_seq { , } { #1 }
+    \seq_map_indexed_inline:Nn \l__zidx_pages_seq
+      {
+        \int_compare:nNnT { ##1 } > { 1 } { , ~ }
+        \__zidx_hyper_item:n { ##2 }
+      }
+  }
+
+\cs_new_protected:Npn \zidxhyperencap #1#2
+  { \use:c { #1 } { \zidxhyperpage { #2 } } }
+
+\cs_new_protected:Npn \__zidx_fn_mark:
+  {
+    \tl_if_blank:VTF \l__zidx_fn_style_tl
+      { n } { \l__zidx_fn_style_tl { n } }
+  }
+
+\cs_new_protected:Npn \zidxnote #1 { #1 \__zidx_fn_mark: }
+\cs_new_protected:Npn \zidxhypernote #1
+  { \zidxhyperpage { #1 } \__zidx_fn_mark: }
+\cs_new_protected:Npn \zidxnotenum #1#2
+  { #2 \__zidx_fn_mark: \l__zidx_fn_sep_tl #1 }
+\cs_new_protected:Npn \zidxhypernotenum #1#2
+  { \zidxhyperpage { #2 } \__zidx_fn_mark: \l__zidx_fn_sep_tl #1 }
+
+\NewDocumentCommand \zsee { m m }
+  { \emph { \zlang_get:n { index-see } } ~ #1 }
+
+\NewDocumentCommand \zseealso { m m }
+  { \emph { \zlang_get:n { index-seealso } } ~ #1 }
+
+\NewDocumentCommand \zindex { s O{default} m }
+  {
+    \IfBooleanTF { #1 }
+      { #3 \zindex_write:nn { #2 } { #3 } }
+      { \@bsphack \zindex_write:nn { #2 } { #3 } \@esphack }
+  }

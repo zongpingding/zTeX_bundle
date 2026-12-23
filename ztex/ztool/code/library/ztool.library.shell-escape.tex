@@ -1,35 +1,35 @@
-%% 
-%% This is file `ztool.library.shell-escape.tex'.
-%% This file is based on the original source code with modifications.
-%% The original disclaimer reads as follows:
-%%
-%%
-%% This is file `l3sys-shell.sty',
-%% generated with the docstrip utility.
-%%
-%% The original source files were:
-%%
-%% l3sys-shell.dtx  (with options: `package')
-%% 
-%% Copyright (C) 2018,2019 The LaTeX3 Project
-%% 
-%% It may be distributed and/or modified under the conditions of
-%% the LaTeX Project Public License (LPPL), either version 1.3c of
-%% this license or (at your option) any later version.  The latest
-%% version of this license is in the file:
-%% 
-%%    http://www.latex-project.org/lppl.txt
-%% 
-%% This file is part of the "l3experimental bundle" (The Work in LPPL)
-%% and all files in that bundle must be distributed together.
-%% 
-%% File: l3sys-shell.dtx
+%
+% This is file `ztool.library.shell-escape.tex'.
+% This file is based on the original source code with modifications.
+% The original disclaimer reads as follows:
+%
+%
+% This is file `l3sys-shell.sty',
+% generated with the docstrip utility.
+%
+% The original source files were:
+%
+% l3sys-shell.dtx  (with options: `package')
+%
+% Copyright (C) 2018,2019 The LaTeX3 Project
+%
+% It may be distributed and/or modified under the conditions of
+% the LaTeX Project Public License (LPPL), either version 1.3c of
+% this license or (at your option) any later version.  The latest
+% version of this license is in the file:
+%
+%    http://www.latex-project.org/lppl.txt
+%
+% This file is part of the "l3experimental bundle" (The Work in LPPL)
+% and all files in that bundle must be distributed together.
+%
+% File: l3sys-shell.dtx
 \ProvidesExplFile{ztool.library.shell-escape.tex}
   {2025/09/06}{1.0.1}
   {shell-escape~library~for~ztool}
 
 
-% ==> l3sys-shell tool
+% l3sys-shell tool
 % windows path handle
 \cs_new:Npn \ztool_sys_path_to_win:N #1 
   {
@@ -46,7 +46,7 @@
     \tl_if_empty:nF {#2}
       {
         \c_space_tl
-        \__sys_path_to_win:w #2 \q_stop
+        \ztool_sys_path_to_win:w #2 \q_stop
       }
   }
 \cs_new:Npn \ztool_sys_path_to_win:n #1
@@ -61,65 +61,65 @@
       { \sys_shell_now:n {#1} }
   }
 \cs_generate_variant:Nn \ztool_shell_escape:n {e}
-\cs_new_protected:Npe \ztool_shell_mkdir:n #1
+% These helpers accept literal paths. Use ztool_shell_escape:n for shell globs.
+\tl_new:N \l__ztool_shell_source_tl
+\tl_new:N \l__ztool_shell_target_tl
+\cs_new_protected:Npn \__ztool_shell_quote:nN #1#2
   {
-    \ztool_shell_escape:e {
-      \sys_if_platform_unix:T 
-        {mkdir~-p~\exp_not:N \tl_to_str:n {#1}}
-      \sys_if_platform_windows:T
-        {mkdir~ \exp_not:N \ztool_sys_path_to_win:n {#1}}
-    }
+    \tl_set:Ne #2 {\tl_to_str:n {#1}}
+    \sys_if_platform_unix:TF
+      {
+        \tl_replace_all:Nnn #2 {'} {'"'"'}
+        \tl_put_left:Nn #2 {'}
+        \tl_put_right:Nn #2 {'}
+      }
+      {
+        \tl_set:Ne #2 {\ztool_sys_path_to_win:n {#1}}
+        \tl_put_left:Nn #2 {"}
+        \tl_put_right:Nn #2 {"}
+      }
   }
-\cs_new_protected:Npe \ztool_shell_cp:nn #1#2
+\cs_new_protected:Npn \ztool_shell_mkdir:n #1
   {
-    \ztool_shell_escape:e {
-      \sys_if_platform_unix:T
-        {
-          cp~-f~ \exp_not:N \tl_to_str:n {#1} ~
-            \exp_not:N \tl_to_str:n {#2}
-        }
-      \sys_if_platform_windows:T
-        {% can NOT use wildcards in CMD
-          copy~/y~ \exp_not:N \ztool_sys_path_to_win:n {#1} ~
-            \exp_not:N \ztool_sys_path_to_win:n {#2}
-        }
-    }
+    \__ztool_shell_quote:nN {#1}\l__ztool_shell_source_tl
+    \ztool_shell_escape:e
+      {\sys_if_platform_unix:TF
+        {mkdir~-p~--~\l__ztool_shell_source_tl}
+        {mkdir~\l__ztool_shell_source_tl}}
   }
-\cs_new_protected:Npe \ztool_shell_mv:nn #1#2
+\cs_new_protected:Npn \ztool_shell_cp:nn #1#2
   {
-    \ztool_shell_escape:e {
-      \sys_if_platform_unix:T
-        {
-          mv~ \exp_not:N \tl_to_str:n {#1} ~
-            \exp_not:N \tl_to_str:n {#2}
-        }
-      \sys_if_platform_windows:T
-        {
-          copy~/y~ \exp_not:N \ztool_sys_path_to_win:n {#1} ~
-            \exp_not:N \ztool_sys_path_to_win:n {#2}
-            \token_to_str:N & \token_to_str:N &
-            del~/f~/q~\exp_not:N \ztool_sys_path_to_win:n {#1}
-        }
-    }
+    \__ztool_shell_quote:nN {#1}\l__ztool_shell_source_tl
+    \__ztool_shell_quote:nN {#2}\l__ztool_shell_target_tl
+    \ztool_shell_escape:e
+      {\sys_if_platform_unix:TF
+        {cp~-f~--~\l__ztool_shell_source_tl \c_space_tl \l__ztool_shell_target_tl}
+        {copy~/y~\l__ztool_shell_source_tl \c_space_tl \l__ztool_shell_target_tl}}
   }
-\cs_new_protected:Npe \ztool_shell_rm:n #1
+\cs_new_protected:Npn \ztool_shell_mv:nn #1#2
   {
-    \ztool_shell_escape:e {
-      \sys_if_platform_unix:T
-        { rm~-f~ \exp_not:N \tl_to_str:n {#1}  }
-      \sys_if_platform_windows:T
-        { del~/f~/q~ \exp_not:N \ztool_sys_path_to_win:n {#1} }
-    }
+    \__ztool_shell_quote:nN {#1}\l__ztool_shell_source_tl
+    \__ztool_shell_quote:nN {#2}\l__ztool_shell_target_tl
+    \ztool_shell_escape:e
+      {\sys_if_platform_unix:TF
+        {mv~--~\l__ztool_shell_source_tl \c_space_tl \l__ztool_shell_target_tl}
+        {move~/y~\l__ztool_shell_source_tl \c_space_tl \l__ztool_shell_target_tl}}
   }
-\cs_new_protected:Npe \ztool_shell_rmdir:n #1
+\cs_new_protected:Npn \ztool_shell_rm:n #1
   {
-    \ztool_shell_mkdir:n {#1}
-    \ztool_shell_escape:e {
-      \sys_if_platform_unix:T
-        { rm~-rf~ \exp_not:N \tl_to_str:n {#1} }
-      \sys_if_platform_windows:T
-        { rmdir~/s~/q~ \exp_not:N \ztool_sys_path_to_win:n {#1} }
-    }
+    \__ztool_shell_quote:nN {#1}\l__ztool_shell_source_tl
+    \ztool_shell_escape:e
+      {\sys_if_platform_unix:TF
+        {rm~-f~--~\l__ztool_shell_source_tl}
+        {del~/f~/q~\l__ztool_shell_source_tl}}
+  }
+\cs_new_protected:Npn \ztool_shell_rmdir:n #1
+  {
+    \__ztool_shell_quote:nN {#1}\l__ztool_shell_source_tl
+    \ztool_shell_escape:e
+      {\sys_if_platform_unix:TF
+        {rm~-rf~--~\l__ztool_shell_source_tl}
+        {rmdir~/s~/q~\l__ztool_shell_source_tl}}
   }
 \tl_new:N \l__ztool_shell_tmp_tl
 \cs_new_protected:Npe \ztool_get_shell_pwd:N #1
@@ -164,6 +164,6 @@
 \cs_generate_variant:Nn \ztool_shell_cp:nn { ee, ne, en }
 \cs_generate_variant:Nn \ztool_shell_mv:nn { ee, ne, en }
 \cs_generate_variant:Nn \ztool_shell_rm:n { e, f, o }
-\cs_generate_variant:Nn \ztool_shell_rmdir:nn { e, f, o }
+\cs_generate_variant:Nn \ztool_shell_rmdir:n { e, f, o }
 \cs_generate_variant:Nn \ztool_get_shell_pwd:N {c}
 \cs_generate_variant:Nn \ztool_shell_split_ls:nN {nc}

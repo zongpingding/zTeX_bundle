@@ -1,0 +1,41 @@
+% Original prose and vector drawing, moved from the former details demos.
+\newcommand\MarginParagraph{\FancyText
+  {文字与插图不必永远待在互不相交的方框里。图片可以从边注栏进入正文，让几行文字向内避让；当图片结束以后，段落又回到完整的行宽。这样的变化需要清楚的起点、稳定的间距和自然的阅读顺序。}
+  {Text and illustration need not remain in separate rectangles. An image can enter the text from the margin, asking several lines to give it room. Below the image the paragraph returns to its full measure. This variation needs a clear starting point, a consistent interval, and a natural reading order.}}
+\newcommand\QuietParagraph{\FancyText
+  {网格的作用不是让每一页看起来相同，而是让不同对象之间的关系可以辨认。正文拥有连续的节奏，辅助信息保持较低的音量。边注不应抢夺正文，图片也不应让一个本来流动的段落变成不可分页的整块。}
+  {A grid makes relationships recognizable without requiring every page to look the same. The prose has a continuous rhythm and the supporting information speaks more quietly. Notes should leave the main argument in view, and an illustration should leave the paragraph free to continue after it.}}
+\newcommand\CoverDrawing{%
+  \begin{tikzpicture}[x=1mm,y=1mm]
+    \fill[black!7] (0,0) rectangle (42,61);
+    \draw[black!35,line width=.3pt] (3,3) rectangle (39,58);
+    \node[align=center,text width=34mm,font=\normalfont\rmfamily\small]
+      at (21,46) {\FancyText{页面的秩序}{THE QUIET\\PAGE}};
+    \draw[black!40,line width=.3pt] (8,35)--(34,35);
+    \foreach \x in {9,15,21,27,33}
+      \draw[black!22,line width=.3pt] (\x,13)--(\x,29);
+    \draw[black!45,line width=.5pt] (9,13)--(33,29);
+    \node[font=\normalfont\rmfamily\scriptsize] at (21,7) {\FancyText{原创版式示意}{A STUDY IN FORM}};
+  \end{tikzpicture}}
+\newcommand\DetailPage[1]{%
+  \section*{#1}
+  \FancyText{本页展示外侧边注以及从第四行开始的矩形图片绕排。}{This page combines an outer note with a rectangular illustration starting on the fourth line.}%
+  \zfancynote[\FancyText{阅读提示}{Reading note}]{\FancyText{左页的边注靠右对齐，右页靠左对齐，朝向正文。}{On facing pages each note aligns towards its neighbouring text.}}\par
+  \begin{zfancywrap}[start-line=4]{\CoverDrawing}
+    \MarginParagraph\QuietParagraph\MarginParagraph\QuietParagraph
+  \end{zfancywrap}
+  \FancyText{图片结束后，下面的文字重新使用完整的正文宽度。这个段落不再保留图片的缩进。}{The following paragraph uses the full text measure again. Its indentation is independent of the illustration above.}\par
+  \zcaption{figure}{\FancyText{原创书封示意与连续正文；图片向外侧伸出，文字按实际媒体高度恢复行宽。}{An original cover study beside continuous prose. The full measure returns below the actual image height.}}
+}
+\zsetupfancychap{subtitle={\FancyText{页面中的辅助声音}{SUPPORTING VOICES}},
+ lcontent={},rcontent={},saying={},sayauthor={}}
+\chapter{\FancyText{边注与图片环绕}{Notes and Wrapped Images}}
+\DetailPage{\FancyText{边注、图像与段落}{Notes, images, and paragraphs}}
+\clearpage
+\DetailPage{\FancyText{同一规则，另一侧页面}{One rule on the facing page}}
+\clearpage
+\section{\FancyText{选择留白的重心}{Choosing the balance of space}}
+\FancyText{上下最小间距与额外留白分别设置。以下选用靠上分配，但仍为图片上下各保留四点间距；改成 center 就会均分余量。}{Minimum clearance and extra space have separate controls. This example puts extra space below the image while keeping at least four points above and below. Select center to divide the surplus equally.}
+\begin{zfancywrap}[side=right,start-line=3,vgap=4pt,vbalance=top]{\CoverDrawing}
+\MarginParagraph\QuietParagraph\MarginParagraph\QuietParagraph
+\end{zfancywrap}

@@ -1,0 +1,162 @@
+% This is file 'ztex.page-records.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { page } { records }
+  { 2026/11/20 } { Output~page~records }
+\prop_new:N \g__zpage_record_snapshot_prop
+\prop_new:N \g__zpage_first_prop
+\prop_new:N \g__zpage_last_prop
+\prop_new:N \g__zpage_cover_prop
+\bool_new:N \g__zpage_cover_bool
+\bool_new:N \g__zpage_cover_once_bool
+\tl_new:N \l__zpage_record_data_tl
+\tl_new:N \l__zpage_record_key_tl
+\tl_new:N \l__zpage_record_label_tl
+\tl_new:N \g__zpage_output_target_tl
+\zlog_define:nnn { page } { page-reserved }{Page~record~'#1'~is~reserved.}
+\hook_new_with_args:nn {ztex/page/output/prepare}{2}
+\hook_new_with_args:nn {ztex/page/output/commit}{2}
+\hook_new:n {ztex/page/cover/begin}
+\hook_new:n {ztex/page/cover/end}
+
+\cs_new_protected:Npn \zpage_record:n #1
+  {
+    \tl_set:Ne \l__zpage_record_key_tl {#1}
+    \clist_if_in:NVTF \c__zpage_reserved_clist \l__zpage_record_key_tl
+      {\zlog_fatal:nnV { page } { page-reserved }\l__zpage_record_key_tl}
+      {\property_record:ee {\__zref_key:nn {page}{\l__zpage_record_key_tl}}
+        {ztexref/page-label,ztexref/page-number,ztexref/absolute-page,ztexref/page-target}
+       \protected@write\@auxout{}
+         {\token_to_str:N \ztexRefSeen {page}{\l__zpage_record_key_tl}}}
+  }
+\clist_const:Nn \c__zpage_reserved_clist {first,last,cover}
+\cs_new:Npn \zpage_value:nnn #1#2#3
+  {\zref_value:nenn {page}{#1}{#2}{#3}}
+\NewDocumentCommand \zpagerecord {m}
+  {\@bsphack\zpage_record:n {#1}\@esphack}
+\NewExpandableDocumentCommand \zpagevalue {O{??} mm}
+  {\zpage_value:nnn {#2}{#3}{#1}}
+\NewExpandableDocumentCommand \zpageifrecordedTF {mmm}
+  {\zref_if_recorded:neTF {page}{#1}{#2}{#3}}
+\NewExpandableDocumentCommand \zpageifoddTF {mmm}
+  {\int_if_odd:nTF
+    {\zpage_value:nnn {#1}{page-number}{\int_use:N \c@page}}{#2}{#3}}
+\NewDocumentCommand \zpagelink {mm}
+  {\zref_if_recorded:neTF {page}{#1}
+    {\zref_link:en {\zpage_value:nnn {#1}{page-target}{}}{#2}}
+    {\zlog_warn:nnn { ref } { ref-missing }{page/#1}#2}}
+\NewDocumentCommand \zpagerecordref {s m}
+  {\IfBooleanTF{#1}
+    {\zpage_value:nnn {#2}{page-label}{??}}
+    {\zpagelink{#2}{\zpage_value:nnn {#2}{page-label}{??}}}}
+
+\cs_new_protected:Npn \zpage_cover_begin:
+  {
+    \bool_gset_true:N \g__zpage_cover_bool
+    \bool_gset_false:N \g__zpage_cover_once_bool
+    \hook_use:n {ztex/page/cover/begin}
+  }
+\cs_new_protected:Npn \zpage_cover_end:
+  {
+    \bool_gset_false:N \g__zpage_cover_bool
+    \hook_use:n {ztex/page/cover/end}
+  }
+\cs_new_protected:Npn \zpage_cleardoublepage_blank:
+  {
+    \clearpage
+    \legacy_if:nT { @twoside }
+      {
+        \int_if_odd:nF { \c@page }
+          {
+            \group_begin:
+              \zpdf_page_anchor_set:n { false }
+              \thispagestyle { empty }
+              \hbox_to_zero:n { }
+              \newpage
+            \group_end:
+          }
+      }
+  }
+\cs_new_protected:Npn \zpage_cover_page:n #1
+  {
+    \legacy_if:nTF { @openright }
+      { \zpage_cleardoublepage_blank: } { \clearpage }
+    \zpage_cover_begin:
+    \group_begin:
+      \zpdf_page_anchor_set:n { false }
+      \thispagestyle { empty }
+      #1
+      \legacy_if:nTF { @openright }
+        { \zpage_cleardoublepage_blank: } { \clearpage }
+    \group_end:
+    \zpage_cover_end:
+    \setcounter { page } { 1 }
+  }
+\AddToHook{cmd/@maketitle/before}[ztex/page-cover]
+  {\bool_if:NF \g__zpage_cover_bool
+    {\zpage_cover_begin:
+     \bool_gset_true:N \g__zpage_cover_once_bool}}
+
+\cs_new_protected:Npn \__zpage_record_prepare:
+  {
+    \tl_gclear:N \g__zpage_output_target_tl
+    \zref_links_active:T
+      {\tl_gset:Ne \g__zpage_output_target_tl
+        {ztex.page.\int_use:N \ReadonlyShipoutCounter}
+       \put(0,0){\zref_destination:e {\g__zpage_output_target_tl}}}
+    \zref_page_target_set:V \g__zpage_output_target_tl
+    \protected@edef \l__zpage_record_label_tl {\thepage}
+    \prop_gclear:N \g__zpage_record_snapshot_prop
+    \prop_gput:NnV \g__zpage_record_snapshot_prop
+      {page-label}\l__zpage_record_label_tl
+    \prop_gput:Nne \g__zpage_record_snapshot_prop
+      {page-number}{\int_use:N \c@page}
+    \prop_gput:Nne \g__zpage_record_snapshot_prop
+      {absolute-page}{\int_use:N \ReadonlyShipoutCounter}
+    \prop_gput:NnV \g__zpage_record_snapshot_prop
+      {page-target}\g__zpage_output_target_tl
+    \hook_use:nnw {ztex/page/output/prepare}{2}
+      {\int_use:N \ReadonlyShipoutCounter}\g__zpage_record_snapshot_prop
+  }
+\cs_new_protected:Npn \__zpage_record_commit:
+  {
+    \prop_if_empty:NT \g__zpage_first_prop
+      {\prop_gset_eq:NN \g__zpage_first_prop \g__zpage_record_snapshot_prop}
+    \prop_gset_eq:NN \g__zpage_last_prop \g__zpage_record_snapshot_prop
+    \bool_if:NT \g__zpage_cover_bool
+      {\prop_if_empty:NT \g__zpage_cover_prop
+        {\prop_gset_eq:NN \g__zpage_cover_prop \g__zpage_record_snapshot_prop}}
+    \hook_use:nnw {ztex/page/output/commit}{2}
+      {\int_use:N \ReadonlyShipoutCounter}\g__zpage_record_snapshot_prop
+    \bool_if:NT \g__zpage_cover_once_bool {\zpage_cover_end:}
+  }
+\AddToHook{shipout/foreground}[ztex/page-record]{\__zpage_record_prepare:}
+\AddToHook{shipout/after}[ztex/page-record]{\__zpage_record_commit:}
+
+\cs_new_protected:Npn \__zpage_record_save:nN #1#2
+  {\prop_if_empty:NF #2
+    {\tl_clear:N \l__zpage_record_data_tl
+     \prop_map_inline:Nn #2
+       {\tl_put_right:Nn \l__zpage_record_data_tl {{ztexref/##1}{##2}}}
+     \if@filesw
+       \iow_now:Ne \@auxout
+         {\token_to_str:N \ztexRefPageRecord {#1}
+           {\exp_not:V \l__zpage_record_data_tl}}
+       \iow_now:Nn \@auxout {\ztexRefSeen{page}{#1}}
+     \fi}}
+\AddToHook{enddocument/afterlastpage}[ztex/page-record]
+  {\__zpage_record_save:nN {first}\g__zpage_first_prop
+   \__zpage_record_save:nN {last}\g__zpage_last_prop
+   \__zpage_record_save:nN {cover}\g__zpage_cover_prop}

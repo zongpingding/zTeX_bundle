@@ -1,0 +1,100 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=160mm,paper-height=190mm,margin=20mm}
+\title{长脚注：颜色、字体与段落格式}
+\author{zTeX}
+\date{}
+\ExplSyntaxOn
+\NewDocumentCommand \FormatParagraphs {mmm}
+  {
+    \int_step_inline:nnn {#2}{#3}
+      {
+        [#1--##1]~The~same~pretypeset~paragraph~continues~with~its~own~font,
+        size,~line~spacing,~indentation~and~color.~Compare~the~first~line~of
+        each~new~page~with~the~preceding~page.~Inline~math~\(a^2+b^2=c^2\)
+        and~{\mdseries\upshape\ttfamily local~typewriter}~return~to~the~surrounding~style.
+        \label{format-demo:#1:##1}\par
+      }
+  }
+\NewDocumentCommand \PageFormatNote {}
+  {
+    \rmfamily\bfseries\itshape\small\color{blue!65!black}
+    \baselineskip=14pt \parskip=3pt \parindent=1em \leftskip=1em \rightskip=1em
+    \FormatParagraphs{outer}{1}{8}
+    {
+      \sffamily\mdseries\upshape\footnotesize\color{red!70!black}\raggedright
+      \baselineskip=12pt \parskip=2pt
+      \FormatParagraphs{inner}{9}{16}
+      {
+        \ttfamily\small\color{teal!80!black}
+        \baselineskip=15pt \leftskip=2em
+        \FormatParagraphs{deep}{17}{22}
+      }
+      \FormatParagraphs{inner-restored}{23}{28}
+    }
+    \FormatParagraphs{outer-restored}{29}{36}
+  }
+\NewDocumentCommand \FrameFormatNote {m}
+  {
+    \sffamily\bfseries\small\color{violet!75!black}
+    \baselineskip=13pt \parskip=3pt \parindent=1em
+    \FormatParagraphs{#1}{1}{6}
+    {
+      \rmfamily\mdseries\itshape\scriptsize\color{teal!80!black}
+      \baselineskip=11pt \leftskip=2em \rightskip=1em
+      \FormatParagraphs{#1-inner}{7}{14}
+    }
+    \FormatParagraphs{#1-restored}{15}{20}
+  }
+\ExplSyntaxOff
+\begin{document}
+\maketitle
+\section{页面长脚注：三层格式与恢复}
+下面的长脚注先使用蓝色、衬线粗斜体、小字号、14pt 行距及段首缩进。
+内部红色段落改为无衬线正体、12pt 行距及左对齐；更内层再改为青绿色等宽字体。
+两层分组结束后，分别恢复红色、蓝色的完整格式。
+
+请比较每个续页第一段，并检查行距、缩进、局部等宽文字与行内公式。
+正文和页眉页脚应保持正常格式。
+\begin{zframed}[footnote-placement=page,style=open,rule-color=blue!65!black]
+  这是普通黑色正文，带一条混合格式长脚注\footnote{\PageFormatNote}。
+  框结束后，脚注可以继续跨页。
+\end{zframed}
+这段框后正文保持原来的字体、字号和颜色。
+长脚注起始在第~\pageref{format-demo:outer:1}~页，
+最后恢复段在第~\pageref{format-demo:outer-restored:36}~页。
+\clearpage
+
+\section{普通脚注与整体内框}
+普通脚注应保持正常格式\footnote{Normal black footnote. No inherited bold,
+italic, typewriter, indentation or color from the preceding long note.}。
+\begin{zframed}[style=background,background=orange!5]
+  外框正文。
+  \begin{zframed}[footnote-placement=page,footnote-numbering=inherit,style=open]
+    整体内框的短脚注\footnote{\color{teal!80!black}\sffamily\bfseries
+      Formatted note from an indivisible inner frame.
+      {\rmfamily\mdseries\itshape A local italic phrase.}
+      The original sans serif bold style returns.}。
+  \end{zframed}
+  外框后续正文保持正常格式。
+\end{zframed}
+\clearpage
+
+\section{分片脚注：框内的相同交接规则}
+以下紫色无衬线粗体段落与内部青绿色衬线小号斜体段落均应在续片保留格式，
+内层结束后恢复原样。脚注正文结束时，后续内容恢复正常。
+\begin{zframed}[footnote-placement=fragment,style=open,rule-color=violet!75!black]
+  分片脚注的引注\footnote{\FrameFormatNote{fragment}}。
+\end{zframed}
+框后的普通正文。
+\clearpage
+
+\section{框尾脚注：连同框体切分}
+同一组格式也在默认 frame 模式检查；脚注随框体分片，但不重放原始内容。
+\clearpage
+\begin{zframed}[footnote-placement=frame,style=open,rule-color=violet!75!black]
+  默认框尾脚注的引注\footnote{\FrameFormatNote{tail}}。
+\end{zframed}
+所有长脚注之后，这段文字应为正常黑色正文。
+\end{document}

@@ -1,237 +1,439 @@
-\ProvidesExplFile{ztex.module.font.tex}
-  {2025/09/30}{\ztex@versi@n}
-  {font~module~for~ztex}
+% This is file 'ztex.module.font.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_module:nnn { font } { 2026/11/30 }
+  { Font~size~ladders,~selection,~and~CJK~spacing~helpers }
+\ztex_require_deps:n
+  {
+    module = { log },
+  }
+
+\str_new:N  \g__zfont_size_str
+\hook_new:n { ztex / font / size / after }
 
 
-%%%%%     font module for ztex     %%%%%
-\bool_if:NT \g__ztex_sysfont_cfg_bool 
+\zlog_define:nnn { font } { lang }
+  { Current~font~types~supported~are~'en',~'CJK',~and~'en/CJK'. }
+\zlog_define:nnn { font } { family }
+  { Valid~family~options~are~'main',~'sans',~and~'mono'. }
+
+% Native 10pt/11pt/12pt size ladders and math display skips (no size*.clo).
+\cs_new_protected:Npn \__zfont_def_size_math:Nnnnnnn #1#2#3#4#5#6#7
   {
-    \RequirePackage{fontspec}
+    \DeclareRobustCommand #1
+      {
+        \@setfontsize #1 { #2 } { #3 }
+        \skip_set:Nn \abovedisplayskip      { #4 }
+        \skip_set:Nn \abovedisplayshortskip { #5 }
+        \skip_set:Nn \belowdisplayshortskip { #6 }
+        \skip_set_eq:NN \belowdisplayskip \abovedisplayskip
+        #7
+      }
   }
-\cs_set_protected:Npn \ztex_font_set:n #1
+
+\cs_new_protected:Npn \__zfont_def_size_plain:Nnn #1#2#3
+  { \DeclareRobustCommand #1 { \@setfontsize #1 { #2 } { #3 } } }
+
+\cs_new_protected:Npn \__zfont_listi_small_cb: { }
+\cs_new_protected:Npn \__zfont_listi_foot_cb:  { }
+\cs_new_protected:Npn \zfont_register_listi_callbacks:NN #1#2
   {
-    \ztex_keys_set:nn { font }{#1}
+    \cs_gset_eq:NN \__zfont_listi_small_cb: #1
+    \cs_gset_eq:NN \__zfont_listi_foot_cb:  #2
   }
-\NewDocumentCommand{\zfontset}{m}
+\cs_new_protected:Npn \__zfont_sync_listi_normal:
+  { \cs_if_exist:NT \@listI { \let \@listi \@listI } }
+\cs_new_protected:Npn \__zfont_sync_listi_small:
+  { \let \@listi \__zfont_listi_small_cb: }
+\cs_new_protected:Npn \__zfont_sync_listi_foot:
+  { \let \@listi \__zfont_listi_foot_cb: }
+
+\cs_new_protected:Npn \__zfont_apply_size_ten:
   {
-    \ztex_font_set:n {#1}
+    \cs_gset:cpn { @ptsize } { 0 }
+    \__zfont_def_size_math:Nnnnnnn \normalsize \@xpt \@xiipt
+      { 10pt plus 2pt minus 5pt } { 0pt plus 3pt }
+      { 6pt plus 3pt minus 3pt } { \__zfont_sync_listi_normal: }
+    \__zfont_def_size_math:Nnnnnnn \small \@ixpt { 11 }
+      { 8.5pt plus 3pt minus 4pt } { 0pt plus 2pt }
+      { 4pt plus 2pt minus 2pt } { \__zfont_sync_listi_small: }
+    \__zfont_def_size_math:Nnnnnnn \footnotesize \@viiipt { 9.5 }
+      { 6pt plus 2pt minus 4pt } { 0pt plus 1pt }
+      { 3pt plus 1pt minus 2pt } { \__zfont_sync_listi_foot: }
+    \__zfont_def_size_plain:Nnn \scriptsize \@viipt   \@viiipt
+    \__zfont_def_size_plain:Nnn \tiny       \@vpt     \@vipt
+    \__zfont_def_size_plain:Nnn \large      \@xiipt   { 14 }
+    \__zfont_def_size_plain:Nnn \Large      \@xivpt   { 18 }
+    \__zfont_def_size_plain:Nnn \LARGE      \@xviipt  { 22 }
+    \__zfont_def_size_plain:Nnn \huge       \@xxpt    { 25 }
+    \__zfont_def_size_plain:Nnn \Huge       \@xxvpt   { 30 }
+    \dim_gset:Nn \topskip   { 10pt }
+    \dim_gset:Nn \parindent { \legacy_if:nTF { @twocolumn } { 1em } { 15pt } }
   }
-% reset text font to the default computer modern
-\NewDocumentCommand{\resetfont}{O{cm}}
+
+\cs_new_protected:Npn \__zfont_apply_size_eleven:
+  {
+    \cs_gset:cpn { @ptsize } { 1 }
+    \__zfont_def_size_math:Nnnnnnn \normalsize \@xipt { 13.6 }
+      { 11pt plus 3pt minus 6pt } { 0pt plus 3pt }
+      { 6.5pt plus 3.5pt minus 3pt } { \__zfont_sync_listi_normal: }
+    \__zfont_def_size_math:Nnnnnnn \small \@xpt \@xiipt
+      { 10pt plus 2pt minus 5pt } { 0pt plus 3pt }
+      { 6pt plus 3pt minus 3pt } { \__zfont_sync_listi_small: }
+    \__zfont_def_size_math:Nnnnnnn \footnotesize \@ixpt { 11 }
+      { 8pt plus 2pt minus 4pt } { 0pt plus 1pt }
+      { 4pt plus 2pt minus 2pt } { \__zfont_sync_listi_foot: }
+    \__zfont_def_size_plain:Nnn \scriptsize \@viiipt  { 9.5 }
+    \__zfont_def_size_plain:Nnn \tiny       \@vipt    \@viipt
+    \__zfont_def_size_plain:Nnn \large      \@xiipt   { 14 }
+    \__zfont_def_size_plain:Nnn \Large      \@xivpt   { 18 }
+    \__zfont_def_size_plain:Nnn \LARGE      \@xviipt  { 22 }
+    \__zfont_def_size_plain:Nnn \huge       \@xxpt    { 25 }
+    \__zfont_def_size_plain:Nnn \Huge       \@xxvpt   { 30 }
+    \dim_gset:Nn \topskip   { 11pt }
+    \dim_gset:Nn \parindent { \legacy_if:nTF { @twocolumn } { 1em } { 17pt } }
+  }
+
+\cs_new_protected:Npn \__zfont_apply_size_twelve:
+  {
+    \cs_gset:cpn { @ptsize } { 2 }
+    \__zfont_def_size_math:Nnnnnnn \normalsize \@xiipt { 14.5 }
+      { 12pt plus 3pt minus 7pt } { 0pt plus 3pt }
+      { 6.5pt plus 3.5pt minus 3pt } { \__zfont_sync_listi_normal: }
+    \__zfont_def_size_math:Nnnnnnn \small \@xipt { 13.6 }
+      { 11pt plus 3pt minus 6pt } { 0pt plus 3pt }
+      { 6.5pt plus 3.5pt minus 3pt } { \__zfont_sync_listi_small: }
+    \__zfont_def_size_math:Nnnnnnn \footnotesize \@xpt \@xiipt
+      { 10pt plus 2pt minus 5pt } { 0pt plus 3pt }
+      { 6pt plus 3pt minus 3pt } { \__zfont_sync_listi_foot: }
+    \__zfont_def_size_plain:Nnn \scriptsize \@viiipt  { 9.5 }
+    \__zfont_def_size_plain:Nnn \tiny       \@vipt    \@viipt
+    \__zfont_def_size_plain:Nnn \large      \@xivpt   { 18 }
+    \__zfont_def_size_plain:Nnn \Large      \@xviipt  { 22 }
+    \__zfont_def_size_plain:Nnn \LARGE      \@xxpt    { 25 }
+    \__zfont_def_size_plain:Nnn \huge       \@xxvpt   { 30 }
+    \__zfont_def_size_plain:Nnn \Huge       \@xxvpt   { 30 }
+    \dim_gset:Nn \topskip   { 12pt }
+    \dim_gset:Nn \parindent { \legacy_if:nTF { @twocolumn } { 1em } { 1.5em } }
+  }
+
+\cs_new_protected:Npn \__zfont_apply_size:n #1
+  {
+    \str_if_eq:VnF \g__zfont_size_str { #1 }
+      {
+        \str_case:nn { #1 }
+          {
+            { 10pt } { \__zfont_apply_size_ten: }
+            { 11pt } { \__zfont_apply_size_eleven: }
+            { 12pt } { \__zfont_apply_size_twelve: }
+          }
+        \cs_gset_eq:NN \@normalsize \normalsize
+        \dim_gset:Nn \maxdepth { .5\topskip }
+        \str_gset:Nn \g__zfont_size_str { #1 }
+        \normalsize
+        \hook_use:n { ztex / font / size / after }
+      }
+  }
+\cs_generate_variant:Nn \__zfont_apply_size:n { V }
+
+\cs_new_protected:Npn \__zfont_ensure_fontspec:
+  {
+    \@ifpackageloaded { fontspec } { }
+      {
+        \PassOptionsToPackage { quiet, no-math } { fontspec }
+        \RequirePackage { fontspec }
+      }
+  }
+
+\zlog_define:nnn { font } { unknown-preset }
+  {
+    Unknown~font~preset~'#1';~register~it~with~
+    \string\zfont_define_preset:nnn.~\msg_line_context:
+  }
+
+\prop_new:N \g__zfont_presets_prop
+\tl_new:N   \g__zfont_cjk_default_tl
+
+\cs_new_protected:Npn \zfont_define_preset:nnn #1#2#3
+  { \prop_gput:Nnn \g__zfont_presets_prop { #1 / #2 } { #3 } }
+
+\cs_new_protected:Npn \zfont_define_cjk_default:n #1
+  { \tl_gset:Nn \g__zfont_cjk_default_tl { #1 } }
+
+\cs_new_protected:Npn \__zfont_use_preset:nn #1#2
+  {
+    \prop_get:NnNTF \g__zfont_presets_prop { #1 / #2 } \l_tmpa_tl
+      { \tl_use:N \l_tmpa_tl }
+      { \zlog_warn:nnn { font } { unknown-preset } { #1 / #2 } }
+  }
+
+\ztex_keys_define:nn { font }
+  {
+    size            .choices:nn = { 10pt, 11pt, 12pt }
+      { \__zfont_apply_size:V \l_keys_choice_tl },
+    size            .initial:n  = { 12pt },
+    doc             .code:n     = { \__zfont_use_preset:nn { doc }  { #1 } },
+    text            .code:n     = { \__zfont_use_preset:nn { text } { #1 } },
+    math            .code:n     = { \__zfont_use_preset:nn { math } { #1 } },
+  }
+
+\NewDocumentCommand \zsetupfont { m }
+  { \ztex_keys_set:nn { font } { #1 } }
+\@onlypreamble \zsetupfont
+
+
+% Reset text font to default Computer Modern or Latin Modern.
+\NewDocumentCommand { \resetfont } { O{cm} }
   {
     \str_case:nnT { #1 }
       {
-        {cm}{
-          \renewcommand\rmdefault{cmr}
-          \renewcommand\sfdefault{cmss}
-          \renewcommand\ttdefault{cmtt}
-        }
-        {lm}{
-          \renewcommand\rmdefault{lmr}
-          \renewcommand\sfdefault{lmss}
-          \renewcommand\ttdefault{lmtt}
-        }
-      }{ \normalfont }
+        { cm }
+          {
+            \renewcommand \rmdefault { cmr }
+            \renewcommand \sfdefault { cmss }
+            \renewcommand \ttdefault { cmtt }
+          }
+        { lm }
+          {
+            \renewcommand \rmdefault { lmr }
+            \renewcommand \sfdefault { lmss }
+            \renewcommand \ttdefault { lmtt }
+          }
+      }
+      { \normalfont }
   }
 
+% Text symbol compatibility patch and CJK English-Chinese glue toggles.
 
-% ==> patches:
-% symbols:
-\DeclareMathSymbol{\blacktriangleright}{\mathrel}{AMSa}{"49}
-\cs_new:Nn \__ztex_text_symbol_patch: 
+\skip_if_exist:NF \ccwd
+  { \dim_new:N \ccwd \dim_set:Nn \ccwd { 1em } }
+\bool_new:N \g__zfont_cjk_backend_loaded_bool
+
+\zlog_define:nnn { font } { cjk-engine-unsupported }
   {
-    \let\oldtextbullet\textbullet
-    \DeclareTextFontCommand{\zslideCmsyOms}
-      {\fontfamily{cmsy}\fontencoding{OMS}\selectfont}
-    \DeclareRobustCommand{\textbullet}
-      {\zslideCmsyOms\oldtextbullet}
+    CJK~backend~requires~XeLaTeX~or~LuaLaTeX;~
+    current~engine~is~not~supported.~\msg_line_context:
   }
-% cancel CJKecglue(use it inside a group)
-% NOTE: default 'CJKecglue' is one space.
+
+\cs_new_protected:Nn \__zfont_cjk_cancel_ecglue: { }
+\cs_new_protected:Nn \__zfont_cjk_restore_ecglue: { }
+
+\cs_new_protected:Npn \__zfont_cjk_define_family:nnnn #1#2#3#4
+  {
+    \zfont_load_cjk_backend:
+    \bool_if:NT \g__zfont_cjk_backend_loaded_bool
+      { \__zfont_cjk_define_family:nnnn { #1 } { #2 } { #3 } { #4 } }
+  }
+\cs_new_protected:Npn \__zfont_cjk_select_family:n #1 { }
+\cs_new_protected:Npn \__zfont_cjk_set_mainfamily:nnn #1#2#3
+  {
+    \zfont_load_cjk_backend:
+    \bool_if:NT \g__zfont_cjk_backend_loaded_bool
+      { \__zfont_cjk_set_mainfamily:nnn { #1 } { #2 } { #3 } }
+  }
+\cs_generate_variant:Nn \__zfont_cjk_set_mainfamily:nnn { eee }
+
+\cs_new_protected:Nn \zfont_load_cjk_backend:
+  {
+    \bool_if:NF \g__zfont_cjk_backend_loaded_bool
+      {
+        \sys_if_engine_xetex:TF
+          {
+            \ztex_code_input:n { module/font/ztex.font-cjk-backend-xetex.tex }
+            \bool_gset_true:N \g__zfont_cjk_backend_loaded_bool
+            \tl_use:N \g__zfont_cjk_default_tl
+          }
+          {
+            \sys_if_engine_luatex:TF
+              {
+                \ztex_code_input:n { module/font/ztex.font-cjk-backend-luatex.tex }
+                \bool_gset_true:N \g__zfont_cjk_backend_loaded_bool
+                \tl_use:N \g__zfont_cjk_default_tl
+              }
+              { \zlog_error:nn { font } { cjk-engine-unsupported } }
+          }
+      }
+  }
+
 \cs_new_protected:Nn \zfont_cancel_CJKecglue:
   {
-    \str_if_eq:VnT \g__ztex_lang_str { cn }
-      {
-        \xeCJKsetup
-          {
-            CJKecglue = {\hskip 0pt plus 0.08\baselineskip}
-          }
-      }
+    \bool_if:NT \g__zfont_cjk_backend_loaded_bool
+      { \__zfont_cjk_cancel_ecglue: }
   }
+
 \cs_new_protected:Nn \zfont_restore_CJKecglue:
   {
-    \str_if_eq:VnT \g__ztex_lang_str { cn }
-      {
-        \xeCJKsetup
-          {
-            CJKecglue = { \tex_space:D }
-          }
-      }
+    \bool_if:NT \g__zfont_cjk_backend_loaded_bool
+      { \__zfont_cjk_restore_ecglue: }
   }
-\cs_new_protected:Npn \removeCJKecglue 
+
+\cs_new_protected:Npn \__zfont_cjk_set_familydefault:n #1 { }
+
+\cs_new_protected:Npn \zfont_cjk_set_familydefault:n #1
+  {
+    \bool_if:NT \g__zfont_cjk_backend_loaded_bool
+      { \__zfont_cjk_set_familydefault:n { #1 } }
+  }
+\cs_generate_variant:Nn \zfont_cjk_set_familydefault:n { V }
+
+\cs_new_protected:Npn \removeCJKecglue
   { \zfont_cancel_CJKecglue: }
-\cs_new_protected:Npn \restoreCJKecglue 
+\cs_new_protected:Npn \restoreCJKecglue
   { \zfont_restore_CJKecglue: }
 
-
-% ==> using system fonts
-%%%%%                 NOTE                  %%%%%
-% 1. MOST FONTS only have a limited set of FEATURES 
-% 2. MOST CJK fonts' features are not equal to western fonts.
+% System font family declaration via fontspec.
 \ztex_keys_define:nn { fontcfg / new }
   {
-    name     .tl_set:N  = \l__ztex_fontcfg_new_name_tl, % font name / file name
+    name     .tl_set:N  = \l__ztex_fontcfg_new_name_tl,
     path     .tl_set:N  = \l__ztex_fontcfg_new_path_tl,
     path     .initial:n = { },
-    feat     .meta:nn   = { ztex / fontcfg / new / feat }{#1},
-    feat / ext             .tl_set:N   = \l__ztex_fontcfg_new_ext_tl,
-    feat / Extension       .meta:n     = { feat / ext = #1 },
-    feat / ext             .initial:n  = {  }, % extension
-    feat / up              .tl_set:N   = \l__ztex_fontcfg_new_up_tl,
-    feat / UprightFont     .meta:n     = { feat / up = #1 },
-    feat / up              .initial:n  = { * }, % *-regular
-    feat / sl              .tl_set:N   = \l__ztex_fontcfg_new_sl_tl,
-    feat / SlantedFont     .meta:n     = { feat / sl = #1 },
-    feat / sl              .initial:n  = { * }, % *-slant
-    feat / sc              .tl_set:N   = \l__ztex_fontcfg_new_sc_tl,
-    feat / SmallCapsFont   .meta:n     = { feat / sc = #1 },
-    feat / sc              .initial:n  = { * }, % *-smallcaps
-    feat / bd              .tl_set:N   = \l__ztex_fontcfg_new_bd_tl,
-    feat / BoldFont        .meta:n     = { feat / bd = #1 },
-    feat / bd              .initial:n  = { * }, % *-bold 
-    feat / it              .tl_set:N   = \l__ztex_fontcfg_new_it_tl,
-    feat / ItalicFont      .meta:n     = { feat / it = #1 },
-    feat / it              .initial:n  = { * }, % *-italic
-    feat / bdit            .tl_set:N   = \l__ztex_fontcfg_new_bdit_tl,
-    feat / BoldItalicFont  .meta:n     = { feat / bdit = #1 },
-    feat / bdit            .initial:n  = { * }, % *-bolditalic
-    feat / bdsl            .tl_set:N   = \l__ztex_fontcfg_new_bdsl_tl,
-    feat / BoldSlantedFont .meta:n     = { feat / bdsl = #1 },
-    feat / bdsl            .initial:n  = { * }, % *-boldslant
-    feat / other           .tl_set:N   = \l__ztex_fontcfg_new_other_tl,
-    feat / other           .initial:n  = {  },  % other fontspec config
+    feat     .meta:nn   = { ztex / fontcfg / new / feat } { #1 },
+    feat / ext             .tl_set:N  = \l__ztex_fontcfg_new_ext_tl,
+    feat / Extension       .meta:n    = { feat / ext = #1 },
+    feat / ext             .initial:n = { },
+    feat / up              .tl_set:N  = \l__ztex_fontcfg_new_up_tl,
+    feat / UprightFont     .meta:n    = { feat / up = #1 },
+    feat / up              .initial:n = { * },
+    feat / sl              .tl_set:N  = \l__ztex_fontcfg_new_sl_tl,
+    feat / SlantedFont     .meta:n    = { feat / sl = #1 },
+    feat / sl              .initial:n = { * },
+    feat / sc              .tl_set:N  = \l__ztex_fontcfg_new_sc_tl,
+    feat / SmallCapsFont   .meta:n    = { feat / sc = #1 },
+    feat / sc              .initial:n = { * },
+    feat / bd              .tl_set:N  = \l__ztex_fontcfg_new_bd_tl,
+    feat / BoldFont        .meta:n    = { feat / bd = #1 },
+    feat / bd              .initial:n = { * },
+    feat / it              .tl_set:N  = \l__ztex_fontcfg_new_it_tl,
+    feat / ItalicFont      .meta:n    = { feat / it = #1 },
+    feat / it              .initial:n = { * },
+    feat / bdit            .tl_set:N  = \l__ztex_fontcfg_new_bdit_tl,
+    feat / BoldItalicFont  .meta:n    = { feat / bdit = #1 },
+    feat / bdit            .initial:n = { * },
+    feat / bdsl            .tl_set:N  = \l__ztex_fontcfg_new_bdsl_tl,
+    feat / BoldSlantedFont .meta:n    = { feat / bdsl = #1 },
+    feat / bdsl            .initial:n = { * },
+    feat / other           .tl_set:N  = \l__ztex_fontcfg_new_other_tl,
+    feat / other           .initial:n = { },
   }
 
-\ztex_msg_set:nn { fontcfg / lang }
-  { Current~font~type~supported~are:'en',~'CJK'. }
-\cs_set:Npn \__ztex_fontcfg_newfamily_copy:nnnnn #1#2#3#4#5 
-  {% #1:font cmd; #2:font file path(format 'Path=xxx,'); 
-   % #3:font file name; #4:font feat;  #5:en/CJK
-    \str_case:nnF {#5}
+\cs_set_protected:Npn \__ztex_fontcfg_newfamily_copy:nnnnn #1#2#3#4#5
+  {
+    \str_case:nnF { #5 }
       {
-        {en}{
-          \exp_args:Nc \setfontfamily{zfont@#1}{#3}[#2 #4]
-          \exp_args:Nc \NewDocumentCommand { #1 }{}
-            {
-              \use:c {zfont@#1}
-            }
-        }
-        {CJK}{
-          \setCJKfamilyfont{zfont@#1}{#3}[#2 #4]
-          \exp_args:Nc \NewDocumentCommand { #1 }{}
-            {
-              \CJKfamily{zfont@#1}
-            }
-        }
-        {en/CJK}{
-          \setCJKfamilyfont{zfont@#1}{#3}[#2 #4]
-          \exp_args:Nc \setfontfamily{zfont@#1}{#3}[#2 #4]
-          \exp_args:Nc \NewDocumentCommand { #1 }{}
-            {
-              \use:c {zfont@#1}
-              \CJKfamily{zfont@#1}
-            }
-        }
-      }{
-        \ztex_msg_error:n { fontcfg / new }
+        { en }
+          {
+            \exp_args:Nc \setfontfamily { zfont@#1 } { #3 } [ #2 #4 ]
+            \exp_args:Nc \DeclareDocumentCommand { #1 } { }
+              { \use:c { zfont@#1 } }
+          }
+        { CJK }
+          {
+            \__zfont_cjk_define_family:nnnn { #1 } { #2 } { #3 } { #4 }
+            \exp_args:Nc \DeclareDocumentCommand { #1 } { }
+              { \__zfont_cjk_select_family:n { #1 } }
+          }
+        { en/CJK }
+          {
+            \__zfont_cjk_define_family:nnnn { #1 } { #2 } { #3 } { #4 }
+            \exp_args:Nc \setfontfamily { zfont@#1 } { #3 } [ #2 #4 ]
+            \exp_args:Nc \DeclareDocumentCommand { #1 } { }
+              {
+                \use:c { zfont@#1 }
+                \__zfont_cjk_select_family:n { #1 }
+              }
+          }
       }
+      { \zlog_error:nn { font } { lang } }
   }
-\cs_generate_variant:Nn \__ztex_fontcfg_newfamily_copy:nnnnn 
-  { ooooo, eeeee }
+\cs_generate_variant:Nn \__ztex_fontcfg_newfamily_copy:nnnnn { ooooo, eeeee }
+
 \cs_new_protected:Npn \__ztex_sysfont_new:nnn #1#2#3
-  {% #1:en/cn; #2:cmd; #3:key-value(font cfg args)
-    \ztex_keys_set:nn { fontcfg / new } {#3}
-    \__ztex_fontcfg_newfamily_copy:eeeee 
+  {
+    \ztex_keys_set:nn { fontcfg / new } { #3 }
+    \__ztex_fontcfg_newfamily_copy:eeeee
       { #2 }
       {
-        \tl_if_empty:NF \l__ztex_fontcfg_new_path_tl 
-          { Path=\l__ztex_fontcfg_new_path_tl, }
+        \tl_if_empty:NF \l__ztex_fontcfg_new_path_tl
+          { Path = \l__ztex_fontcfg_new_path_tl, }
       }
       { \l__ztex_fontcfg_new_name_tl }
       {
         \tl_if_empty:NF \l__ztex_fontcfg_new_ext_tl
-          { Extension   = \l__ztex_fontcfg_new_ext_tl, }
-        UprightFont = \l__ztex_fontcfg_new_up_tl,
-        BoldFont    = \l__ztex_fontcfg_new_bd_tl,
-        ItalicFont  = \l__ztex_fontcfg_new_it_tl,
-        SlantedFont = \l__ztex_fontcfg_new_sl_tl,
+          { Extension = \l__ztex_fontcfg_new_ext_tl, }
+        UprightFont     = \l__ztex_fontcfg_new_up_tl,
+        BoldFont        = \l__ztex_fontcfg_new_bd_tl,
+        ItalicFont      = \l__ztex_fontcfg_new_it_tl,
+        SlantedFont     = \l__ztex_fontcfg_new_sl_tl,
         SmallCapsFont   = \l__ztex_fontcfg_new_sc_tl,
         BoldItalicFont  = \l__ztex_fontcfg_new_bdit_tl,
         BoldSlantedFont = \l__ztex_fontcfg_new_bdsl_tl,
-        \l__ztex_fontcfg_new_other_tl % other fontspec config
-      }{ #1 }
-    % Reset key value, '\cs{group_end:}' conflict with '\cs{newfontfamily}',
-    % See also: https://tex.stackexchange.com/q/729765/294585.
+        \l__ztex_fontcfg_new_other_tl
+      }
+      { #1 }
     \ztex_keys_set:nn { fontcfg / new }
       {
-        path = ,
-        feat / ext  = ,
-        feat / up   = *, 
-        feat / bd   = *,
-        feat / it   = *,
-        feat / sl   = *,
-        feat / sc   = *,
-        feat / bdsl = *,
-        feat / bdit = *,
-        feat / other = ,
+        path = , feat / ext = , feat / up = *, feat / bd = *,
+        feat / it = *, feat / sl = *, feat / sc = *,
+        feat / bdsl = *, feat / bdit = *, feat / other = ,
       }
   }
-\bool_if:NTF \g__ztex_sysfont_cfg_bool
-  {
-    \__ztex_sysfont_new:nnn {en}{cinzel}
-      {
-        name = Cinzel-Regular.ttf,
-        feat / bd   = Cinzel-Bold,
-        feat / it   = ParsiMatn-Italic,
-      }
-  }{ \def\cinzel{\relax} }
-\NewDocumentCommand{\zfontfamilynew}{O{en/CJK}mm}
-  {
-    \__ztex_sysfont_new:nnn 
-      { #1 }
-      { \cs_to_str:N #2 }
-      { #3 }
-  }
 
+\NewDocumentCommand { \zdefinefontfamily } { O{en/CJK} m m }
+  { \__ztex_sysfont_new:nnn { #1 } { \cs_to_str:N #2 } { #3 } }
 
-% set document main fontfamily
-\NewDocumentCommand{\zfontfamilyset}{O{en}m}
+\NewDocumentCommand { \zsetupfontfamily } { O{en} m }
   {
     \clist_map_inline:nn { #1 }
       {
         \keyval_parse:nnn
           { \use_none:n }
-          { \__ztex_fontcfg_setfamily_aux:nnn {##1} }
+          { \__ztex_fontcfg_setfamily_aux:nnn { ##1 } }
           { #2 }
       }
   }
-\ztex_msg_set:nn { fontcfg / family }
-  { Valid~family~options~are:'main',~'sans'~and~'mono'. }
-\cs_set:Npn \__ztex_fontcfg_setfamily_aux:nnn #1#2#3
-  {% #1:lang, #2:family, #3:{font}{font features}
-    \tl_if_in:nnF {en, CJK}{#1}
-      { \ztex_msg_error:n { fontcfg / lang } }
-    \tl_if_in:nnF {main, sans, mono}{#2}
-      { \ztex_msg_error:n { fontcfg / family } }
-    \ltx_main_fontfamily_set:eee
-      { \str_case:nn {#1}{{en}{}{CJK}{CJK}} #2 }
-      { \use_i:nn #3  }
-      { \use_ii:nn #3 }
-  }
-\cs_new_protected:Npn \ltx_main_fontfamily_set:nnn #1#2#3
+
+\cs_new_protected:Npn \__ztex_fontcfg_check_family:n #1
   {
-    \cs:w set #1 font\cs_end:
-      { #2 }[ #3 ]
+    \str_case:nnF { #1 }
+      {
+        { main } { }
+        { sans } { }
+        { mono } { }
+      }
+      { \zlog_error:nn { font } { family } }
   }
-\cs_generate_variant:Nn \ltx_main_fontfamily_set:nnn
-  { eee }
+
+\cs_new_protected:Npn \__ztex_fontcfg_setfamily_aux:nnn #1#2#3
+  {
+    \__ztex_fontcfg_check_family:n { #2 }
+    \str_case:nnF { #1 }
+      {
+        { en }
+          {
+            \ltx_main_fontfamily_set:eee
+              { #2 } { \use_i:nn #3 } { \use_ii:nn #3 }
+          }
+        { CJK }
+          {
+            \__zfont_cjk_set_mainfamily:eee
+              { #2 } { \use_i:nn #3 } { \use_ii:nn #3 }
+          }
+      }
+      { \zlog_error:nn { font } { lang } }
+  }
+
+\cs_new_protected:Npn \ltx_main_fontfamily_set:nnn #1#2#3
+  { \cs:w set #1 font \cs_end: { #2 } [ #3 ] }
+\cs_generate_variant:Nn \ltx_main_fontfamily_set:nnn { eee }

@@ -1,0 +1,218 @@
+% This is file 'ztex.page-styles.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { page } { styles }
+  { 2026/11/16 } { Native~paired~page~styles }
+\prop_new_linked:N \g__zpage_styles_prop
+\prop_new_linked:N \l__zpage_style_record_prop
+\prop_new_linked:N \l__zpage_native_prop
+\int_new:N \g__zpage_style_int
+\tl_new:N \l__zpage_style_name_tl
+\tl_new:N \l__zpage_style_id_tl
+\tl_new:N \l__zpage_style_plain_tl
+\tl_new:N \l__zpage_style_requested_tl
+\bool_new:N \l__zpage_style_valid_bool
+\bool_new:N \l__zpage_native_bool
+\bool_new:N \l__zpage_style_building_bool
+\zlog_define:nnn { page } { page-style-name }
+  {Invalid~or~occupied~native~page-style~name~'#1'.~Spaces~and~commas~are~not~allowed.}
+\zlog_define:nnn { page } { page-style-missing }
+  {Unknown~native~page~style~'#1'.}
+\zlog_define:nnn { page } { page-style-busy }
+  {Native~page~styles~cannot~change~while~a~page~or~layer~is~being~rendered.}
+\zlog_define:nnn { page } { page-style-key }
+  {Unknown~native~page-style~key~'#1'.}
+\cs_new_protected:Npn \__zpage_style_name:n #1
+  {\tl_set:Ne \l__zpage_style_name_tl {#1}
+   \tl_trim_spaces:N \l__zpage_style_name_tl
+   \tl_set:Ne \l__zpage_style_name_tl {\tl_to_str:V \l__zpage_style_name_tl}}
+\prg_new_protected_conditional:Npnn \__zpage_style_mutable: {TF}
+  {\bool_if:nTF {\l__zpage_style_building_bool || \zlayer_if_rendering_p:}
+    {\zlog_error:nn { page } { page-style-busy }\prg_return_false:}{\prg_return_true:}}
+\cs_new_protected:Npn \__zpage_style_put:nn #1#2
+  {\prop_put:Nnn \l__zpage_style_record_prop {#1}{#2}}
+\clist_map_inline:nn
+  {inner-head,center-head,outer-head,inner-foot,center-foot,outer-foot,
+   head-format,foot-format,head-inner-width,head-center-width,head-outer-width,
+   foot-inner-width,foot-center-width,foot-outer-width,head-gap,foot-gap,
+   head-extend-inner,head-extend-outer,foot-extend-inner,foot-extend-outer,
+   foot-height,foot-depth,head-rule-width,head-rule-gap,head-rule-color,
+   foot-rule-width,foot-rule-gap,foot-rule-color,layers}
+  {\ztex_keys_define:nn { page/style }{#1 .code:n=\__zpage_style_put:nn {#1}{##1}}}
+\ztex_keys_define:nn { page/style }
+  {unknown .code:n = {\bool_set_false:N \l__zpage_style_valid_bool
+    \zlog_error:nnV { page } { page-style-key }\l_keys_key_str}}
+\cs_new_protected:Npn \__zpage_style_defaults:
+  {
+    \prop_clear:N \l__zpage_style_record_prop
+    \keys_set:nn {ztex/page/style}
+      {inner-head={},center-head={},outer-head={},inner-foot={},center-foot={},outer-foot={},
+       head-format=\small,foot-format=\small,
+       head-inner-width=auto,head-center-width=auto,head-outer-width=fill,
+       foot-inner-width=auto,foot-center-width=auto,foot-outer-width=fill,
+       head-gap=1em,foot-gap=1em,head-extend-inner=0pt,head-extend-outer=0pt,
+       foot-extend-inner=0pt,foot-extend-outer=0pt,foot-height=auto,foot-depth=auto,
+       head-rule-width=0pt,head-rule-gap=3pt,head-rule-color=black,
+       foot-rule-width=0pt,foot-rule-gap=3pt,foot-rule-color=black,layers={}}
+  }
+\cs_new_protected:Npn \__zpage_style_check_name:n #1
+  {
+    \__zpage_style_name:n {#1}
+    \tl_if_empty:VT \l__zpage_style_name_tl {\bool_set_false:N \l__zpage_style_valid_bool}
+    \tl_if_in:VnT \l__zpage_style_name_tl {,}{\bool_set_false:N \l__zpage_style_valid_bool}
+    \tl_if_in:VnT \l__zpage_style_name_tl {~}{\bool_set_false:N \l__zpage_style_valid_bool}
+    \cs_if_exist:cT {ps@\l__zpage_style_name_tl}{\bool_set_false:N \l__zpage_style_valid_bool}
+    \bool_if:NF \l__zpage_style_valid_bool
+      {\zlog_error:nnV { page } { page-style-name }\l__zpage_style_name_tl}
+  }
+\cs_new_protected:Npn \__zpage_style_activate:
+  {\let\@mkboth\markboth
+   \cs_set_protected:Npn \@oddhead {\__zpage_style_output:n {header}}
+   \cs_set_eq:NN \@evenhead\@oddhead
+   \cs_set_protected:Npn \@oddfoot {\__zpage_style_output:n {footer}}
+   \cs_set_eq:NN \@evenfoot\@oddfoot}
+\cs_new_protected:Npn \__zpage_style_register:nn #1#2
+  {
+    \int_gincr:N \g__zpage_style_int
+    \tl_set:Ne \l__zpage_style_id_tl {\int_use:N \g__zpage_style_int}
+    \prop_new_linked:c {g__zpage_style_\l__zpage_style_id_tl _prop}
+    \prop_put:Nnn \l__zpage_style_record_prop {plain}{#2}
+    \prop_put:NnV \l__zpage_style_record_prop {id}\l__zpage_style_id_tl
+    \prop_gset_eq:cN {g__zpage_style_\l__zpage_style_id_tl _prop}\l__zpage_style_record_prop
+    \prop_gput:NnV \g__zpage_styles_prop {#1}\l__zpage_style_id_tl
+    \cs_gset_protected:cpn {ps@#1}{\__zpage_style_activate:}
+    \exp_args:NV \__zpage_style_make_layers:n \l__zpage_style_id_tl
+  }
+\cs_new_protected:Npn \__zpage_style_plain_defaults:
+  {\clist_map_inline:nn {inner-head,center-head,outer-head,inner-foot,center-foot,layers}
+     {\prop_put:Nnn \l__zpage_style_record_prop {##1}{}}
+   \prop_put:Nnn \l__zpage_style_record_prop {outer-foot}{\thepage}
+   \prop_put:Nnn \l__zpage_style_record_prop {head-rule-width}{0pt}
+   \prop_put:Nnn \l__zpage_style_record_prop {foot-rule-width}{0pt}}
+\cs_new_protected:Npn \zpage_style_new:nn #1#2
+  {
+    \__zpage_style_mutable:TF
+      {
+        \group_begin:
+        \bool_set_true:N \l__zpage_style_valid_bool
+        \__zpage_style_check_name:n {#1}
+        \tl_set_eq:NN \l__zpage_style_requested_tl\l__zpage_style_name_tl
+        \tl_set:Ne \l__zpage_style_plain_tl {plain.\l__zpage_style_name_tl}
+        \exp_args:NV \__zpage_style_check_name:n \l__zpage_style_plain_tl
+        \__zpage_style_defaults:
+        \keys_set:nn {ztex/page/style}{#2}
+        \bool_if:NT \l__zpage_style_valid_bool
+          {\exp_args:NVV \__zpage_style_register:nn
+             \l__zpage_style_requested_tl\l__zpage_style_plain_tl
+           \__zpage_style_plain_defaults:
+           \exp_args:NVV \__zpage_style_register:nn
+             \l__zpage_style_plain_tl\l__zpage_style_plain_tl}
+        \group_end:
+      }{}
+  }
+\cs_new_protected:Npn \zpage_style_set:nn #1#2
+  {
+    \__zpage_style_mutable:TF
+      {
+        \group_begin:
+        \__zpage_style_name:n {#1}
+        \prop_get:NVNTF \g__zpage_styles_prop\l__zpage_style_name_tl\l__zpage_style_id_tl
+          {\prop_set_eq:Nc \l__zpage_style_record_prop {g__zpage_style_\l__zpage_style_id_tl _prop}
+           \bool_set_true:N \l__zpage_style_valid_bool
+           \keys_set:nn {ztex/page/style}{#2}
+           \bool_if:NT \l__zpage_style_valid_bool
+             {\prop_gset_eq:cN {g__zpage_style_\l__zpage_style_id_tl _prop}\l__zpage_style_record_prop
+              \exp_args:NV \__zpage_style_update_layers:n \l__zpage_style_id_tl}}
+          {\zlog_error:nnV { page } { page-style-missing }\l__zpage_style_name_tl}
+        \group_end:
+      }{}
+  }
+\cs_new:Npn \zpage_style_value:nn #1#2
+  {\exp_args:Ne \__zpage_style_value:nn {\tl_to_str:e {\tl_trim_spaces:e {#1}}}{#2}}
+\cs_new:Npn \__zpage_style_value:nn #1#2
+  {\prop_if_in:NnTF \g__zpage_styles_prop {#1}
+    {\prop_item:cn {g__zpage_style_\prop_item:Nn \g__zpage_styles_prop {#1}_prop}{#2}}
+    {\msg_expandable_error:nnn {ztex}{page-style-missing}{#1}}}
+\cs_new_protected:Npn \zpage_style_copy:nn #1#2
+  {
+    \__zpage_style_mutable:TF
+      {
+        \group_begin:
+        \__zpage_style_name:n {#2}
+        \prop_get:NVNTF \g__zpage_styles_prop\l__zpage_style_name_tl\l__zpage_style_id_tl
+          {\tl_set_eq:NN \l__zpage_style_requested_tl\l__zpage_style_name_tl
+           \bool_set_true:N \l__zpage_style_valid_bool
+           \__zpage_style_check_name:n {#1}
+           \tl_set:Ne \l__zpage_style_plain_tl {plain.\l__zpage_style_name_tl}
+           \exp_args:NV \__zpage_style_copy_aux:nn \l__zpage_style_name_tl
+             {\l__zpage_style_requested_tl}}
+          {\zlog_error:nnV { page } { page-style-missing }\l__zpage_style_name_tl}
+        \group_end:
+      }{}
+  }
+\cs_new_protected:Npn \__zpage_style_copy_aux:nn #1#2
+  {
+    \exp_args:NV \__zpage_style_check_name:n \l__zpage_style_plain_tl
+    \bool_if:NT \l__zpage_style_valid_bool
+      {\prop_set_eq:Nc \l__zpage_style_record_prop
+         {g__zpage_style_\prop_item:Ne \g__zpage_styles_prop {#2}_prop}
+       \exp_args:NnV \__zpage_style_register:nn {#1}\l__zpage_style_plain_tl
+       \prop_set_eq:Nc \l__zpage_style_record_prop
+         {g__zpage_style_\prop_item:Ne \g__zpage_styles_prop {\zpage_style_value:nn {#2}{plain}}_prop}
+       \exp_args:NVV \__zpage_style_register:nn \l__zpage_style_plain_tl\l__zpage_style_plain_tl}
+  }
+% Resolve plain at the request, while the chosen native family is known.
+% No global alias to ps@plain is installed or left behind for legacy styles.
+\cs_new_protected:Npn \__zpage_style_resolve:nN #1#2
+  {
+    \tl_set:Ne #2{#1}
+    \tl_trim_spaces:N #2
+    \tl_set:Ne #2{\tl_to_str:V #2}
+    \str_if_eq:VnT #2{plain}
+      {\prop_if_in:NVT \g__zpage_styles_prop\l__zpage_style_tl
+        {\tl_set:Ne #2{\zpage_style_value:nn {\l__zpage_style_tl}{plain}}}}
+  }
+\NewDocumentCommand \zdefinepagestyle {m+m}{\zpage_style_new:nn {#1}{#2}}
+\NewDocumentCommand \zsetuppagestyle {sm+m}
+  {\IfBooleanT{#1}
+    {\exp_args:Ne \zpage_style_set:nn {\zpage_style_value:nn {#2}{plain}}{#3}}
+   \zpage_style_set:nn {#2}{#3}}
+\NewDocumentCommand \zpagestylecopy {mm}{\zpage_style_copy:nn {#1}{#2}}
+\NewExpandableDocumentCommand \zpagestylevalue {mm}{\zpage_style_value:nn {#1}{#2}}
+
+\ztex_code_input:n {module/page/ztex.page-fields.tex}
+
+
+% The navigation reads the actual output page. No field changes headheight.
+\tl_new:N \g__zpage_oneside_nav_tl
+\tl_gset:Nn \g__zpage_oneside_nav_tl { \__zpage_mark_range:n { ztex-left } }
+\cs_new_protected:Npn \zpage_set_oneside_nav:n #1
+  { \tl_gset:Nn \g__zpage_oneside_nav_tl { #1 } }
+\cs_new_protected:Npn \__zpage_default_navigation:
+  {
+    \if@twoside
+      \int_if_odd:nTF {\c@page}{\ztexrightmark}{\ztexleftmark}
+    \else
+      \tl_use:N \g__zpage_oneside_nav_tl
+    \fi
+  }
+\cs_new_protected:Npn \__zpage_mark_range:n #1
+  {\IfMarksEqualTF{#1}{first}{last}{\FirstMark{#1}}
+     {\FirstMark{#1}\;\(\Rightarrow\)\;\LastMark{#1}}}
+\zpage_style_new:nn {ztex-empty}{}
+\zpage_style_set:nn {plain.ztex-empty}{outer-foot={}}
+
+\NewDocumentCommand \zpageheadnav { } { \__zpage_default_navigation: }
+\NewDocumentCommand \zpagemarkrange { m } { \__zpage_mark_range:n { #1 } }

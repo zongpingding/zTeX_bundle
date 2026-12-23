@@ -1,0 +1,311 @@
+% This is file 'ztex.par-lettrine.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+
+\ztex_provide_submodule:nnnn { par } { lettrine } { 2026/12/07 }
+  { Native~triple-engine~drop-cap~(Lettrine)~support }
+
+% Native triple-engine (pdfTeX / XeTeX / LuaTeX) drop-cap (Lettrine) support.
+\zlog_define:nnn { par } { par-lettrine }
+  { Invalid~lettrine:~#1. }
+
+\NewHookWithArguments { ztex/par/lettrine/before } { 1 }
+\NewHookWithArguments { ztex/par/lettrine/after }  { 1 }
+
+\tl_new:N   \l__zpar_let_defaults_tl
+\int_new:N  \l__zpar_let_lines_int
+\int_new:N  \l__zpar_let_depth_int
+\fp_new:N   \l__zpar_let_lhang_fp
+\fp_new:N   \l__zpar_let_lraise_fp
+\fp_new:N   \l__zpar_let_oversize_fp
+\dim_new:N  \l__zpar_let_findent_dim
+\tl_new:N   \l__zpar_let_nindent_tl
+\dim_new:N  \l__zpar_let_nindent_dim
+\dim_new:N  \l__zpar_let_slope_dim
+\tl_new:N   \l__zpar_let_ante_tl
+\tl_new:N   \l__zpar_let_font_tl
+\tl_new:N   \l__zpar_let_color_tl
+\tl_new:N   \l__zpar_let_xcolor_tl
+\tl_new:N   \l__zpar_let_text_format_tl
+\bool_new:N \l__zpar_let_autoscale_bool
+\bool_new:N \l__zpar_let_guard_bool
+
+\box_new:N  \l__zpar_let_ref_box
+\box_new:N  \l__zpar_let_box
+\box_new:N  \l__zpar_let_ante_box
+\box_new:N  \l__zpar_let_out_box
+\dim_new:N  \l__zpar_let_cap_dim
+\dim_new:N  \l__zpar_let_target_ht_dim
+\dim_new:N  \l__zpar_let_drop_dim
+\dim_new:N  \l__zpar_let_wd_dim
+\dim_new:N  \l__zpar_let_dp_dim
+\dim_new:N  \l__zpar_let_indent_i_dim
+\dim_new:N  \l__zpar_let_indent_k_dim
+\dim_new:N  \l__zpar_let_line_wd_dim
+\int_new:N  \l__zpar_let_total_lines_int
+\tl_new:N   \l__zpar_let_shape_tl
+\bool_new:N \l__zpar_let_valid_bool
+
+\int_new:N  \g__zpar_let_guard_lines_int
+\dim_new:N  \g__zpar_let_guard_dp_dim
+\dim_new:N  \g__zpar_let_guard_bskip_dim
+
+\ztex_keys_define:nn { par/lettrine }
+  {
+    lines           .int_set:N  = \l__zpar_let_lines_int,
+    depth           .int_set:N  = \l__zpar_let_depth_int,
+    lhang           .fp_set:N   = \l__zpar_let_lhang_fp,
+    lraise          .fp_set:N   = \l__zpar_let_lraise_fp,
+    oversize        .fp_set:N   = \l__zpar_let_oversize_fp,
+    findent         .dim_set:N  = \l__zpar_let_findent_dim,
+    nindent         .tl_set:N   = \l__zpar_let_nindent_tl,
+    slope           .dim_set:N  = \l__zpar_let_slope_dim,
+    ante            .tl_set:N   = \l__zpar_let_ante_tl,
+    font            .tl_set:N   = \l__zpar_let_font_tl,
+    color           .tl_set:N   = \l__zpar_let_color_tl,
+    text-format     .tl_set:N   = \l__zpar_let_text_format_tl,
+    auto-scale      .bool_set:N = \l__zpar_let_autoscale_bool,
+    short-par-guard .bool_set:N = \l__zpar_let_guard_bool,
+  }
+
+\NewDocumentCommand \zsetuplettrine { m }
+  { \tl_put_right:Nn \l__zpar_let_defaults_tl { , #1 } }
+
+\cs_new_protected:Npn \__zpar_let_reset_defaults:
+  {
+    \int_set:Nn    \l__zpar_let_lines_int     { 2 }
+    \int_zero:N    \l__zpar_let_depth_int
+    \fp_zero:N     \l__zpar_let_lhang_fp
+    \fp_zero:N     \l__zpar_let_lraise_fp
+    \fp_zero:N     \l__zpar_let_oversize_fp
+    \dim_zero:N    \l__zpar_let_findent_dim
+    \tl_set:Nn     \l__zpar_let_nindent_tl    { auto }
+    \dim_zero:N    \l__zpar_let_slope_dim
+    \tl_clear:N    \l__zpar_let_ante_tl
+    \tl_set:Nn     \l__zpar_let_font_tl       { \normalfont \bfseries }
+    \tl_clear:N    \l__zpar_let_color_tl
+    \tl_set:Nn     \l__zpar_let_text_format_tl { auto }
+    \bool_set_true:N \l__zpar_let_autoscale_bool
+    \bool_set_true:N \l__zpar_let_guard_bool
+  }
+
+\cs_new_protected:Npn \__zpar_let_apply_color:
+  {
+    \tl_if_empty:NF \l__zpar_let_color_tl
+      {
+        \prop_get:NVNTF \g__zcolor_slot_xcolor_prop
+          \l__zpar_let_color_tl \l__zpar_let_xcolor_tl
+          { \exp_args:NV \color \l__zpar_let_xcolor_tl }
+          { \exp_args:NV \color \l__zpar_let_color_tl }
+      }
+  }
+
+\cs_new_protected:Npn \__zpar_let_measure_cap:
+  {
+    \hbox_set:Nn \l__zpar_let_ref_box { X }
+    \dim_set:Nn \l__zpar_let_cap_dim { \box_ht:N \l__zpar_let_ref_box }
+    \str_if_eq:VnT \g__ztex_lang_str { cn }
+      {
+        \dim_set:Nn \l__zpar_let_cap_dim
+          { \dim_max:nn { \l__zpar_let_cap_dim } { 0.88em } }
+      }
+  }
+
+\cs_new_protected:Npn \__zpar_let_resolve_nindent:
+  {
+    \str_if_eq:VnTF \l__zpar_let_nindent_tl { auto }
+      {
+        \str_if_eq:VnTF \g__ztex_lang_str { cn }
+          { \dim_set:Nn \l__zpar_let_nindent_dim { 0.25em } }
+          { \dim_set:Nn \l__zpar_let_nindent_dim { 0.5em } }
+      }
+      { \dim_set:Nn \l__zpar_let_nindent_dim { \l__zpar_let_nindent_tl } }
+  }
+
+\cs_new_protected:Npn \__zpar_let_typeset_lead:n #1
+  {
+    \tl_if_empty:nF { #1 }
+      {
+        \str_if_eq:VnTF \l__zpar_let_text_format_tl { auto }
+          {
+            \str_if_eq:VnTF \g__ztex_lang_str { cn }
+              { #1 }
+              { \group_begin: \scshape #1 \group_end: }
+          }
+          {
+            \tl_if_empty:NTF \l__zpar_let_text_format_tl
+              { #1 }
+              { \group_begin: \l__zpar_let_text_format_tl #1 \group_end: }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zpar_let_short_guard_hook:
+  {
+    \int_compare:nNnT { \tex_prevgraf:D } < { \g__zpar_let_guard_lines_int }
+      {
+        \vspace
+          {
+            \dim_eval:n
+              {
+                \g__zpar_let_guard_bskip_dim
+                * ( \g__zpar_let_guard_lines_int - \tex_prevgraf:D )
+                + \g__zpar_let_guard_dp_dim
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \zpar_lettrine:nnn #1#2#3
+  {
+    \mode_if_horizontal:T { \par }
+    \__zpar_id:n { lettrine }
+    \__zpar_let_reset_defaults:
+    \keys_set:nV { ztex/par/lettrine } \l__zpar_let_defaults_tl
+    \keys_set:nn { ztex/par/lettrine } { #1 }
+    \bool_set_true:N \l__zpar_let_valid_bool
+    \int_compare:nNnF { \l__zpar_let_lines_int } > { 0 }
+      {
+        \bool_set_false:N \l__zpar_let_valid_bool
+        \zlog_error:nnn { par } { par-lettrine } { lines~must~be~at~least~1 }
+      }
+    \int_compare:nNnF { \l__zpar_let_depth_int } > { -1 }
+      {
+        \bool_set_false:N \l__zpar_let_valid_bool
+        \zlog_error:nnn { par } { par-lettrine } { depth~must~be~non-negative }
+      }
+    \bool_if:NT \l__zpar_let_valid_bool
+      {
+        \__zpar_let_measure_cap:
+        \__zpar_let_resolve_nindent:
+        \dim_set:Nn \l__zpar_let_target_ht_dim
+          {
+            \fp_to_dim:n
+              {
+                (
+                  ( \l__zpar_let_lines_int - 1 ) * \dim_to_fp:n { \baselineskip }
+                  + \dim_to_fp:n { \l__zpar_let_cap_dim }
+                )
+                * ( 1 + \l__zpar_let_oversize_fp )
+              }
+          }
+        \bool_if:NTF \l__zpar_let_autoscale_bool
+          {
+            \hbox_set:Nn \l__zpar_let_box
+              {
+                \__zpar_let_apply_color:
+                \ztool_set_to_ht:nn { \l__zpar_let_target_ht_dim }
+                  { \l__zpar_let_font_tl #2 }
+              }
+          }
+          {
+            \hbox_set:Nn \l__zpar_let_box
+              { \__zpar_let_apply_color: \l__zpar_let_font_tl #2 }
+          }
+        \tl_if_empty:NTF \l__zpar_let_ante_tl
+          { \hbox_set:Nn \l__zpar_let_ante_box { } }
+          {
+            \hbox_set:Nn \l__zpar_let_ante_box
+              { \__zpar_let_apply_color: \l__zpar_let_ante_tl }
+          }
+        \dim_set:Nn \l__zpar_let_wd_dim { \box_wd:N \l__zpar_let_box }
+        \dim_set:Nn \l__zpar_let_dp_dim { \box_dp:N \l__zpar_let_box }
+        \dim_set:Nn \l__zpar_let_drop_dim
+          {
+            \fp_to_dim:n
+              {
+                ( \l__zpar_let_lines_int - 1 ) * \dim_to_fp:n { \baselineskip }
+                - \dim_to_fp:n { \l__zpar_let_target_ht_dim }
+                  * \l__zpar_let_lraise_fp
+              }
+          }
+        \dim_set:Nn \l__zpar_let_indent_i_dim
+          {
+            \fp_to_dim:n
+              {
+                \dim_to_fp:n { \l__zpar_let_wd_dim }
+                * ( 1 - \l__zpar_let_lhang_fp )
+              }
+            + \l__zpar_let_findent_dim
+          }
+        \int_set:Nn \l__zpar_let_total_lines_int
+          { \l__zpar_let_lines_int + \l__zpar_let_depth_int }
+        \tl_clear:N \l__zpar_let_shape_tl
+        \int_step_inline:nn { \l__zpar_let_total_lines_int }
+          {
+            \int_compare:nNnTF { ##1 } = { 1 }
+              { \dim_set_eq:NN \l__zpar_let_indent_k_dim \l__zpar_let_indent_i_dim }
+              {
+                \dim_set:Nn \l__zpar_let_indent_k_dim
+                  {
+                    \l__zpar_let_indent_i_dim
+                    + \l__zpar_let_nindent_dim
+                    + \l__zpar_let_slope_dim * ( ##1 - 2 )
+                  }
+              }
+            \dim_set:Nn \l__zpar_let_line_wd_dim
+              { \linewidth - \l__zpar_let_indent_k_dim }
+            \dim_compare:nNnF { \l__zpar_let_line_wd_dim } > { 0pt }
+              {
+                \bool_set_false:N \l__zpar_let_valid_bool
+                \zlog_error:nnn { par } { par-lettrine }
+                  { line~##1~has~no~positive~width }
+              }
+            \tl_put_right:Ne \l__zpar_let_shape_tl
+              {
+                \dim_eval:n { \@totalleftmargin + \l__zpar_let_indent_k_dim } ~
+                \dim_use:N \l__zpar_let_line_wd_dim ~
+              }
+          }
+        \bool_if:NT \l__zpar_let_valid_bool
+          {
+            \tl_put_right:Ne \l__zpar_let_shape_tl
+              {
+                \dim_eval:n { \@totalleftmargin } ~
+                \dim_eval:n { \linewidth } ~
+              }
+            \__zpar_hook:n { ztex/par/lettrine/before }
+            \hbox_set:Nn \l__zpar_let_out_box
+              {
+                \box_use_drop:N \l__zpar_let_ante_box
+                \box_move_down:nn { \l__zpar_let_drop_dim }
+                  { \box_use_drop:N \l__zpar_let_box }
+                \kern \l__zpar_let_findent_dim
+              }
+            \box_set_ht:Nn \l__zpar_let_out_box { 0pt }
+            \box_set_dp:Nn \l__zpar_let_out_box { 0pt }
+            \tex_parshape:D
+              \int_eval:n { \l__zpar_let_total_lines_int + 1 } ~
+              \l__zpar_let_shape_tl \scan_stop:
+            \bool_if:NT \l__zpar_let_guard_bool
+              {
+                \int_gset_eq:NN \g__zpar_let_guard_lines_int
+                  \l__zpar_let_total_lines_int
+                \dim_gset_eq:NN \g__zpar_let_guard_dp_dim
+                  \l__zpar_let_dp_dim
+                \dim_gset:Nn \g__zpar_let_guard_bskip_dim { \baselineskip }
+                \AddToHookNext { para/after }
+                  { \__zpar_let_short_guard_hook: }
+              }
+            \noindent
+            \llap { \box_use_drop:N \l__zpar_let_out_box }
+            \__zpar_let_typeset_lead:n { #3 }
+            \__zpar_hook:n { ztex/par/lettrine/after }
+          }
+      }
+  }
+
+\NewDocumentCommand \zlettrine { O{} m m }
+  { \zpar_lettrine:nnn { #1 } { #2 } { #3 } }

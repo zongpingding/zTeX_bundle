@@ -1,0 +1,71 @@
+\documentclass{zarticle}
+\zsetuppdf{hyper=true}
+\ztexloadlib{thm}
+\usepackage{refcount}
+\ztocenable[lom]
+\newcounter{boxresult}[section]
+\newsavebox\ReferenceSavedBox
+\newsavebox\ReferenceExportBox
+\ExplSyntaxOn
+\zref_type_new:nn {boxresult}
+  {name-en=result,plural-en=results,name-cn=结论,plural-cn=结论}
+\zref_counter_register:nn {boxresult}{parent=section}
+\cs_new_protected:Npn \ContainerCheck #1#2#3
+  {\str_if_eq:eeTF {#2}{#3}
+    {\typeout{CONTAINER-#1=PASS}}
+    {\typeout{CONTAINER-#1=FAIL}}}
+\ExplSyntaxOff
+\begin{document}
+\section{References in containers}
+\begin{zframed}[style=leftbar]
+  \refstepcounter{boxresult}\label{container:flow}
+  A regular frame result\footnote{A frame note\label{container:note}.}.
+  \par\begin{minipage}{.7\linewidth}
+    \refstepcounter{boxresult}\label{container:opaque}
+    An ordinary label travels with this opaque box.
+  \end{minipage}\par
+  \begin{zframeboxcapture}{reference:export}
+    \global\setbox\ReferenceExportBox=\vbox{\hsize=.7\linewidth
+      \refstepcounter{boxresult}\zframeboxlabel{container:export}
+      An explicitly exported box
+      \zframeboxfootnote{An exported note\label{container:export-note}.}\par}
+  \end{zframeboxcapture}
+  \zframeboxuse{reference:export}{\usebox\ReferenceExportBox}\par
+\end{zframed}
+\sbox\ReferenceSavedBox{\parbox{.7\linewidth}{%
+  \refstepcounter{boxresult}\label{container:saved}
+  This result was constructed on the preceding page.}}
+\clearpage
+\usebox\ReferenceSavedBox
+\zsetupthm{style=leftbar}
+\begin{theorem}[Framed theorem]\label{container:thm}
+  A framed theorem keeps its list destination and typed reference.
+\end{theorem}
+\zsetupthm{style=plain}
+\par\zref{container:flow,container:opaque,container:export,container:saved,container:thm}.
+\par\zpageref{container:flow,container:saved}.
+\ExplSyntaxOn
+\clist_map_inline:nn {flow,opaque,export,saved}
+  {\ContainerCheck{#1-type}
+     {\zref_value:nnnn{label}{container:#1}{type}{missing}}{boxresult}
+   \ContainerCheck{#1-page}
+     {\zref_value:nnnn{label}{container:#1}{page-number}{0}}
+     {\getpagerefnumber{container:#1}}}
+\clist_map_inline:nn {note,export-note}
+  {\ContainerCheck{#1-type}
+     {\zref_value:nnnn{label}{container:#1}{type}{missing}}{footnote}}
+\ContainerCheck{thm-type}
+  {\zref_value:nnnn{label}{container:thm}{type}{missing}}{theorem}
+\ContainerCheck{thm-target}
+  {\zref_value:nnnn{label}{container:thm}{object-target}{missing}}{theorem.1.1}
+\int_compare:nNnTF
+  {\zref_value:nnnn{label}{container:saved}{absolute-page}{0}}>
+  {\zref_value:nnnn{label}{container:flow}{absolute-page}{0}}
+  {\typeout{CONTAINER-saved-later=PASS}}
+  {\typeout{CONTAINER-saved-later=FAIL}}
+\AddToHook{enddocument/end}[example/container-lom]
+  {\iow_close:N \g_ztoc_lom_iow
+   \cs_set_protected:Npn \contentsline #1#2#3#4 {\typeout{CONTAINER-LOM=#4}}
+   \file_input:n {\jobname.lom}}
+\ExplSyntaxOff
+\end{document}

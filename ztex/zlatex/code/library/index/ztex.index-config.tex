@@ -1,0 +1,224 @@
+% This is file 'ztex.index-config.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_sublibrary:nnnn { index } { config } { 2026/12/09 }
+  { Index~registry~and~hierarchical~key-value~configuration }
+
+\prop_new:N \g__zidx_registry_prop
+\prop_new:N \l__zidx_default_prop
+\prop_new:N \l__zidx_stage_prop
+\prop_new:N \l__zidx_active_prop
+\tl_new:N \l__zidx_name_tl
+\tl_new:N \l__zidx_tmpa_tl
+\int_new:N \l__zidx_tmpa_int
+\dim_new:N \l__zidx_tmpa_dim
+
+\prop_set_from_keyval:Nn \l__zidx_default_prop
+  {
+    title           = ,
+    file            = ,
+    program         = makeindex,
+    options         = ,
+    mode            = auto,
+    after-index     = false,
+    columns         = 2,
+    columnsep       = 2em,
+    column-rule     = none,
+    columns-options = ,
+    clearpage       = auto,
+    level           = auto,
+    intoc           = true,
+    firstpagestyle  = plain,
+    headers         = auto,
+    hyperlink       = true,
+    bare            = false,
+    footnote-mode   = none,
+    footnote-style  = \textit,
+    footnote-num-sep = .\,,
+    show-marks      = false,
+    prologue        = ,
+    before          = ,
+    after           = ,
+  }
+
+\cs_new_protected:Npn \__zidx_stage_put:nn #1#2
+  { \prop_put:Nnn \l__zidx_stage_prop { #1 } { #2 } }
+
+\cs_new_protected:Npn \__zidx_stage_bool:nn #1#2
+  {
+    \str_case:nnF { #2 }
+      {
+        { true }  { \__zidx_stage_put:nn { #1 } { true } }
+        { false } { \__zidx_stage_put:nn { #1 } { false } }
+      }
+      { \zlog_error:nnn { index } { note } { Invalid~boolean~'#2'~for~#1 } }
+  }
+
+\cs_new_protected:Npn \__zidx_stage_int:nn #1#2
+  {
+    \int_set:Nn \l__zidx_tmpa_int { #2 }
+    \prop_put:NnV \l__zidx_stage_prop { #1 } \l__zidx_tmpa_int
+  }
+
+\cs_new_protected:Npn \__zidx_stage_dim:nn #1#2
+  {
+    \dim_set:Nn \l__zidx_tmpa_dim { #2 }
+    \prop_put:NnV \l__zidx_stage_prop { #1 } \l__zidx_tmpa_dim
+  }
+
+\ztex_keys_define:nn { index }
+  {
+    title .code:n = { \__zidx_stage_put:nn { title } { #1 } },
+    file  .code:n = { \__zidx_stage_put:nn { file } { #1 } },
+    program .choices:nn = { makeindex, upmendex, xindy, xindex }
+      { \__zidx_stage_put:nn { program } { #1 } },
+    options .code:n = { \__zidx_stage_put:nn { options } { #1 } },
+    mode .choices:nn = { auto, manual }
+      { \__zidx_stage_put:nn { mode } { #1 } },
+    after-index .default:n = { true },
+    after-index .code:n = { \__zidx_stage_bool:nn { after-index } { #1 } },
+    columns .code:n = { \__zidx_stage_int:nn { columns } { #1 } },
+    columnsep .code:n = { \__zidx_stage_dim:nn { columnsep } { #1 } },
+    column-rule .default:n = { solid },
+    column-rule .code:n = { \__zidx_stage_put:nn { column-rule } { #1 } },
+    columns-options .code:n =
+      { \__zidx_stage_put:nn { columns-options } { #1 } },
+    clearpage .choices:nn = { auto, clear, double, none }
+      { \__zidx_stage_put:nn { clearpage } { #1 } },
+    level .choices:nn = { auto, chapter, section, subsection, none }
+      { \__zidx_stage_put:nn { level } { #1 } },
+    intoc .default:n = { true },
+    intoc .code:n = { \__zidx_stage_bool:nn { intoc } { #1 } },
+    firstpagestyle .code:n =
+      { \__zidx_stage_put:nn { firstpagestyle } { #1 } },
+    headers .code:n = { \__zidx_stage_put:nn { headers } { #1 } },
+    hyperlink .default:n = { true },
+    hyperlink .code:n = { \__zidx_stage_bool:nn { hyperlink } { #1 } },
+    bare .default:n = { true },
+    bare .code:n = { \__zidx_stage_bool:nn { bare } { #1 } },
+    footnote-mode .choices:nn = { none, mark, number }
+      { \__zidx_stage_put:nn { footnote-mode } { #1 } },
+    footnote-style .code:n =
+      { \__zidx_stage_put:nn { footnote-style } { #1 } },
+    footnote-num-sep .code:n =
+      { \__zidx_stage_put:nn { footnote-num-sep } { #1 } },
+    show-marks .default:n = { true },
+    show-marks .code:n = { \__zidx_stage_bool:nn { show-marks } { #1 } },
+    prologue .code:n = { \__zidx_stage_put:nn { prologue } { #1 } },
+    before .code:n = { \__zidx_stage_put:nn { before } { #1 } },
+    after .code:n = { \__zidx_stage_put:nn { after } { #1 } },
+  }
+
+\cs_new_protected:Npn \__zidx_parse_kv:n #1
+  {
+    \prop_clear:N \l__zidx_stage_prop
+    \tl_if_blank:nF { #1 } { \keys_set:nn { ztex / index } { #1 } }
+  }
+
+\cs_new_protected:Npn \__zidx_merge_stage_into:N #1
+  {
+    \prop_map_inline:Nn \l__zidx_stage_prop
+      { \prop_put:Nnn #1 { ##1 } { ##2 } }
+  }
+
+\cs_new_protected:Npn \__zidx_gmerge_stage_into:c #1
+  {
+    \prop_map_inline:Nn \l__zidx_stage_prop
+      { \prop_gput:cnn { #1 } { ##1 } { ##2 } }
+  }
+
+\cs_new_protected:Npn \__zidx_normalize_name:n #1
+  {
+    \tl_set:Ne \l__zidx_name_tl { \tl_trim_spaces:n { #1 } }
+    \tl_if_empty:NT \l__zidx_name_tl
+      { \tl_set:Nn \l__zidx_name_tl { default } }
+  }
+
+\prg_new_conditional:Npnn \zindex_if_exist:n #1 { p, T, F, TF }
+  {
+    \prop_if_in:NnTF \g__zidx_registry_prop { #1 }
+      { \prg_return_true: } { \prg_return_false: }
+  }
+\prg_generate_conditional_variant:Nnn \zindex_if_exist:n { V }
+  { p, T, F, TF }
+
+\cs_new_protected:Npn \__zidx_ensure_file:n #1
+  {
+    \prop_get:cnNF { g__zidx_cfg_#1_prop } { file } \l__zidx_tmpa_tl
+      { \tl_clear:N \l__zidx_tmpa_tl }
+    \tl_if_blank:VT \l__zidx_tmpa_tl
+      {
+        \str_if_eq:nnTF { #1 } { default }
+          { \prop_gput:cnV { g__zidx_cfg_#1_prop } { file } \c_sys_jobname_str }
+          { \prop_gput:cnn { g__zidx_cfg_#1_prop } { file } { #1 } }
+      }
+  }
+\cs_generate_variant:Nn \__zidx_ensure_file:n { V }
+
+\cs_new_protected:Npn \zindex_define:nn #1#2
+  {
+    \__zidx_normalize_name:n { #1 }
+    \prop_if_exist:cF { g__zidx_cfg_\l__zidx_name_tl _prop }
+      { \prop_new:c { g__zidx_cfg_\l__zidx_name_tl _prop } }
+    \prop_gset_eq:cN { g__zidx_cfg_\l__zidx_name_tl _prop }
+      \l__zidx_default_prop
+    \__zidx_parse_kv:n { #2 }
+    \__zidx_gmerge_stage_into:c { g__zidx_cfg_\l__zidx_name_tl _prop }
+    \__zidx_ensure_file:V \l__zidx_name_tl
+    \prop_gput:NVn \g__zidx_registry_prop \l__zidx_name_tl { 1 }
+  }
+
+\cs_new_protected:Npn \zindex_setup:n #1
+  {
+    \__zidx_parse_kv:n { #1 }
+    \__zidx_merge_stage_into:N \l__zidx_default_prop
+  }
+
+\cs_new_protected:Npn \zindex_setup:nn #1#2
+  {
+    \__zidx_normalize_name:n { #1 }
+    \zindex_if_exist:VTF \l__zidx_name_tl
+      {
+        \__zidx_parse_kv:n { #2 }
+        \__zidx_gmerge_stage_into:c { g__zidx_cfg_\l__zidx_name_tl _prop }
+        \__zidx_ensure_file:V \l__zidx_name_tl
+      }
+      { \zlog_error:nnV { index } { undefined-index } \l__zidx_name_tl }
+  }
+
+\cs_new_protected:Npn \__zidx_load_cfg:n #1
+  { \prop_set_eq:Nc \l__zidx_active_prop { g__zidx_cfg_#1_prop } }
+\cs_generate_variant:Nn \__zidx_load_cfg:n { V }
+
+\cs_new:Npn \__zidx_cfg:n #1
+  { \prop_item:Nn \l__zidx_active_prop { #1 } }
+
+\cs_new_protected:Npn \__zidx_cfg_get:nN #1#2
+  {
+    \prop_get:NnNF \l__zidx_active_prop { #1 } #2
+      { \tl_clear:N #2 }
+  }
+
+
+\NewDocumentCommand \zdefineindex { m m }
+  { \zindex_define:nn { #1 } { #2 } }
+
+\NewDocumentCommand \zsetupindex { o m }
+  {
+    \IfNoValueTF { #1 }
+      { \zindex_setup:n { #2 } }
+      { \zindex_setup:nn { #1 } { #2 } }
+  }
+

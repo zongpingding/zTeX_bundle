@@ -1,0 +1,68 @@
+% Explicit experimental whole-page footnotes; use repository example builder.
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=170mm,paper-height=190mm,margin=18mm,head-height=16pt}
+\NewMarkClass{page-note-review}
+\ExplSyntaxOn
+\NewDocumentCommand\PageReviewMark{m}{\vadjust{\InsertMark{page-note-review}{#1}}}
+\NewDocumentCommand\PageReviewBody{m}
+  {\int_step_inline:nn{#1}{\noindent\PageReviewMark{正文~##1}
+    后续正文~##1：框仍从当前栏的可用余量开始；各栏共同给整页脚注让出高度。\par}}
+\NewDocumentCommand\PageReviewLongNote{}
+  {\color{blue}\sffamily
+   \label{mcf-note-start}
+   \int_step_inline:nn{36}
+     {\int_compare:nNnT{##1}={12}{\begingroup\color{red}\bfseries}
+      \int_compare:nNnT{##1}={24}{\endgroup}
+      \noindent 长脚注第~##1~段：这份注文使用整页正文宽度。
+      Long~notes~retain~their~original~font~and~colour~nodes.
+      \int_compare:nNnT{##1}={20}{\label{mcf-note-middle}}
+      \int_compare:nNnT{##1}={36}{\label{mcf-note-end}}
+      \par}}
+\ExplSyntaxOff
+\zdefinepagestyle{pagenotereview}{
+  head-format=\small,
+  foot-format=\scriptsize,
+  head-inner-width=.45\textwidth,
+  head-outer-width=fill,
+  head-rule-width=.4pt,
+  inner-head={通栏页下注},
+  outer-head={\FirstMark{page-note-review}\,--\,\LastMark{page-note-review}},
+  center-foot={\thepage}
+}
+\begin{document}
+\pagestyle{pagenotereview}
+\section*{两栏：整页共享脚注，长注跨页}
+框外前文、各栏正文和整页脚注应各自保持正常颜色与字体。
+下面两栏中的框应紧接所属栏的前文；脚注不再分散到每个栏底。
+\begin{zcolumns}[align=ragged]{2}
+\noindent\textbf{普通前文。}\PageReviewMark{普通前文}
+这里保留一段已有文字，以检查长框不会跳过当前栏余量。\par
+\begin{zframed}[footnote-placement=page,rule-color=teal,padding=4pt]
+\noindent\PageReviewMark{引注行}这条脚注需要跨页续排\footnote{\PageReviewLongNote}。
+\PageReviewBody{48}
+\begin{zframed}[footnote-placement=page,rule-color=orange]
+\noindent 不可拆内框中的注释\footnote{内框注释也使用整页宽度，与该原子内框所在页关联。}。
+\end{zframed}
+\end{zframed}
+\noindent\PageReviewMark{普通后文}\textbf{普通后文。}框线在上方结束，字体和颜色恢复。
+\end{zcolumns}
+\noindent 长脚注的开始、中段、末段分别位于第~\pageref{mcf-note-start}、
+\pageref{mcf-note-middle}、\pageref{mcf-note-end}~页，点击页码检查实际目标。
+\clearpage
+\section*{星号三栏与独立完整框}
+\begin{zcolumns*}[align=ragged]{3}
+\noindent\PageReviewMark{三栏前文}前文保留。\par\zcolumnbreak
+\begin{zframed}[footnote-placement=page,rule-color=teal]
+\noindent\PageReviewMark{三栏引注}三栏中的页注\footnote{这段注文仍属于整页，各栏共同扣除它的高度。
+它不会只放在第二栏下面，也不受 fragment 的 footnote-max-ratio 控制。}。
+\PageReviewBody{12}
+\end{zframed}
+\begin{zframed}[breakable=false,footnote-placement=page]
+\noindent\PageReviewMark{完整框}独立完整框\footnote{不可拆外框的通栏注释也随所属对象交接。}。
+\end{zframed}
+\noindent\PageReviewMark{三栏后文}三栏普通后文。
+\end{zcolumns*}
+\bigskip\noindent\PageReviewMark{返回单栏}返回单栏，普通脚注恢复原生行为\footnote{这是多栏环境之外的普通页面脚注。}。
+\end{document}

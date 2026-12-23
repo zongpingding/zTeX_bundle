@@ -1,0 +1,218 @@
+% This is file 'ztex.layout-backend-geometry.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { layout } { backend-geometry }
+  { 2026/11/16 } { Geometry~adapter~for~ztex~layout }
+\RequirePackage{geometry}
+\zlog_define:nnn { layout } { layout-backend }
+  {The~installed~geometry~backend~lacks~required~interface~'#1'.}
+\clist_map_inline:nn
+  {Gm@restore,Gm@restore@org,Gm@layoutwidth,Gm@layoutheight,Gm@layouthoffset,
+   Gm@layoutvoffset,Gm@bindingoffset,Gm@includeheadtrue,Gm@includefoottrue,
+   Gm@includemptrue,Gm@heightroundedtrue}
+  {\cs_if_exist:cF {#1}{\zlog_error:nnn { layout } { layout-backend }{#1}}}
+\iow_log:e {ztex~layout~backend:~\use:c {ver@geometry.sty};~private~adapter~checked.}
+
+% This file alone knows geometry keys, commands, or private registers.
+\prop_const_from_keyval:Nn \c__zlayout_backend_keys_prop
+  {
+    paper-width=paperwidth,paper-height=paperheight,
+    inner=inner,outer=outer,top=top,bottom=bottom,
+    text-width=textwidth,text-height=textheight,
+    head-height=headheight,head-sep=headsep,foot-skip=footskip,
+    margin-note-width=marginparwidth,margin-note-sep=marginparsep,
+    binding-offset=bindingoffset,column-sep=columnsep,
+    layout-width=layoutwidth,layout-height=layoutheight,
+    layout-x=layouthoffset,layout-y=layoutvoffset,
+    include-head=includehead,include-foot=includefoot,
+    include-margin=includemp,round-height=heightrounded
+  }
+\prop_const_from_keyval:Nn \c__zlayout_backend_lengths_prop
+  {
+    paper-width=paperwidth,paper-height=paperheight,
+    text-width=textwidth,text-height=textheight,
+    head-height=headheight,head-sep=headsep,foot-skip=footskip,
+    margin-note-width=marginparwidth,margin-note-sep=marginparsep,
+    column-sep=columnsep,column-width=columnwidth,
+    layout-width=Gm@layoutwidth,layout-height=Gm@layoutheight,
+    layout-x=Gm@layouthoffset,layout-y=Gm@layoutvoffset,
+    binding-offset=Gm@bindingoffset
+  }
+\tl_new:N \l__zlayout_backend_options_tl
+\tl_new:N \l__zlayout_backend_restore_tl
+\tl_new:N \l__zlayout_backend_original_tl
+\prop_new:N \l__zlayout_backend_request_prop
+\prop_new:N \l__zlayout_backend_output_flags_prop
+\dim_new:N \l__zlayout_backend_paper_width_dim
+\dim_new:N \l__zlayout_backend_paper_height_dim
+\skip_new:N \l__zlayout_backend_baseline_skip
+\skip_new:N \l__zlayout_backend_top_skip
+\cs_new_protected:Npn \__zlayout_backend_options:N #1
+  {
+    \tl_clear:N \l__zlayout_backend_options_tl
+    \prop_map_inline:Nn #1
+      {
+        \prop_if_in:NnT \c__zlayout_backend_keys_prop {##1}
+          {\tl_put_right:Ne \l__zlayout_backend_options_tl
+            {\prop_item:Nn \c__zlayout_backend_keys_prop {##1}={##2},}}
+      }
+    \prop_get:NnNT #1 {sides}\l__zlayout_value_tl
+      {\tl_put_right:Ne \l__zlayout_backend_options_tl
+        {twoside=\str_if_eq:VnTF \l__zlayout_value_tl {twoside}{true}{false},}}
+    \prop_get:NnNT #1 { columns } \l__zlayout_value_tl
+      {
+        \tl_put_right:Ne \l__zlayout_backend_options_tl
+          {
+            twocolumn =
+            \str_if_eq:VnTF \l__zlayout_value_tl { twocolumn }
+              { true } { false },
+          }
+      }
+  }
+\cs_new_protected:Npn \__zlayout_backend_setup:N #1
+  {
+    % A new text measure supersedes inherited margin constraints on its axis;
+    % a margin edit supersedes an inherited explicit measure. Otherwise a
+    % later ztex setup would silently lose to geometry's stale constraints.
+    \__zlayout_backend_axis:Nnnnn #1
+      {inner}{outer}{text-width}{h}
+    \__zlayout_backend_axis:Nnnnn #1
+      {top}{bottom}{text-height}{v}
+    \__zlayout_backend_options:N #1
+    \exp_args:NV \geometry \l__zlayout_backend_options_tl
+  }
+\cs_new_protected:Npn \__zlayout_backend_axis:Nnnnn #1#2#3#4#5
+  {
+    \prop_if_in:NnTF #1 {#4}
+      {
+        \prop_if_in:NnF #1 {#2}
+          {\cs_set_eq:cN {Gm@\str_if_eq:nnTF {#5}{h}{l}{t}margin}\tex_undefined:D}
+        \prop_if_in:NnF #1 {#3}
+          {\cs_set_eq:cN {Gm@\str_if_eq:nnTF {#5}{h}{r}{b}margin}\tex_undefined:D}
+      }
+      {
+        \bool_if:nT {\prop_if_in_p:Nn #1 {#2} || \prop_if_in_p:Nn #1 {#3}}
+          {
+            \clist_map_inline:nn {\str_if_eq:nnTF {#5}{h}{width}{height},
+              text\str_if_eq:nnTF {#5}{h}{width}{height},#5scale}
+              {\cs_set_eq:cN {Gm@##1}\tex_undefined:D}
+            \use:c {Gm@#5bodyfalse}
+          }
+      }
+  }
+\cs_new_protected:Npn \__zlayout_backend_change:N #1
+  {
+    \prop_clear:N \l__zlayout_backend_output_flags_prop
+    \clist_map_inline:nn {@twocolumn,@twoside,@mparswitch,@reversemargin}
+      {\prop_put:Nne \l__zlayout_backend_output_flags_prop {##1}
+        {\legacy_if:nTF {##1}{true}{false}}}
+    \prop_set_eq:NN \l__zlayout_backend_request_prop #1
+    \clist_map_inline:nn {paper-width,paper-height,orientation}
+      {\prop_remove:Nn \l__zlayout_backend_request_prop {##1}}
+    \__zlayout_backend_options:N \l__zlayout_backend_request_prop
+    \__zlayout_request_dimension:nnN {paper-width}{\paperwidth}\l__zlayout_backend_paper_width_dim
+    \__zlayout_request_dimension:nnN {paper-height}{\paperheight}\l__zlayout_backend_paper_height_dim
+    \skip_set_eq:NN \l__zlayout_backend_baseline_skip \baselineskip
+    \skip_set_eq:NN \l__zlayout_backend_top_skip \topskip
+    % Keep the caller's metrics during calculation as well as afterwards;
+    % otherwise heightrounded would use the class's original line spacing.
+    \tl_set:No \l__zlayout_backend_original_tl {\Gm@restore@org}
+    \cs_set_protected:Npn \Gm@restore@org
+      {
+        \tl_use:N \l__zlayout_backend_original_tl
+        % newgeometry restores the original paper before processing options.
+        % Install the transaction's size only after its clearpage, never while
+        % old pages or queued floats are still awaiting output.
+        \dim_set_eq:NN \paperwidth\l__zlayout_backend_paper_width_dim
+        \dim_set_eq:NN \paperheight\l__zlayout_backend_paper_height_dim
+        \__zlayout_backend_output_flags:
+        \skip_set_eq:NN \baselineskip \l__zlayout_backend_baseline_skip
+        \skip_set_eq:NN \topskip \l__zlayout_backend_top_skip
+      }
+    \exp_args:NV \newgeometry \l__zlayout_backend_options_tl
+    \cs_set_eq:NN \Gm@restore@org \l__zlayout_backend_original_tl
+    \skip_set_eq:NN \baselineskip \l__zlayout_backend_baseline_skip
+    \skip_set_eq:NN \topskip \l__zlayout_backend_top_skip
+  }
+\cs_new_protected:Npn \__zlayout_backend_output_flags:
+  {\prop_map_inline:Nn \l__zlayout_backend_output_flags_prop
+    {\use:c {##1##2}}}
+\cs_new_protected:Npn \__zlayout_backend_read:N #1
+  {
+    \prop_clear:N #1
+    \prop_map_inline:Nn \c__zlayout_backend_lengths_prop
+      {\prop_put:Nne #1 {##1}{\dim_use:c {##2}}}
+    \prop_put:Nne #1 {include-head}{\ifGm@includehead true\else false\fi}
+    \prop_put:Nne #1 {include-foot}{\ifGm@includefoot true\else false\fi}
+    \prop_put:Nne #1 {include-margin}{\ifGm@includemp true\else false\fi}
+    \prop_put:Nne #1 {round-height}{\ifGm@heightrounded true\else false\fi}
+    \prop_put:Nne #1 {sides}{\if@twoside two\else one\fi}
+    \prop_put:Nne #1 {columns}{\if@twocolumn 2\else 1\fi}
+  }
+\cs_new_protected:Npn \__zlayout_backend_save:n #1
+  {
+    % geometry 5.9 appends each snapshot to its shared restore macro. Isolate
+    % that scratch macro so nested saves do not grow quadratically; preserve
+    % the pre-existing backend state, and still use its public save interface.
+    \tl_set:No \l__zlayout_backend_restore_tl {\Gm@restore}
+    \cs_set:Npn \Gm@restore {}
+    \savegeometry{ztex-layout-#1}
+    \cs_gset_eq:NN \Gm@restore \l__zlayout_backend_restore_tl
+  }
+\cs_new_protected:Npn \__zlayout_backend_restore:n #1
+  {
+    \skip_set_eq:NN \l__zlayout_backend_baseline_skip \baselineskip
+    \skip_set_eq:NN \l__zlayout_backend_top_skip \topskip
+    \loadgeometry{ztex-layout-#1}
+    \skip_set_eq:NN \baselineskip \l__zlayout_backend_baseline_skip
+    \skip_set_eq:NN \topskip \l__zlayout_backend_top_skip
+    % Public geometry snapshots restore the native dimensions. These four
+    % calculation flags and binding correction are not part of that snapshot;
+    % preserve them for truthful normalized queries after restoration.
+    \clist_map_inline:nn {includehead,includefoot,includemp,heightrounded}
+      {
+        \str_case:nn {##1}
+          {
+            {includehead}{\tl_set:Nn \l__zlayout_value_tl {include-head}}
+            {includefoot}{\tl_set:Nn \l__zlayout_value_tl {include-foot}}
+            {includemp}{\tl_set:Nn \l__zlayout_value_tl {include-margin}}
+            {heightrounded}{\tl_set:Nn \l__zlayout_value_tl {round-height}}
+          }
+        \use:c {Gm@##1\prop_item:ce {g__zlayout_saved_#1_prop}
+          {\l__zlayout_value_tl}}
+      }
+    \dim_set:Nn \Gm@bindingoffset
+      {\prop_item:cn {g__zlayout_saved_#1_prop}{binding-offset}}
+  }
+\cs_new_protected:Npn \__zlayout_backend_forget:n #1
+  {\cs_undefine:c {Gm@restore@@ztex-layout-#1}}
+
+% External geometry calls are observed here, not in consumers such as fancy.
+% A ztex operation refreshes once itself; the guard prevents duplicate hooks.
+\clist_map_inline:nn {geometry,newgeometry,loadgeometry}
+  {
+    \cs_new_eq:cc {__zlayout_original_#1:n}{#1}
+    \cs_set_protected:cpn {#1} ##1
+      {
+        \use:c {__zlayout_original_#1:n}{##1}
+        \bool_if:NF \g__zlayout_busy_bool {\__zlayout_policy_explicit:\zlayout_refresh:}
+      }
+  }
+\cs_new_eq:NN \__zlayout_original_restore: \restoregeometry
+\cs_set_protected:Npn \restoregeometry
+  {
+    \__zlayout_original_restore:
+    \bool_if:NF \g__zlayout_busy_bool {\__zlayout_policy_explicit:\zlayout_refresh:}
+  }

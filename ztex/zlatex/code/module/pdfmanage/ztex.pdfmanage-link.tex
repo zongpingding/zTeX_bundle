@@ -1,0 +1,310 @@
+% This is file 'ztex.pdfmanage-link.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { pdfmanage } { link }
+  { 2026/12/08 } { Native~PDF~link~annotations~and~local~border~styles }
+
+\int_new:N \g__zpdf_link_depth_int
+\str_new:N \l__zpdf_link_dest_str
+\str_new:N \l__zpdf_link_uri_str
+\tl_new:N  \l__zpdf_link_rgb_tl
+\tl_new:N  \l__zpdf_link_bw_tl
+\tl_new:N  \l__zpdf_link_br_tl
+\tl_new:N  \l__zpdf_link_color_tl
+\tl_new:N  \l__zpdf_url_color_tl
+
+\cs_new_protected:Npn \zpdf_link_color_set:n #1
+  { \tl_set:Ne \l__zpdf_link_color_tl { #1 } }
+\cs_generate_variant:Nn \zpdf_link_color_set:n { e }
+\cs_new_protected:Npn \zpdf_url_color_set:n #1
+  { \tl_set:Ne \l__zpdf_url_color_tl { #1 } }
+\cs_generate_variant:Nn \zpdf_url_color_set:n { e }
+
+\cs_new_protected:Npn \__zpdf_link_wrap_color:Nn #1#2
+  {
+    \tl_if_blank:VTF #1
+      { #2 }
+      {
+        \cs_if_exist:NTF \color
+          { \group_begin: \exp_args:NV \color #1 #2 \group_end: }
+          { #2 }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_escape_uri:nN #1#2
+  {
+    \str_set:Ne #2 { \tl_to_str:e { #1 } }
+    \str_set:Ne #2 { \ztool_str_replace_all:Vnn #2 { \ } { \\ } }
+    \str_set:Ne #2 { \ztool_str_replace_all:Vnn #2 { ( } { \( } }
+    \str_set:Ne #2 { \ztool_str_replace_all:Vnn #2 { ) } { \) } }
+  }
+
+\cs_new_protected:Npn \zpdf_link_start:n #1
+  {
+    \zpdf_link_if_enabled:T
+      {
+        \int_gincr:N \g__zpdf_link_depth_int
+        \int_compare:nNnT { \g__zpdf_link_depth_int } = { 1 }
+          {
+            \zpdf_dest_sanitize:nN { #1 } \l__zpdf_link_dest_str
+            \cs_if_exist:NT \pdfannot_link_goto_begin:nw
+              {
+                \exp_args:NV \pdfannot_link_goto_begin:nw
+                  \l__zpdf_link_dest_str
+              }
+          }
+      }
+  }
+\cs_generate_variant:Nn \zpdf_link_start:n { e, V }
+
+\cs_new_protected:Npn \zpdf_link_end:
+  {
+    \zpdf_link_if_enabled:T
+      {
+        \int_compare:nNnT { \g__zpdf_link_depth_int } = { 1 }
+          {
+            \cs_if_exist:NT \pdfannot_link_goto_end:
+              { \pdfannot_link_goto_end: }
+          }
+        \int_compare:nNnT { \g__zpdf_link_depth_int } > { 0 }
+          { \int_gdecr:N \g__zpdf_link_depth_int }
+      }
+  }
+
+\cs_new_protected:Npn \zpdf_link_goto:nn #1#2
+  {
+    \zpdf_link_if_enabled:TF
+      {
+        \zpdf_link_start:n { #1 }
+        \__zpdf_link_wrap_color:Nn \l__zpdf_link_color_tl { #2 }
+        \zpdf_link_end:
+      }
+      { #2 }
+  }
+\cs_generate_variant:Nn \zpdf_link_goto:nn { en, Vn }
+
+\cs_new_protected:Npn \__zpdf_link_uri_emit:nn #1#2
+  {
+    \cs_if_exist:NTF \pdfannot_link:nnn
+      {
+        \group_begin:
+          \__zpdf_escape_uri:nN { #1 } \l__zpdf_link_uri_str
+          \pdfannot_dict_put:nne { link/URI } { A }
+            {
+              << /Type~/Action~/S~/URI~
+                 /URI~(\l__zpdf_link_uri_str) >>
+            }
+          \pdfannot_link:nnn { URI } { }
+            { \__zpdf_link_wrap_color:Nn \l__zpdf_url_color_tl { #2 } }
+        \group_end:
+      }
+      { #2 }
+  }
+
+\cs_new_protected:Npn \zpdf_link_uri:nn #1#2
+  {
+    \bool_if:nTF
+      { \zpdf_link_if_enabled_p: && ! \zpdf_hyper_if_suppressed_p:n { url } }
+      {
+        \int_gincr:N \g__zpdf_link_depth_int
+        \int_compare:nNnTF { \g__zpdf_link_depth_int } = { 1 }
+          { \__zpdf_link_uri_emit:nn { #1 } { #2 } }
+          { #2 }
+        \int_gdecr:N \g__zpdf_link_depth_int
+      }
+      { #2 }
+  }
+\cs_generate_variant:Nn \zpdf_link_uri:nn { en, Vn, ee }
+
+\cs_new_protected:Npn \__zpdf_link_put_both:nn #1#2
+  {
+    \cs_if_exist:NT \pdfannot_dict_put:nne
+      {
+        \pdfannot_dict_put:nne { link/GoTo } { #1 } { #2 }
+        \pdfannot_dict_put:nne { link/URI }  { #1 } { #2 }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_link_rm_both:n #1
+  {
+    \cs_if_exist:NT \pdfannot_dict_remove:nn
+      {
+        \pdfannot_dict_remove:nn { link/GoTo } { #1 }
+        \pdfannot_dict_remove:nn { link/URI }  { #1 }
+      }
+  }
+
+\tl_new:N \l__zpdf_link_cmod_tl
+\tl_new:N \l__zpdf_link_cspec_tl
+
+\cs_new_protected:Npn \__zpdf_link_export_xcolor_rgb:nN #1#2
+  {
+    \cs_if_exist:NT \extractcolorspecs
+      {
+        \extractcolorspecs { #1 }
+          { \l__zpdf_link_cmod_tl } { \l__zpdf_link_cspec_tl }
+        \convertcolorspec
+          { \l__zpdf_link_cmod_tl } { \l__zpdf_link_cspec_tl }
+          { rgb } #2
+        \tl_replace_all:Nnn #2 { , } { ~ }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_link_export_rgb:nN #1#2
+  {
+    \tl_clear:N #2
+    \tl_if_blank:nF { #1 }
+      {
+        \cs_if_exist:NTF \color_if_exist:nTF
+          {
+            \color_if_exist:nTF { #1 }
+              { \color_export:nnN { #1 } { space-sep-rgb } #2 }
+              { \__zpdf_link_export_xcolor_rgb:nN { #1 } #2 }
+          }
+          { \__zpdf_link_export_xcolor_rgb:nN { #1 } #2 }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_link_border_styled:nn #1#2
+  {
+    \__zpdf_link_put_both:nn { Border } { #1 }
+    \__zpdf_link_put_both:nn { BS } { << /W~\l__zpdf_link_bw_tl~#2 >> }
+  }
+
+\cs_new_protected:Npn \__zpdf_link_border_none:
+  {
+    \__zpdf_link_put_both:nn { Border } { [0~0~0] }
+    \__zpdf_link_rm_both:n { BS }
+    \__zpdf_link_rm_both:n { C }
+  }
+
+\cs_new_protected:Npn \__zpdf_link_apply_border:nnn #1#2#3
+  {
+    \tl_set:Ne \l__zpdf_link_bw_tl
+      { \dim_to_decimal:n { \tl_if_blank:nTF { #2 } { 1pt } { #2 } } }
+    \tl_set:Ne \l__zpdf_link_br_tl
+      { \dim_to_decimal:n { \tl_if_blank:nTF { #3 } { 0pt } { #3 } } }
+    \str_case:nnF { #1 }
+      {
+        { none } { \__zpdf_link_border_none: }
+        { box }
+          {
+            \__zpdf_link_border_styled:nn
+              { [\l__zpdf_link_br_tl~\l__zpdf_link_br_tl~\l__zpdf_link_bw_tl] }
+              { /S~/S }
+          }
+        { underline }
+          { \__zpdf_link_border_styled:nn { [0~0~\l__zpdf_link_bw_tl] } { /S~/U } }
+        { dashed }
+          {
+            \__zpdf_link_border_styled:nn
+              { [\l__zpdf_link_br_tl~\l__zpdf_link_br_tl~\l__zpdf_link_bw_tl] }
+              { /S~/D~/D~[3~2] }
+          }
+      }
+      { }
+  }
+
+\cs_new_protected:Npn \__zpdf_link_apply_hl:n #1
+  {
+    \str_case:nnF { #1 }
+      {
+        { invert }  { \__zpdf_link_put_both:nn { H } { /I } }
+        { outline } { \__zpdf_link_put_both:nn { H } { /O } }
+        { push }    { \__zpdf_link_put_both:nn { H } { /P } }
+        { none }    { \__zpdf_link_put_both:nn { H } { /N } }
+      }
+      { }
+  }
+
+\cs_new_protected:Npn \zpdf_link_apply_annot:nnnnn #1#2#3#4#5
+  {
+    \bool_if:NT \g__zpdf_active_bool
+      {
+        \__zpdf_link_apply_border:nnn { #1 } { #2 } { #4 }
+        \str_if_eq:nnF { #1 } { none }
+          {
+            \__zpdf_link_export_rgb:nN { #3 } \l__zpdf_link_rgb_tl
+            \tl_if_empty:NF \l__zpdf_link_rgb_tl
+              { \__zpdf_link_put_both:nn { C } { [\l__zpdf_link_rgb_tl] } }
+          }
+        \__zpdf_link_apply_hl:n { #5 }
+      }
+  }
+
+\cs_generate_variant:Nn \zpdf_link_apply_annot:nnnnn { eeeee }
+
+\str_new:N \l__zpdf_link_border_str
+\dim_new:N \l__zpdf_link_border_width_dim
+\tl_new:N  \l__zpdf_link_border_color_tl
+\dim_new:N \l__zpdf_link_border_radius_dim
+\str_new:N \l__zpdf_link_highlight_str
+
+\ztex_keys_define:nn { pdf / link-annot }
+  {
+    border        .choices:nn = { none, box, underline, dashed }
+      { \str_set_eq:NN \l__zpdf_link_border_str \l_keys_choice_tl },
+    border-width  .dim_set:N  = \l__zpdf_link_border_width_dim,
+    border-color  .tl_set:N   = \l__zpdf_link_border_color_tl,
+    border-radius .dim_set:N  = \l__zpdf_link_border_radius_dim,
+    highlight     .choices:nn = { invert, outline, push, none }
+      { \str_set_eq:NN \l__zpdf_link_highlight_str \l_keys_choice_tl },
+  }
+
+\cs_new_protected:Npn \zpdf_link_annot_reset:
+  {
+    \str_set:Nn \l__zpdf_link_border_str { none }
+    \dim_set:Nn \l__zpdf_link_border_width_dim { 1pt }
+    \tl_clear:N \l__zpdf_link_border_color_tl
+    \dim_set:Nn \l__zpdf_link_border_radius_dim { 0pt }
+    \str_clear:N \l__zpdf_link_highlight_str
+  }
+
+\cs_new_protected:Npn \zpdf_link_annot_set:n #1
+  { \ztex_keys_set:nn { pdf / link-annot } { #1 } }
+
+\cs_new_protected:Npn \zpdf_link_annot_apply:
+  {
+    \bool_if:NT \g__zpdf_hyper_bool
+      {
+        \zpdf_link_apply_annot:eeeee
+          { \l__zpdf_link_border_str }
+          { \dim_use:N \l__zpdf_link_border_width_dim }
+          { \l__zpdf_link_border_color_tl }
+          { \dim_use:N \l__zpdf_link_border_radius_dim }
+          { \l__zpdf_link_highlight_str }
+      }
+  }
+
+\cs_new_protected:Npn \__zpdf_link_activate:
+  {
+    \bool_if:NT \g__zpdf_active_bool
+      {
+        \__zpdf_link_put_both:nn { Border } { [0~0~0] }
+        \__zpdf_link_put_both:nn { H }      { /I }
+      }
+  }
+
+\ProvideDocumentCommand { \hyperlink } { m +m }
+  { \zpdf_link_goto:en { #1 } { #2 } }
+\ProvideDocumentCommand { \href } { m +m }
+  { \zpdf_link_uri:en { #1 } { #2 } }
+\ProvideDocumentCommand { \nolinkurl } { m }
+  { \texttt { \tl_to_str:n { #1 } } }
+\ProvideDocumentCommand { \url } { m }
+  { \zpdf_link_uri:ee { #1 } { \nolinkurl { #1 } } }
+\NewDocumentEnvironment { znohyper } { }
+  { \bool_set_true:N \l__zpdf_nohyper_bool }
+  { }

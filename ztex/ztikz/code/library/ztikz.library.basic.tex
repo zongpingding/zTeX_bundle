@@ -1,19 +1,11 @@
-\ProvidesExplFile{ztikz.library.basic.tex}{2025/09/22}
-  {1.0.0}{basic~library~for~ztikz}
+\ProvidesExplFile{ztikz.library.basic.tex}{2026/10/30}
+  {1.0.1}{basic~library~for~ztikz}
 
 
 
-% ----------------------------------------------------------------------
 %                            basic packages
-% ----------------------------------------------------------------------
 \RequirePackage{tikz}
-\RequirePackage{etoolbox}
-\patchcmd{\pgfutil@InputIfFileExists}{\input #1}{%
-  \@pushfilename
-  \xdef\@currname{#1}
-  \input #1
-  \@popfilename
-}{}{}
+\ExplSyntaxOff
 \usetikzlibrary{arrows.meta}
 \usetikzlibrary{intersections}
 \usetikzlibrary{patterns}
@@ -22,60 +14,61 @@
 \usetikzlibrary{shapes.geometric}
 \usetikzlibrary{decorations.markings}
 \usetikzlibrary{fadings}
+\ExplSyntaxOn
 
 
 
-% ==> coordinate basic components
+% coordinate basic components
 \ztikz_keys_define:nn { point }
   {
-    type    .str_set:N  = \l__point_type_str,
+    type    .str_set:N  = \l__ztikz_basic_point_type_str,
     type    .initial:n = { * },
-    radius  .dim_set:N = \l__point_radius_dim,
+    radius  .dim_set:N = \l__ztikz_basic_point_radius_dim,
     radius  .initial:n = { 1pt },
-    color   .tl_set:N  = \l__point_color_tl, 
+    color   .tl_set:N  = \l__ztikz_basic_point_color_tl, 
     color   .initial:n = { black },
-    opacity .tl_set:N  = \l__point_opacity_tl, 
+    opacity .tl_set:N  = \l__ztikz_basic_point_opacity_tl, 
     opacity .initial:n = { 1 },
-    rotate  .fp_set:N  = \l__point_rotate_angle,
+    rotate  .fp_set:N  = \l__ztikz_basic_point_rotate_fp,
     rotate  .initial:n = { 0 },  
   }
 \NewDocumentCommand\ShowPoint{ O{}mO{}O{} }
   {
     \group_begin:
     \exp_args:Nne \ztikz_keys_set:nn { point } { #1 }
-    \seq_set_split:Nnn \l__point_list_seq { ; }{#2}
-    \seq_set_split:Nnn \l__point_label_seq { ; }{#3}
+    \seq_set_split:Nnn \l__ztikz_basic_point_list_seq { ; }{#2}
+    \seq_set_split:Nnn \l__ztikz_basic_point_label_seq { ; }{#3}
     \int_step_inline:nnnn {1}{1}
-      { \seq_count:N \l__point_list_seq }
+      { \seq_count:N \l__ztikz_basic_point_list_seq }
       {        
         \draw plot [
           only~ marks,
-          mark = \str_use:N \l__point_type_str, 
-          mark~ size = \dim_use:N \l__point_radius_dim,
+          mark = \str_use:N \l__ztikz_basic_point_type_str, 
+          mark~ size = \dim_use:N \l__ztikz_basic_point_radius_dim,
           mark~ options = {
-            rotate  = \fp_use:N \l__point_rotate_angle, 
-            opacity = \tl_use:N \l__point_opacity_tl, 
-            color   = \tl_use:N \l__point_color_tl,
-            ball~ color = \tl_use:N \l__point_color_tl,
+            rotate  = \fp_use:N \l__ztikz_basic_point_rotate_fp, 
+            opacity = \tl_use:N \l__ztikz_basic_point_opacity_tl, 
+            color   = \tl_use:N \l__ztikz_basic_point_color_tl,
+            ball~ color = \tl_use:N \l__ztikz_basic_point_color_tl,
           }
-        ] coordinates{\seq_item:Nn \l__point_list_seq{##1}} 
-          node[#4] {\seq_item:Nn \l__point_label_seq{##1}};
+        ] coordinates{\seq_item:Nn \l__ztikz_basic_point_list_seq{##1}} 
+          node[#4] {\seq_item:Nn \l__ztikz_basic_point_label_seq{##1}};
       }
     \group_end:
   }
 \NewDocumentCommand\ShowGrid{ O{color=gray, very~ thin, step=1}m }
   {
-    \seq_set_split:Nnn \l__grid_param_ii_seq { ; }{#2}
-    \draw[#1] \seq_item:Nn \l__grid_param_ii_seq{1} 
-      grid \seq_item:Nn \l__grid_param_ii_seq{2};
+    \seq_set_split:Nnn \l__ztikz_basic_grid_seq { ; }{#2}
+    \draw[#1] \seq_item:Nn \l__ztikz_basic_grid_seq{1} 
+      grid \seq_item:Nn \l__ztikz_basic_grid_seq{2};
   }
 % intersection
 \NewDocumentCommand\ShowIntersection{ omm }
   {
-    \seq_set_split:Nnn \l__intersection_num_seq { ; }{#2}
+    \seq_set_split:Nnn \l__ztikz_basic_inter_seq { ; }{#2}
     \path[name~ intersections={
-      of=\seq_item:Nn \l__intersection_num_seq{1}~ 
-      and~ \seq_item:Nn \l__intersection_num_seq{2}
+      of=\seq_item:Nn \l__ztikz_basic_inter_seq{1}~ 
+      and~ \seq_item:Nn \l__ztikz_basic_inter_seq{2}
     }]; 
     \int_step_inline:nnnn {1}{1}{#3}{
       \ShowPoint[#1]{(intersection-##1)}
@@ -84,43 +77,52 @@
 % polygon plot
 \ztikz_keys_define:nn { polygon }
   {
-    radius       .fp_set:N  = \l__polygon_radius_fp,
+    radius       .fp_set:N  = \l__ztikz_basic_poly_radius_fp,
     radius       .initial:n = { 1 },
-    edgeColor    .tl_set:N  = \l__polygon_edge_color_tl,
+    edgeColor    .tl_set:N  = \l__ztikz_basic_poly_edge_color_tl,
     edgeColor    .initial:n = { black },
-    fillColor    .tl_set:N  = \l__polygon_fill_color_tl,
+    fillColor    .tl_set:N  = \l__ztikz_basic_poly_fill_color_tl,
     fillColor    .initial:n = { },
-    fillOpacity  .fp_set:N  = \l__polygon_fill_opacity_fp,
-    fillOpacity  .initial:n = { 0 },
-    rotate       .fp_set:N  = \l__polygon_rotate_angle,
+    fillOpacity  .fp_set:N  = \l__ztikz_basic_poly_fill_opacity_fp,
+    fillOpacity  .initial:n = { .75 },
+    rotate       .fp_set:N  = \l__ztikz_basic_poly_rotate_fp,
     rotate       .initial:n = { 0 },
-    shift        .tl_set:N  = \l__polygon_shift_tl,
+    shift        .tl_set:N  = \l__ztikz_basic_poly_shift_tl,
     shift        .initial:n = { (0,0) },
-    marker       .tl_set:N  = \l__polygon_marker_option_tl,
+    marker       .tl_set:N  = \l__ztikz_basic_poly_marker_tl,
     marker       .initial:n = { },
   }
 \tl_new:N \l__ztikz_basic_poly_path_tl
+\seq_new:N \l__ztikz_basic_point_list_seq
+\seq_new:N \l__ztikz_basic_point_label_seq
+\seq_new:N \l__ztikz_basic_grid_seq
+\seq_new:N \l__ztikz_basic_inter_seq
+\seq_new:N \l__ztikz_basic_axis_pts_seq
+\fp_new:N  \l__ztikz_basic_angle_fp
+\fp_new:N  \l__ztikz_basic_angle_next_fp
+\tl_new:N  \l__ztikz_basic_tmpa_tl
+\tl_new:N  \l__ztikz_basic_tmpb_tl
 \NewDocumentCommand\Polygon{ O{}m }
   {
     \group_begin:
     \ztikz_keys_set:nn { polygon } { #1 }
     % strip '(' and ')'
-    \tl_replace_once:Nnn \l__polygon_shift_tl{(}{}
-    \tl_replace_once:Nnn \l__polygon_shift_tl{)}{}
-    \coordinate (mv) at (\tl_use:N \l__polygon_shift_tl);
+    \tl_replace_once:Nnn \l__ztikz_basic_poly_shift_tl{(}{}
+    \tl_replace_once:Nnn \l__ztikz_basic_poly_shift_tl{)}{}
+    \coordinate (mv) at (\tl_use:N \l__ztikz_basic_poly_shift_tl);
     % create polygon
-    \begin{scope}[shift=(mv), rotate=\fp_use:N \l__polygon_rotate_angle]
+    \begin{scope}[shift=(mv), rotate=\fp_use:N \l__ztikz_basic_poly_rotate_fp]
     % arg require: #2 $\ge$ 3 
     \int_step_inline:nnn {1}{#2}{
       % draw edges
-      \fp_set:Nn \l_angle_fp {360/#2*##1*\c_one_degree_fp}
-      \fp_set:Nn \l_angle_next_fp {360/#2*(##1+1)*\c_one_degree_fp}
-      \draw [\tl_use:N \l__polygon_edge_color_tl] 
-        ( \fp_eval:n {\l__polygon_radius_fp*cos(\l_angle_fp)}, 
-          \fp_eval:n {\l__polygon_radius_fp*sin(\l_angle_fp)}
+      \fp_set:Nn \l__ztikz_basic_angle_fp {360/#2*##1*\c_one_degree_fp}
+      \fp_set:Nn \l__ztikz_basic_angle_next_fp {360/#2*(##1+1)*\c_one_degree_fp}
+      \draw [\tl_use:N \l__ztikz_basic_poly_edge_color_tl] 
+        ( \fp_eval:n {\l__ztikz_basic_poly_radius_fp*cos(\l__ztikz_basic_angle_fp)}, 
+          \fp_eval:n {\l__ztikz_basic_poly_radius_fp*sin(\l__ztikz_basic_angle_fp)}
         ) -- ( 
-          \fp_eval:n {\l__polygon_radius_fp*cos(\l_angle_next_fp)}, 
-          \fp_eval:n {\l__polygon_radius_fp*sin(\l_angle_next_fp)}
+          \fp_eval:n {\l__ztikz_basic_poly_radius_fp*cos(\l__ztikz_basic_angle_next_fp)}, 
+          \fp_eval:n {\l__ztikz_basic_poly_radius_fp*sin(\l__ztikz_basic_angle_next_fp)}
         );
       % fill polygon path
       \int_compare:nNnTF {##1}<{#2}
@@ -133,24 +135,21 @@
         }
       % mark coordinates
       \coordinate (p##1) at ( 
-        \fp_eval:n {\l__polygon_radius_fp*cos(\l_angle_fp)}, 
-        \fp_eval:n {\l__polygon_radius_fp*sin(\l_angle_fp)}
+        \fp_eval:n {\l__ztikz_basic_poly_radius_fp*cos(\l__ztikz_basic_angle_fp)}, 
+        \fp_eval:n {\l__ztikz_basic_poly_radius_fp*sin(\l__ztikz_basic_angle_fp)}
       );
     }
-    % fill polygon (none-color -> opacity=1; or opacity=.75)
-    \tl_if_empty:NTF \l__polygon_fill_color_tl {
-      \fp_set:Nn \l__polygon_fill_opacity_fp {0}
-    }{
-      \fp_set:Nn \l__polygon_fill_opacity_fp {.75}
-    }
+    % A missing fill color disables filling; explicit opacity is preserved.
+    \tl_if_empty:NF \l__ztikz_basic_poly_fill_color_tl {
     \fill [
-        \tl_use:N \l__polygon_fill_color_tl, 
-        fill~opacity=\fp_use:N \l__polygon_fill_opacity_fp
+        \tl_use:N \l__ztikz_basic_poly_fill_color_tl, 
+        fill~opacity=\fp_use:N \l__ztikz_basic_poly_fill_opacity_fp
       ] \l__ztikz_basic_poly_path_tl;
+    }
     % show markers
     \int_step_inline:nnn {1}{#2}
       {
-        \ShowPoint[\l__polygon_marker_option_tl]
+        \ShowPoint[\l__ztikz_basic_poly_marker_tl]
           { (p##1) }
       }
     \end{scope} 
@@ -158,168 +157,326 @@
   }
 
 
-% ==> axis
+% axis (kebab-case interface with skip-ticks & \zaxes origin-label deduplication)
+\fp_new:N   \CurrentFp
+\fp_new:N   \l__ztikz_axis_start_fp
+\fp_new:N   \l__ztikz_axis_end_fp
+\fp_new:N   \l__ztikz_axis_tick_start_fp
+\fp_new:N   \l__ztikz_axis_tick_end_fp
+\fp_new:N   \l__ztikz_axis_angle_fp
+\fp_new:N   \l__ztikz_axis_step_fp
+\fp_new:N   \l__ztikz_axis_sub_step_fp
+\dim_new:N  \l__ztikz_axis_tick_len_dim
+\dim_new:N  \l__ztikz_axis_sub_tick_len_dim
+\dim_new:N  \l__ztikz_axis_label_shift_dim
+\tl_new:N   \l__ztikz_axis_origin_tl
+\tl_new:N   \l__ztikz_axis_range_tl
+\tl_new:N   \l__ztikz_axis_tick_range_tl
+\tl_new:N   \l__ztikz_axis_arrow_tl
+\tl_new:N   \l__ztikz_axis_style_tl
+\tl_new:N   \l__ztikz_axis_color_tl
+\tl_new:N   \l__ztikz_axis_label_tl
+\tl_new:N   \l__ztikz_axis_label_pos_tl
+\tl_new:N   \l__ztikz_axis_tick_color_tl
+\tl_new:N   \l__ztikz_axis_sub_tick_color_tl
+\tl_new:N   \l__ztikz_axis_label_format_tl
+\tl_new:N   \l__ztikz_axis_tick_label_pos_tl
+\tl_new:N   \l__ztikz_axis_tick_label_color_tl
+\tl_new:N   \l__ztikz_axis_tick_label_style_tl
+\str_new:N  \l__ztikz_axis_tick_style_str
+\str_new:N  \l__ztikz_axis_skip_mode_str
+\clist_new:N \l__ztikz_axis_skip_ticks_clist
+\bool_new:N \l__ztikz_axis_skip_hit_bool
+\seq_new:N  \l__ztikz_axis_range_seq
+\cs_generate_variant:Nn \seq_set_from_clist:Nn { NV }
+
 \ztikz_keys_define:nn { axis }
   {
-    % basic tick args
-    tickStart       .fp_set:N   = \l__start_fp,
-    tickStart       .initial:n  = { -5 },
-    tickEnd         .fp_set:N   = \l__end_fp,
-    tickEnd         .initial:n  = { 5 },
-    axisRotate      .fp_set:N   = \l__axis_rotate_angle,
-    axisRotate      .initial:n  = { 0 },
-    % tick dimension spec
-    mainStep        .fp_set:N   = \l__main_step_fp,
-    mainStep        .initial:n  = { 1.0 },
-    subStep         .fp_set:N   = \l__sub_step_fp,
-    subStep         .initial:n  = { 0.1 },
-    mainTickLabel   .tl_set:N   = \l__main_tick_label_tl,
-    mainTickLabel   .initial:n  = { \fp_use:N {\CurrentFp} },
-    tickLabelShift  .dim_set:N  = \l__tick_label_shift_dim,
-    tickLabelShift  .initial:n  = { 0pt },
-    mainTickLength  .dim_set:N  = \l__main_tick_length_dim,
-    mainTickLength  .initial:n  = { 4pt },
-    subTickLength   .dim_set:N  = \l__sub_tick_length_dim,
-    subTickLength   .initial:n  = { 2pt },
-    mainTickLabelPosition .tl_set:N  = \l__main_tick_label_position_tl,
-    mainTickLabelPosition .initial:n = { below },
-    % color spec
-    axisColor       .tl_set:N   = \l__axis_color_tl,
-    axisColor       .initial:n  = { black },
-    mainTickColor   .tl_set:N   = \l__main_tick_color_tl,
-    mainTickColor   .initial:n  = { black },
-    subTickColor    .tl_set:N   = \l__sub_tick_color_tl,
-    subTickColor    .initial:n  = { black },
-    mainTickLabelColor .tl_set:N  = \l__main_tick_label_color_tl,
-    mainTickLabelColor .initial:n = { black },
-    % tick cross type spec
-    tickStyle       .choice:,
-    tickStyle/cross .code:n     = \tl_set:Nn \l__tick_spec_tl { cross },
-    tickStyle/above .code:n     = \tl_set:Nn \l__tick_spec_tl { above },
-    tickStyle/below .code:n     = \tl_set:Nn \l__tick_spec_tl { below },
+    origin            .tl_set:N    = \l__ztikz_axis_origin_tl,
+    origin            .initial:n   = { (0,0) },
+    angle             .fp_set:N    = \l__ztikz_axis_angle_fp,
+    angle             .initial:n   = { 0 },
+    range             .tl_set:N    = \l__ztikz_axis_range_tl,
+    range             .initial:n   = { -5, 5 },
+    tick-range        .tl_set:N    = \l__ztikz_axis_tick_range_tl,
+    tick-range        .initial:n   = { auto },
+    arrow             .tl_set:N    = \l__ztikz_axis_arrow_tl,
+    arrow             .initial:n   = { -> },
+    axis-style        .tl_set:N    = \l__ztikz_axis_style_tl,
+    axis-style        .initial:n   = { },
+    axis-color        .tl_set:N    = \l__ztikz_axis_color_tl,
+    axis-color        .initial:n   = { black },
+    axis-label        .tl_set:N    = \l__ztikz_axis_label_tl,
+    axis-label        .initial:n   = { },
+    axis-label-pos    .tl_set:N    = \l__ztikz_axis_label_pos_tl,
+    axis-label-pos    .initial:n   = { right },
+    step              .fp_set:N    = \l__ztikz_axis_step_fp,
+    step              .initial:n   = { 1 },
+    sub-step          .fp_set:N    = \l__ztikz_axis_sub_step_fp,
+    sub-step          .initial:n   = { 0 },
+    tick-style        .choices:nn  = { cross, above, below, none }
+      { \str_set_eq:NN \l__ztikz_axis_tick_style_str \l_keys_choice_tl },
+    tick-style        .initial:n   = { cross },
+    tick-length       .dim_set:N   = \l__ztikz_axis_tick_len_dim,
+    tick-length       .initial:n   = { 4pt },
+    sub-tick-length   .dim_set:N   = \l__ztikz_axis_sub_tick_len_dim,
+    sub-tick-length   .initial:n   = { 2pt },
+    tick-color        .tl_set:N    = \l__ztikz_axis_tick_color_tl,
+    tick-color        .initial:n   = { black },
+    sub-tick-color    .tl_set:N    = \l__ztikz_axis_sub_tick_color_tl,
+    sub-tick-color    .initial:n   = { black },
+    label-format      .tl_set:N    = \l__ztikz_axis_label_format_tl,
+    label-format      .initial:n   = { \fp_use:N \CurrentFp },
+    label-pos         .tl_set:N    = \l__ztikz_axis_tick_label_pos_tl,
+    label-pos         .initial:n   = { below },
+    label-shift       .dim_set:N   = \l__ztikz_axis_label_shift_dim,
+    label-shift       .initial:n   = { 0pt },
+    label-color       .tl_set:N    = \l__ztikz_axis_tick_label_color_tl,
+    label-color       .initial:n   = { black },
+    label-style       .tl_set:N    = \l__ztikz_axis_tick_label_style_tl,
+    label-style       .initial:n   = { },
+    skip-ticks        .clist_set:N = \l__ztikz_axis_skip_ticks_clist,
+    skip-ticks        .initial:n   = { },
+    skip-mode         .choices:nn  = { label, both }
+      { \str_set_eq:NN \l__ztikz_axis_skip_mode_str \l_keys_choice_tl },
+    skip-mode         .initial:n   = { label },
   }
-% ticks style
-\tl_new:N  \l__tick_type_tl    % `main' or `sub'
-\tl_new:N  \l__tick_spec_tl    % `cross', `above' or `below
-\tl_new:N  \l__tick_color_tl 
-\dim_new:N \l__tick_length_dim
-\tl_new:N  \l__node_text_tl
-% draw ticks (main or sub)
-\cs_new_protected:Npn \ztikz_draw_axis_ticks_cs:n #1 
+
+\cs_new_protected:Npn \__ztikz_axis_check_skip:n #1
   {
-    \str_case:NnT \l__tick_type_tl {
-      {main}{
-        \dim_set_eq:NN \l__tick_length_dim
-          \l__main_tick_length_dim
-        \tl_set:NV \l__tick_color_tl
-          \l__main_tick_color_tl
-        \tl_set:Nn \l__node_text_tl 
-          { \tl_use:N \l__main_tick_label_tl }
-      }
-      {sub}{
-        \dim_set_eq:NN \l__tick_length_dim\l__sub_tick_length_dim
-        \tl_set:NV \l__tick_color_tl \l__sub_tick_color_tl
-        \tl_set:Nn \l__node_text_tl {}
-      }
-    }{}
-    \str_case:VnT \l__tick_spec_tl {
-      {cross}{
-        \draw[\tl_use:N \l__tick_color_tl] 
-          (#1, 0)++(0, \dim_eval:n {\l__tick_length_dim/2}) 
-          -- ++(0, \dim_eval:n {-\l__tick_length_dim}) 
-          node[\tl_use:N \l__main_tick_label_position_tl] 
+    \bool_set_false:N \l__ztikz_axis_skip_hit_bool
+    \clist_map_inline:Nn \l__ztikz_axis_skip_ticks_clist
+      {
+        \fp_compare:nNnT { abs ( (#1) - (##1) ) } < { 1e-6 }
           {
-            \textcolor{\tl_use:N \l__main_tick_label_color_tl}
-              {\tl_use:N \l__node_text_tl}
-          };
+            \bool_set_true:N \l__ztikz_axis_skip_hit_bool
+            \clist_map_break:
+          }
       }
-      {above}{
-        \draw[\tl_use:N \l__tick_color_tl] (#1, 0) 
-          -- ++(0, \dim_eval:n {\l__tick_length_dim/2}) 
-          node[\tl_use:N \l__main_tick_label_position_tl] 
+  }
+
+\cs_new_protected:Npn \__ztikz_axis_draw_tick_line:nnn #1#2#3
+  {% #1: pos, #2: len, #3: color
+    \str_case:Vn \l__ztikz_axis_tick_style_str
+      {
+        { cross }
           {
-            \textcolor{\tl_use:N \l__main_tick_label_color_tl}
-            {\tl_use:N \l__node_text_tl}
-          };
-      }
-      {below}{
-        \draw[\tl_use:N \l__tick_color_tl] (#1, 0) 
-          -- ++(0, \dim_eval:n {-\l__tick_length_dim/2}) 
-          node[\tl_use:N \l__main_tick_label_position_tl
-            =\dim_use:N \l__tick_label_shift_dim] 
+            \use:e
+              {
+                \exp_not:N \draw [ #3 ]
+                  ( \fp_eval:n {#1}, 0 ) ++( 0, \dim_eval:n { #2 / 2 } )
+                  -- ++( 0, \dim_eval:n { -#2 } );
+              }
+          }
+        { above }
           {
-            \textcolor{\tl_use:N \l__main_tick_label_color_tl}
-              {\tl_use:N \l__node_text_tl}
-          };
+            \use:e
+              {
+                \exp_not:N \draw [ #3 ]
+                  ( \fp_eval:n {#1}, 0 ) -- ++( 0, \dim_eval:n { #2 / 2 } );
+              }
+          }
+        { below }
+          {
+            \use:e
+              {
+                \exp_not:N \draw [ #3 ]
+                  ( \fp_eval:n {#1}, 0 ) -- ++( 0, \dim_eval:n { -#2 / 2 } );
+              }
+          }
       }
-    }{}
-  } 
-% draw axis
-\fp_new:N \CurrentFp
-\int_new:N \l__substep_num_int
-\NewDocumentCommand\ShowAxis{O{}m}
+  }
+
+\cs_new_protected:Npn \__ztikz_axis_draw_main_tick:n #1
+  {
+    \__ztikz_axis_check_skip:n { #1 }
+    \bool_if:nF { \l__ztikz_axis_skip_hit_bool && \str_if_eq_p:Vn \l__ztikz_axis_skip_mode_str { both } }
+      {
+        \__ztikz_axis_draw_tick_line:nnn { #1 }
+          { \l__ztikz_axis_tick_len_dim }
+          { \tl_use:N \l__ztikz_axis_tick_color_tl }
+      }
+    \bool_if:NF \l__ztikz_axis_skip_hit_bool
+      {
+        \fp_gset:Nn \CurrentFp { #1 }
+        \tl_if_blank:VF \l__ztikz_axis_label_format_tl
+          {
+            \use:e
+              {
+                \exp_not:N \node [
+                  \exp_not:V \l__ztikz_axis_tick_label_pos_tl = \dim_use:N \l__ztikz_axis_label_shift_dim
+                  \tl_if_blank:VF \l__ztikz_axis_tick_label_style_tl
+                    { , \exp_not:V \l__ztikz_axis_tick_label_style_tl }
+                ] ~ at ~ ( \fp_eval:n {#1}, 0 )
+                  {
+                    \exp_not:N \textcolor { \exp_not:V \l__ztikz_axis_tick_label_color_tl }
+                      { \exp_not:V \l__ztikz_axis_label_format_tl }
+                  };
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_axis_draw_sub_tick:n #1
+  {
+    \__ztikz_axis_draw_tick_line:nnn { #1 }
+      { \l__ztikz_axis_sub_tick_len_dim }
+      { \tl_use:N \l__ztikz_axis_sub_tick_color_tl }
+  }
+
+\cs_new_protected:Npn \__ztikz_axis_render:n #1
   {
     \group_begin:
-    \ztikz_keys_set:nn { axis } { #1 }
-    \seq_set_split:Nnn \l__points_seq { ; }{#2}
-    \begin{scope}[rotate=\fp_use:N \l__axis_rotate_angle]
-    \draw[->, \tl_use:N \l__axis_color_tl] 
-      \seq_item:Nn \l__points_seq{1} 
-      -- \seq_item:Nn \l__points_seq{2};
-    % draw ticks
-    \fp_step_inline:nnnn 
-      {\fp_eval:n {\l__start_fp}}
-      {\fp_use:N \l__main_step_fp}
-      {\fp_use:N \l__end_fp}
-      {
-        % main ticks
-        \tl_set:Nn \l__tick_type_tl {main}
-        \fp_gset:Nn \CurrentFp {##1}
-        \ztikz_draw_axis_ticks_cs:n {##1}
-        % sub ticks
-        \tl_set:Nn \l__tick_type_tl {sub}
-        \int_set:Nn \l__substep_num_int 
-          {\fp_eval:n {floor(\l__main_step_fp/\l__sub_step_fp)}}
-        \fp_compare:nNnTF {##1}<{\fp_eval:n {floor(\l__end_fp)}}{
-          \fp_step_function:nnnN                 
-            {\fp_eval:n {##1+\l__sub_step_fp}}
-            {\fp_use:N \l__sub_step_fp}
-            {\fp_eval:n {##1+\l__substep_num_int*\l__sub_step_fp}}
-            \ztikz_draw_axis_ticks_cs:n
-        }{}
-      }
-    \end{scope}
+      \ztikz_keys_set:nn { axis } { #1 }
+      \seq_set_from_clist:NV \l__ztikz_axis_range_seq \l__ztikz_axis_range_tl
+      \fp_set:Nn \l__ztikz_axis_start_fp { \seq_item:Nn \l__ztikz_axis_range_seq { 1 } }
+      \fp_set:Nn \l__ztikz_axis_end_fp   { \seq_item:Nn \l__ztikz_axis_range_seq { 2 } }
+      \str_if_eq:eeTF { \tl_to_str:V \l__ztikz_axis_tick_range_tl } { auto }
+        {
+          \fp_set:Nn \l__ztikz_axis_tick_start_fp { \l__ztikz_axis_start_fp + 0.5 * \l__ztikz_axis_step_fp }
+          \fp_set:Nn \l__ztikz_axis_tick_end_fp   { \l__ztikz_axis_end_fp   - 0.5 * \l__ztikz_axis_step_fp }
+        }
+        {
+          \seq_set_from_clist:NV \l__ztikz_axis_range_seq \l__ztikz_axis_tick_range_tl
+          \fp_set:Nn \l__ztikz_axis_tick_start_fp { \seq_item:Nn \l__ztikz_axis_range_seq { 1 } }
+          \fp_set:Nn \l__ztikz_axis_tick_end_fp   { \seq_item:Nn \l__ztikz_axis_range_seq { 2 } }
+        }
+      \use:e
+        {
+          \exp_not:N \begin { scope }
+            [ shift = { \exp_not:V \l__ztikz_axis_origin_tl },
+              rotate = \fp_use:N \l__ztikz_axis_angle_fp ]
+        }
+        \use:e
+          {
+            \exp_not:N \draw [
+              \exp_not:V \l__ztikz_axis_arrow_tl,
+              \exp_not:V \l__ztikz_axis_color_tl
+              \tl_if_blank:VF \l__ztikz_axis_style_tl
+                { , \exp_not:V \l__ztikz_axis_style_tl }
+            ] ( \fp_use:N \l__ztikz_axis_start_fp, 0 )
+              -- ( \fp_use:N \l__ztikz_axis_end_fp, 0 );
+          }
+        \tl_if_blank:VF \l__ztikz_axis_label_tl
+          {
+            \use:e
+              {
+                \exp_not:N \node [ \exp_not:V \l__ztikz_axis_label_pos_tl ]
+                  at ( \fp_use:N \l__ztikz_axis_end_fp, 0 )
+                  { \exp_not:V \l__ztikz_axis_label_tl };
+              }
+          }
+        \fp_compare:nNnT { \l__ztikz_axis_step_fp } > { 0 }
+          {
+            \fp_step_inline:nnnn
+              { \fp_use:N \l__ztikz_axis_tick_start_fp }
+              { \fp_use:N \l__ztikz_axis_step_fp }
+              { \fp_use:N \l__ztikz_axis_tick_end_fp }
+              {
+                \__ztikz_axis_draw_main_tick:n { ##1 }
+                \fp_compare:nNnT { \l__ztikz_axis_sub_step_fp } > { 0 }
+                  {
+                    \fp_step_inline:nnnn
+                      { ##1 + \l__ztikz_axis_sub_step_fp }
+                      { \l__ztikz_axis_sub_step_fp }
+                      { min ( \l__ztikz_axis_tick_end_fp, ##1 + \l__ztikz_axis_step_fp - 1e-6 ) }
+                      { \__ztikz_axis_draw_sub_tick:n { ####1 } }
+                  }
+              }
+          }
+      \end{scope}
     \group_end:
   }
-\NewDocumentCommand{\xAxis}{O{-2}O{8}}
+
+\NewDocumentCommand { \ShowAxis } { O{} o }
   {
-    \ShowAxis[
-      tickStart=\fp_eval:n {#1+1}, 
-      tickEnd=\fp_eval:n {#2-0.75},
-      mainTickLabelPosition=below,
-      mainStep=1,           subStep=.25, 
-      axisRotate=0,         axisColor=black,
-      mainTickColor=black,  subTickColor=black,
-      mainTickLength=10pt,  subTickLength=5pt,
-      tickLabelShift=0pt,   tickStyle=below, 
-    ]{(#1, 0); (#2, 0)}
-  }
-\NewDocumentCommand{\yAxis}{O{-2}O{8}}
-  {
-    \ShowAxis[
-      tickStart=\fp_eval:n {#1+1}, 
-      tickEnd=\fp_eval:n {#2-0.75}, 
-      mainStep=1,           subStep=.25, 
-      axisRotate=90,        axisColor=black,
-      mainTickColor=black,  subTickColor=black,
-      mainTickLength=10pt,  subTickLength=5pt,
-      tickLabelShift=0pt,   tickStyle=above, 
-      mainTickLabelPosition=left
-    ]{(#1, 0); (#2, 0)}
+    \IfNoValueTF { #2 }
+      { \__ztikz_axis_render:n { #1 } }
+      { \__ztikz_axis_render:n { range = { #2 }, #1 } }
   }
 
+\NewDocumentCommand { \xAxis } { O{} }
+  {
+    \__ztikz_axis_render:n
+      {
+        angle = 0, range = { -2, 8 }, tick-range = { -1, 7 },
+        step = 1, sub-step = 0.25, tick-style = below,
+        tick-length = 10pt, sub-tick-length = 5pt,
+        label-pos = below, #1
+      }
+  }
 
-% ==> statistic plot function                
+\NewDocumentCommand { \yAxis } { O{} }
+  {
+    \__ztikz_axis_render:n
+      {
+        angle = 90, range = { -2, 8 }, tick-range = { -1, 7 },
+        step = 1, sub-step = 0.25, tick-style = above,
+        tick-length = 10pt, sub-tick-length = 5pt,
+        label-pos = left, #1
+      }
+  }
+
+% 2D Cartesian axes helper with automatic origin/intersection label deduplication.
+\tl_new:N   \l__ztikz_axes_x_tl
+\tl_new:N   \l__ztikz_axes_y_tl
+\tl_new:N   \l__ztikz_axes_origin_tl
+\tl_new:N   \l__ztikz_axes_origin_label_tl
+\tl_new:N   \l__ztikz_axes_origin_pos_tl
+\bool_new:N \l__ztikz_axes_grid_bool
+\tl_new:N   \l__ztikz_axes_grid_style_tl
+
+\ztikz_keys_define:nn { axes }
+  {
+    x                .tl_set:N   = \l__ztikz_axes_x_tl,
+    x                .initial:n  = { },
+    y                .tl_set:N   = \l__ztikz_axes_y_tl,
+    y                .initial:n  = { },
+    origin           .tl_set:N   = \l__ztikz_axes_origin_tl,
+    origin           .initial:n  = { (0,0) },
+    origin-label     .tl_set:N   = \l__ztikz_axes_origin_label_tl,
+    origin-label     .initial:n  = { $O$ },
+    origin-label-pos .tl_set:N   = \l__ztikz_axes_origin_pos_tl,
+    origin-label-pos .initial:n  = { below~left },
+    grid             .bool_set:N = \l__ztikz_axes_grid_bool,
+    grid             .default:n  = true,
+    grid             .initial:n  = false,
+    grid-style       .tl_set:N   = \l__ztikz_axes_grid_style_tl,
+    grid-style       .initial:n  = { color=gray!30, very~thin, step=1 },
+  }
+
+\NewDocumentCommand { \zaxes } { O{} }
+  {
+    \group_begin:
+      \ztikz_keys_set:nn { axes } { #1 }
+      \exp_args:Ne \__ztikz_axis_render:n
+        {
+          origin = { \exp_not:V \l__ztikz_axes_origin_tl },
+          angle = 0, label-pos = below, tick-style = below,
+          skip-ticks = { 0 },
+          \exp_not:V \l__ztikz_axes_x_tl
+        }
+      \exp_args:Ne \__ztikz_axis_render:n
+        {
+          origin = { \exp_not:V \l__ztikz_axes_origin_tl },
+          angle = 90, label-pos = left, tick-style = above,
+          skip-ticks = { 0 },
+          \exp_not:V \l__ztikz_axes_y_tl
+        }
+      \tl_if_blank:VF \l__ztikz_axes_origin_label_tl
+        {
+          \use:e
+            {
+              \exp_not:N \node [ \exp_not:V \l__ztikz_axes_origin_pos_tl ] ~ at ~ \exp_not:V \l__ztikz_axes_origin_tl
+                { \exp_not:V \l__ztikz_axes_origin_label_tl };
+            }
+        }
+    \group_end:
+  }
+\cs_set_eq:NN \ShowAxes \zaxes
+
+
+% statistic plot function                
 \cs_new_protected:Npn \ztikz_statistic_plot_cs:nnnn #1#2#3#4 
   {% #1:starts option; #2:draw-keyval; #3:point-keyval; #4:filename
     \tl_if_empty:nTF {#3}{\draw[#2] plot[#1] file {#4};}
@@ -330,13 +487,13 @@
         % stairs options
         #1,
         % marker options
-        mark = \str_use:N \l__point_type_str, 
-        mark~ size = \dim_use:N \l__point_radius_dim,
+        mark = \str_use:N \l__ztikz_basic_point_type_str, 
+        mark~ size = \dim_use:N \l__ztikz_basic_point_radius_dim,
         mark~ options = {
-          rotate  = \fp_use:N \l__point_rotate_angle, 
-          opacity = \tl_use:N \l__point_opacity_tl, 
-          color   = \tl_use:N \l__point_color_tl,
-          ball~ color = \tl_use:N \l__point_color_tl,
+          rotate  = \fp_use:N \l__ztikz_basic_point_rotate_fp, 
+          opacity = \tl_use:N \l__ztikz_basic_point_opacity_tl, 
+          color   = \tl_use:N \l__ztikz_basic_point_color_tl,
+          ball~ color = \tl_use:N \l__ztikz_basic_point_color_tl,
         }
       ] file {#4};
       \group_end:
@@ -345,62 +502,62 @@
 \cs_generate_variant:Nn \ztikz_statistic_plot_cs:nnnn {ennn}
 
 % stairs plot
-\seq_new:N \l__statistic_option_tl
+\seq_new:N \l__ztikz_basic_stat_opt_seq
 \NewDocumentCommand\StairsPlot
   { O{plot-left;jump-left}O{color=black}O{}m }
   {
-    \seq_set_split:Nnn \l__statistic_option_tl { ; }{#1}
-    \str_case:enF {\seq_item:Nn \l__statistic_option_tl{1}}{
-      {plot-left}{\tl_set:Nn \l__tmpa_tl {const~plot~mark~left}}
-      {plot-right}{\tl_set:Nn \l__tmpa_tl {const~plot~mark~right}}
-      {plot-mid}{\tl_set:Nn \l__tmpa_tl {const~plot~mark~mid}}
-      {}{\tl_set:Nn \l__tmpa_tl {}}
+    \seq_set_split:Nnn \l__ztikz_basic_stat_opt_seq { ; }{#1}
+    \str_case:enF {\seq_item:Nn \l__ztikz_basic_stat_opt_seq{1}}{
+      {plot-left}{\tl_set:Nn \l__ztikz_basic_tmpa_tl {const~plot~mark~left}}
+      {plot-right}{\tl_set:Nn \l__ztikz_basic_tmpa_tl {const~plot~mark~right}}
+      {plot-mid}{\tl_set:Nn \l__ztikz_basic_tmpa_tl {const~plot~mark~mid}}
+      {}{\tl_set:Nn \l__ztikz_basic_tmpa_tl {}}
     }{ 
       \msg_new:nnn {ztikz}{ztikz-stairs-plot}
         {current~stairs~plot~type~is:~'#1'~,~ invalide}
       \msg_error:nn {ztikz}{ztikz-stairs-plot}
     }
-    \str_case:enF {\seq_item:Nn \l__statistic_option_tl{2}}{
-      {jump-left}{\tl_set:Nn \l__tmpb_tl {jump~mark~left}}
-      {jump-right}{\tl_set:Nn \l__tmpb_tl {jump~mark~right}}
-      {jump-mid}{\tl_set:Nn \l__tmpb_tl {jump~mark~mid}}
-      {}{\tl_set:Nn \l__tmpb_tl {}}
+    \str_case:enF {\seq_item:Nn \l__ztikz_basic_stat_opt_seq{2}}{
+      {jump-left}{\tl_set:Nn \l__ztikz_basic_tmpb_tl {jump~mark~left}}
+      {jump-right}{\tl_set:Nn \l__ztikz_basic_tmpb_tl {jump~mark~right}}
+      {jump-mid}{\tl_set:Nn \l__ztikz_basic_tmpb_tl {jump~mark~mid}}
+      {}{\tl_set:Nn \l__ztikz_basic_tmpb_tl {}}
     }{ 
       \msg_new:nnn {ztikz}{ztikz-stairs-plot}
         {current~stairs~jump~type~is:~'#1'~,~ invalide}
       \msg_error:nn {ztikz}{ztikz-stairs-plot}
     }
-    \ztikz_statistic_plot_cs:ennn {\l__tmpa_tl,\l__tmpb_tl}
+    \ztikz_statistic_plot_cs:ennn {\l__ztikz_basic_tmpa_tl,\l__ztikz_basic_tmpb_tl}
       {#2}{#3}{#4}
   }
 % stem plot
 \NewDocumentCommand\StemPlot{ O{x}O{color=black}O{}m }
   {
     \str_case:enF {#1}{
-      {x}{\tl_set:Nn \l__tmpa_tl {ycomb}}
-      {y}{\tl_set:Nn \l__tmpa_tl {xcomb}}
-      {o}{\tl_set:Nn \l__tmpa_tl {polar~ comb}}
-      {}{\tl_set:Nn \l__tmpa_tl  {ycomb}}
+      {x}{\tl_set:Nn \l__ztikz_basic_tmpa_tl {ycomb}}
+      {y}{\tl_set:Nn \l__ztikz_basic_tmpa_tl {xcomb}}
+      {o}{\tl_set:Nn \l__ztikz_basic_tmpa_tl {polar~ comb}}
+      {}{\tl_set:Nn \l__ztikz_basic_tmpa_tl  {ycomb}}
     }{ 
       \msg_new:nnn {ztikz}{ztikz-stem-plot}
         {current~stem~plot~type~is:~'#1'~,~ invalide}
       \msg_error:nn {ztikz}{ztikz-stem-plot}
     }
-    \ztikz_statistic_plot_cs:ennn {\l__tmpa_tl}{#2}{#3}{#4}
+    \ztikz_statistic_plot_cs:ennn {\l__ztikz_basic_tmpa_tl}{#2}{#3}{#4}
   }
 % bar plot
-\NewDocumentCommand\BarPlot{ O{ybar}O{color=black}O{}m }
+\NewDocumentCommand\BarPlot{ O{x}O{color=black}O{}m }
   {
     \str_case:enF {#1}{
-      {x}{\tl_set:Nn \l__tmpa_tl {ybar}}
-      {y}{\tl_set:Nn \l__tmpa_tl {xbar}}
-      {xc}{\tl_set:Nn \l__tmpa_tl {ybar~ interval}}
-      {yc}{\tl_set:Nn \l__tmpa_tl {xbar~ interval}}
-      {}{\tl_set:Nn \l__tmpa_tl  {ybar}}
+      {x}{\tl_set:Nn \l__ztikz_basic_tmpa_tl {ybar}}
+      {y}{\tl_set:Nn \l__ztikz_basic_tmpa_tl {xbar}}
+      {xc}{\tl_set:Nn \l__ztikz_basic_tmpa_tl {ybar~ interval}}
+      {yc}{\tl_set:Nn \l__ztikz_basic_tmpa_tl {xbar~ interval}}
+      {}{\tl_set:Nn \l__ztikz_basic_tmpa_tl  {ybar}}
     }{ 
       \msg_new:nnn {ztikz}{ztikz-bar-plot}
         {current~bar~plot~type~is:~'#1'~,~ invalide}
       \msg_error:nn {ztikz}{ztikz-bar-plot}
     }
-    \ztikz_statistic_plot_cs:ennn {\l__tmpa_tl}{#2}{#3}{#4}
+    \ztikz_statistic_plot_cs:ennn {\l__ztikz_basic_tmpa_tl}{#2}{#3}{#4}
   }

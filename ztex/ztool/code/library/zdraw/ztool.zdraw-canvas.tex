@@ -1,0 +1,147 @@
+\ProvidesExplFile{ztool.zdraw-canvas.tex}{2026/11/19}{2.3.2}{Drawing~canvas~and~content~placement}
+\box_new:N \l__zdraw_canvas_box
+\box_new:N \l__zdraw_content_box
+\dim_new:N \l__zdraw_width_dim
+\dim_new:N \l__zdraw_height_dim
+\dim_new:N \l__zdraw_depth_dim
+\dim_new:N \l__zdraw_origin_x_dim
+\dim_new:N \l__zdraw_origin_y_dim
+\dim_new:N \l__zdraw_baseline_dim
+\bool_new:N \l__zdraw_explicit_bounds_bool
+\clist_new:N \l__zdraw_canvas_bounds_clist
+\cs_new_protected:Npn \__zdraw_origin:nn #1#2
+  {\dim_set:Nn \l__zdraw_origin_x_dim {#1}
+    \dim_set:Nn \l__zdraw_origin_y_dim {#2}}
+\keys_define:nn {zdraw}{canvas .inherit:n={zdraw/style}}
+\keys_define:nn {zdraw/canvas}
+  {
+    unit .code:n={\dim_set:Nn \l__zdraw_unit_dim {#1}
+      \fp_set:Nn \l__zdraw_unit_fp {\dim_to_fp:n {\l__zdraw_unit_dim}}},
+    width .dim_set:N=\l__zdraw_width_dim,
+    height .dim_set:N=\l__zdraw_height_dim,
+    depth .dim_set:N=\l__zdraw_depth_dim,
+    origin .code:n={\__zdraw_pair:nn \__zdraw_origin:nn {#1}},
+    baseline .dim_set:N=\l__zdraw_baseline_dim,
+    bounds .code:n={\clist_set:Nn \l__zdraw_canvas_bounds_clist {#1}
+      \bool_set_true:N \l__zdraw_explicit_bounds_bool},
+  }
+\cs_new_protected:Npn \zdraw_begin:n #1
+  {
+    \group_begin:
+    \bool_if:NF \l__zdraw_active_bool
+      {\__zdraw_defaults:\dim_set:Nn \l__zdraw_unit_dim {1cm}}
+    \__zdraw_identity:
+    \fp_set:Nn \l__zdraw_unit_fp {\dim_to_fp:n {\l__zdraw_unit_dim}}
+    \dim_zero:N \l__zdraw_width_dim \dim_zero:N \l__zdraw_height_dim
+    \dim_zero:N \l__zdraw_depth_dim \dim_zero:N \l__zdraw_origin_x_dim
+    \dim_zero:N \l__zdraw_origin_y_dim \dim_zero:N \l__zdraw_baseline_dim
+    \bool_set_false:N \l__zdraw_explicit_bounds_bool
+    \keys_set:nn {zdraw/canvas}{#1}
+    \bool_if:NT \l__zdraw_explicit_bounds_bool {\__zdraw_canvas_bounds:}
+    \dim_compare:nNnF {\l__zdraw_unit_dim}>{0pt}
+      {\msg_error:nnnn {zdraw}{value}{unit}{must~be~positive}}
+    \clist_map_inline:nn {width,height,depth}
+      {\dim_compare:nNnT {\dim_use:c {l__zdraw_##1_dim}}<{0pt}
+        {\msg_error:nnnn {zdraw}{value}{##1}{must~be~nonnegative}}}
+    \bool_set_true:N \l__zdraw_active_bool
+    \zdraw_path_clear:
+    \hbox_set:Nw \l__zdraw_canvas_box
+    \setlength\unitlength{1pt}
+    \begin{picture}(0,0)
+  }
+\cs_new_protected:Npn \__zdraw_canvas_bounds:
+  {
+    \int_compare:nNnTF {\clist_count:N \l__zdraw_canvas_bounds_clist}={4}
+      {
+        \dim_set:Nn \l__zdraw_origin_x_dim {-\clist_item:Nn \l__zdraw_canvas_bounds_clist {1}}
+        \dim_set:Nn \l__zdraw_origin_y_dim {-\l__zdraw_baseline_dim}
+        \dim_set:Nn \l__zdraw_width_dim
+          {\clist_item:Nn \l__zdraw_canvas_bounds_clist {3}-\clist_item:Nn \l__zdraw_canvas_bounds_clist {1}}
+        \dim_set:Nn \l__zdraw_height_dim
+          {\clist_item:Nn \l__zdraw_canvas_bounds_clist {4}-\l__zdraw_baseline_dim}
+        \dim_set:Nn \l__zdraw_depth_dim
+          {\l__zdraw_baseline_dim-\clist_item:Nn \l__zdraw_canvas_bounds_clist {2}}
+      }
+      {\msg_error:nnnn {zdraw}{value}{bounds}{requires~four~dimensions}}
+  }
+\cs_new_protected:Npn \zdraw_end:
+  {
+    \tl_if_empty:NF \l__zdraw_path_tl {\msg_warning:nn {zdraw}{pending}}
+    \use:c {@killglue}
+    \end{picture}\hbox_set_end:
+    \hbox_set:Nn \l__zdraw_canvas_box
+      {\kern\l__zdraw_origin_x_dim
+       \box_move_up:nn {\l__zdraw_origin_y_dim}{\box_use_drop:N \l__zdraw_canvas_box}}
+    \box_set_wd:Nn \l__zdraw_canvas_box {\l__zdraw_width_dim}
+    \box_set_ht:Nn \l__zdraw_canvas_box {\l__zdraw_height_dim}
+    \box_set_dp:Nn \l__zdraw_canvas_box {\l__zdraw_depth_dim}
+    \box_use_drop:N \l__zdraw_canvas_box
+    \group_end:
+  }
+% Environment form of the same canvas operation.
+\NewDocumentEnvironment{zpic}{O{}}{\zdraw_begin:n {#1}}{\zdraw_end:}
+
+\tl_new:N \l__zdraw_anchor_tl
+\fp_new:N \l__zdraw_content_angle_fp
+\fp_new:N \l__zdraw_content_scale_fp
+\dim_new:N \l__zdraw_anchor_x_dim
+\dim_new:N \l__zdraw_anchor_y_dim
+\dim_new:N \l__zdraw_put_x_dim
+\dim_new:N \l__zdraw_put_y_dim
+\keys_define:nn {zdraw/content}
+  {
+    anchor .choices:nn={center,north,north-east,east,south-east,south,south-west,west,north-west,base,base-west,base-east}
+      {\tl_set_eq:NN \l__zdraw_anchor_tl \l_keys_choice_tl},
+    rotate .fp_set:N=\l__zdraw_content_angle_fp,
+    scale .fp_set:N=\l__zdraw_content_scale_fp,
+  }
+\cs_new_protected:Npn \zdraw_put_dim:nnnn #1#2#3#4
+  {
+    \bool_if:NTF \l__zdraw_active_bool
+      {
+        \group_begin:
+        \tl_set:Nn \l__zdraw_anchor_tl {center}
+        \fp_zero:N \l__zdraw_content_angle_fp \fp_set:Nn \l__zdraw_content_scale_fp {1}
+        \keys_set:nn {zdraw/content}{#3}
+        \__zdraw_point_dim:nn {#1}{#2}
+        \dim_set_eq:NN \l__zdraw_put_x_dim \l__zdraw_x_dim
+        \dim_set_eq:NN \l__zdraw_put_y_dim \l__zdraw_y_dim
+        \hbox_set:Nn \l__zdraw_content_box {#4}
+        \fp_compare:nNnF {\l__zdraw_content_scale_fp}={1}
+          {\hbox_set:Nn \l__zdraw_content_box
+            {\scalebox{\fp_use:N \l__zdraw_content_scale_fp}{\box_use_drop:N \l__zdraw_content_box}}}
+        \fp_compare:nNnF {\l__zdraw_content_angle_fp}={0}
+          {\hbox_set:Nn \l__zdraw_content_box
+            {\rotatebox{\fp_use:N \l__zdraw_content_angle_fp}{\box_use_drop:N \l__zdraw_content_box}}}
+        \__zdraw_content_anchor:
+        \put(\dim_use:N \l__zdraw_put_x_dim,\dim_use:N \l__zdraw_put_y_dim)
+          {\kern-\l__zdraw_anchor_x_dim
+           \box_move_down:nn {\l__zdraw_anchor_y_dim}{\box_use_drop:N \l__zdraw_content_box}}
+        \group_end:
+      }
+      {\msg_error:nn {zdraw}{context}}
+  }
+\cs_new_protected:Npn \zdraw_put:nnnn #1#2#3#4
+  {\zdraw_put_dim:nnnn {\__zdraw_coord_dim:n {#1}}{\__zdraw_coord_dim:n {#2}}{#3}{#4}}
+\cs_new_protected:Npn \__zdraw_content_anchor:
+  {
+    \dim_set:Nn \l__zdraw_anchor_x_dim {\box_wd:N \l__zdraw_content_box/2}
+    \dim_set:Nn \l__zdraw_anchor_y_dim {(\box_ht:N \l__zdraw_content_box-\box_dp:N \l__zdraw_content_box)/2}
+    \str_case:Vn \l__zdraw_anchor_tl
+      {
+        {north}{\dim_set:Nn \l__zdraw_anchor_y_dim {\box_ht:N \l__zdraw_content_box}}
+        {south}{\dim_set:Nn \l__zdraw_anchor_y_dim {-\box_dp:N \l__zdraw_content_box}}
+        {west}{\dim_zero:N \l__zdraw_anchor_x_dim}
+        {east}{\dim_set:Nn \l__zdraw_anchor_x_dim {\box_wd:N \l__zdraw_content_box}}
+        {north-west}{\dim_zero:N \l__zdraw_anchor_x_dim\dim_set:Nn \l__zdraw_anchor_y_dim {\box_ht:N \l__zdraw_content_box}}
+        {north-east}{\dim_set:Nn \l__zdraw_anchor_x_dim {\box_wd:N \l__zdraw_content_box}
+    \dim_set:Nn \l__zdraw_anchor_y_dim {\box_ht:N \l__zdraw_content_box}}
+        {south-west}{\dim_zero:N \l__zdraw_anchor_x_dim\dim_set:Nn \l__zdraw_anchor_y_dim {-\box_dp:N \l__zdraw_content_box}}
+        {south-east}{\dim_set:Nn \l__zdraw_anchor_x_dim {\box_wd:N \l__zdraw_content_box}
+    \dim_set:Nn \l__zdraw_anchor_y_dim {-\box_dp:N \l__zdraw_content_box}}
+        {base}{\dim_zero:N \l__zdraw_anchor_y_dim}
+        {base-west}{\dim_zero:N \l__zdraw_anchor_x_dim\dim_zero:N \l__zdraw_anchor_y_dim}
+        {base-east}{\dim_set:Nn \l__zdraw_anchor_x_dim {\box_wd:N \l__zdraw_content_box}
+    \dim_zero:N \l__zdraw_anchor_y_dim}
+      }
+  }

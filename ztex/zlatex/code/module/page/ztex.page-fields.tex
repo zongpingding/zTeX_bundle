@@ -1,0 +1,447 @@
+% This is file 'ztex.page-fields.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { page } { fields }
+  { 2026/11/16 } { Bounded~inner~center~outer~fields }
+\tl_new:N \l__zpage_row_tl
+\tl_new:N \l__zpage_field_body_tl
+\tl_new:N \l__zpage_field_width_tl
+\tl_new:N \l__zpage_fill_tl
+\dim_new:N \l__zpage_row_width_dim
+\dim_new:N \l__zpage_gap_dim
+\dim_new:N \l__zpage_available_dim
+\bool_new:N \l__zpage_inner_left_bool
+\box_new:N \l__zpage_field_tmp_box
+\clist_map_inline:nn {inner,center,outer}
+  {\box_new:c {l__zpage_field_#1_box}
+   \dim_new:c {l__zpage_field_#1_dim}
+   \dim_new:c {l__zpage_field_#1_x_dim}}
+\clist_map_inline:nn {head,foot}
+  {\dim_new:c {g__zpage_#1_height_dim}\dim_new:c {g__zpage_#1_depth_dim}}
+\zlog_define:nnn { page } { page-field-width }
+  {Page~style~'#1',~field~'#2':~#3.}
+\zlog_define:nnn { page } { page-field-height }
+  {Page~style~'#1',~region~'#2':~#3.~Adjust~the~declared~layout/style~extent.}
+\cs_new_protected:Npn \__zpage_field_set:nnnn #1#2#3#4
+  {
+    \group_begin:
+    \tl_if_blank:nTF {#2}
+      {\tl_set_eq:NN \l__zpage_style_requested_tl\l__zpage_style_tl}
+      {\tl_set:Ne \l__zpage_style_requested_tl {#2}}
+    \IfBooleanT{#1}
+      {\exp_args:Ne \zpage_style_set:nn
+        {\zpage_style_value:nn {\l__zpage_style_requested_tl}{plain}}{#3={#4}}}
+    \exp_args:NV \zpage_style_set:nn \l__zpage_style_requested_tl {#3={#4}}
+    \group_end:
+  }
+\NewDocumentCommand \zpageihead {sO{}+m}
+  {\__zpage_field_set:nnnn {#1}{#2}{inner-head}{#3}}
+\NewDocumentCommand \zpagechead {sO{}+m}
+  {\__zpage_field_set:nnnn {#1}{#2}{center-head}{#3}}
+\NewDocumentCommand \zpageohead {sO{}+m}
+  {\__zpage_field_set:nnnn {#1}{#2}{outer-head}{#3}}
+\NewDocumentCommand \zpageifoot {sO{}+m}
+  {\__zpage_field_set:nnnn {#1}{#2}{inner-foot}{#3}}
+\NewDocumentCommand \zpagecfoot {sO{}+m}
+  {\__zpage_field_set:nnnn {#1}{#2}{center-foot}{#3}}
+\NewDocumentCommand \zpageofoot {sO{}+m}
+  {\__zpage_field_set:nnnn {#1}{#2}{outer-foot}{#3}}
+
+\cs_new_protected:Npn \__zpage_style_make_layers:n #1
+  {
+    \zlayer_region_new:nn {ztex/page/#1/header}
+      {
+        region=header,x=\zlayercontext{head-left}-\zlayerx,
+        width=\zlayercontext{head-width}
+      }
+    \zlayer_region_new:nn {ztex/page/#1/footer}
+      {
+        region=footer,x=\zlayercontext{foot-left}-\zlayerx,
+        width=\zlayercontext{foot-width}
+      }
+    \zlayer_new:nn {ztex/page/#1/head}
+      {
+        region=ztex/page/#1/header,phase=header,
+        at=baseline-west,anchor=baseline-west,
+        contents=\__zpage_fields:n {head}
+      }
+    \zlayer_new:nn {ztex/page/#1/head-rule}
+      {
+        region=ztex/page/#1/header,phase=header,
+        at=baseline-west,anchor=baseline-west,
+        contents=\__zpage_rule:n {head}
+      }
+    \zlayer_new:nn {ztex/page/#1/foot}
+      {
+        region=ztex/page/#1/footer,phase=footer,
+        at=baseline-west,anchor=baseline-west,
+        contents=\__zpage_fields:n {foot}
+      }
+    \zlayer_new:nn {ztex/page/#1/foot-rule}
+      {
+        region=ztex/page/#1/footer,phase=footer,
+        at=baseline-west,anchor=baseline-west,
+        contents=\__zpage_rule:n {foot}
+      }
+    \zlayer_list_new:nn {ztex/page/#1}{}
+    \__zpage_style_update_layers:n {#1}
+  }
+\cs_new:Npn \__zpage_style_rule_layer:nn #1#2
+  {
+    \str_case_e:nnF
+      {
+        \tl_trim_spaces:e
+          { \prop_item:cn {g__zpage_style_#1_prop}{#2-rule-width} }
+      }
+      {
+        {0pt}{} {0.0pt}{} {0sp}{} {0mm}{} {0cm}{} {0in}{} {0}{} {}{}
+      }
+      { ,ztex/page/#1/#2-rule }
+  }
+\cs_new_protected:Npn \__zpage_style_update_layers:n #1
+  {
+    \exp_args:Nne \zlayer_list_set:nn {ztex/page/#1}
+      {
+        ztex/page/#1/head
+        \__zpage_style_rule_layer:nn {#1}{head},
+        ztex/page/#1/foot
+        \__zpage_style_rule_layer:nn {#1}{foot},
+        \prop_item:cn {g__zpage_style_#1_prop}{layers}
+      }
+  }
+
+\cs_new_protected:Npn \__zpage_field_align:n #1
+  {
+    \str_case:nn {#1}
+      {
+        {center}{\centering}
+        {inner}{\bool_if:NTF \l__zpage_inner_left_bool {\raggedright}{\raggedleft}}
+        {outer}{\bool_if:NTF \l__zpage_inner_left_bool {\raggedleft}{\raggedright}}
+      }
+  }
+\cs_new_protected:Npn \__zpage_field_paragraph:n #1
+  {
+    \hbox_set:cn {l__zpage_field_#1_box}
+      {
+        \parbox[b]{\dim_use:c {l__zpage_field_#1_dim}}
+          {\__zpage_field_align:n {#1}\tl_use:N \l__zpage_field_body_tl\strut}
+      }
+  }
+\cs_new_protected:Npn \__zpage_field_hbox_aligned:n #1
+  {
+    \hbox_set:cn {l__zpage_field_#1_box}
+      {
+        \hbox_to_wd:nn {\l__zpage_available_dim}
+          {
+            \str_case:nn {#1}
+              {
+                {center}{\hfil\box_use_drop:N \l__zpage_field_tmp_box\strut\hfil}
+                {inner}
+                  {
+                    \bool_if:NTF \l__zpage_inner_left_bool
+                      {\box_use_drop:N \l__zpage_field_tmp_box\strut\hfil}
+                      {\hfil\box_use_drop:N \l__zpage_field_tmp_box\strut}
+                  }
+                {outer}
+                  {
+                    \bool_if:NTF \l__zpage_inner_left_bool
+                      {\hfil\box_use_drop:N \l__zpage_field_tmp_box\strut}
+                      {\box_use_drop:N \l__zpage_field_tmp_box\strut\hfil}
+                  }
+              }
+          }
+      }
+  }
+\cs_new_protected:Npn \__zpage_field_fill_try_hbox:n #1
+  {
+    \hbox_set:Nn \l__zpage_field_tmp_box {\tl_use:N \l__zpage_field_body_tl}
+    \dim_compare:nNnTF
+      {\box_wd:N \l__zpage_field_tmp_box} > {\l__zpage_available_dim}
+      {
+        \hbox_set:cn {l__zpage_field_#1_box}
+          {
+            \vbox:n
+              {
+                \hsize = \l__zpage_available_dim
+                \linewidth = \hsize
+                \dim_zero:N \parindent
+                \__zpage_field_align:n {#1}
+                \noindent \tex_unhbox:D \l__zpage_field_tmp_box \strut \par
+              }
+          }
+      }
+      { \__zpage_field_hbox_aligned:n {#1} }
+  }
+\cs_new_protected:Npn \__zpage_field_fill_box:n #1
+  {
+    \tl_if_in:NnTF \l__zpage_field_body_tl { \\ }
+      { \__zpage_field_paragraph:n {#1} }
+      {
+        \tl_if_in:NnTF \l__zpage_field_body_tl { \par }
+          { \__zpage_field_paragraph:n {#1} }
+          { \__zpage_field_fill_try_hbox:n {#1} }
+      }
+  }
+\cs_new_protected:Npn \__zpage_field_read:nn #1#2
+  {
+    \box_clear:c {l__zpage_field_#2_box}
+    \dim_zero:c {l__zpage_field_#2_dim}
+    \prop_get:NeN \l__zpage_native_prop {#2-#1}\l__zpage_field_body_tl
+    \tl_if_blank:VF \l__zpage_field_body_tl
+      {
+        \prop_get:NeN \l__zpage_native_prop {#1-#2-width}\l__zpage_field_width_tl
+        \str_case:VnF \l__zpage_field_width_tl
+          {
+            {auto}
+              {
+                \hbox_set:cn {l__zpage_field_#2_box}
+                  {\tl_use:N \l__zpage_field_body_tl}
+                \dim_set:cn {l__zpage_field_#2_dim}
+                  {\box_wd:c {l__zpage_field_#2_box}}
+              }
+            {fill}
+              {
+                \tl_if_empty:NTF \l__zpage_fill_tl
+                  {\tl_set:Nn \l__zpage_fill_tl {#2}}
+                  {
+                    \zlog_error:nneee { page } { page-field-width }
+                      {\zpagecontext{style}}{#1-#2}
+                      {multiple~fill~fields;~only~one~per~row~is~allowed}
+                  }
+              }
+          }
+          {
+            \dim_set:cn {l__zpage_field_#2_dim}{\l__zpage_field_width_tl}
+            \dim_compare:nNnTF {\dim_use:c {l__zpage_field_#2_dim}}>{0pt}
+              {\__zpage_field_paragraph:n {#2}}
+              {
+                \zlog_error:nneee { page } { page-field-width }
+                  {\zpagecontext{style}}{#1-#2}{width~must~be~positive}
+              }
+          }
+      }
+  }
+\cs_new:Npn \__zpage_span:n #1
+  {
+    \dim_eval:n
+      {
+        \dim_use:c {l__zpage_field_#1_dim}
+        \dim_compare:nNnT {\dim_use:c {l__zpage_field_#1_dim}}>{0pt}
+          {+\l__zpage_gap_dim}
+      }
+  }
+\cs_new_protected:Npn \__zpage_fill:
+  {
+    \tl_if_empty:NF \l__zpage_fill_tl
+      {
+        \str_case:Vn \l__zpage_fill_tl
+          {
+            {inner}
+              {
+                \dim_set:Nn \l__zpage_available_dim
+                  {
+                    \dim_compare:nNnTF {\l__zpage_field_center_dim}>{0pt}
+                      {(\l__zpage_row_width_dim-\l__zpage_field_center_dim)/2
+                        -\l__zpage_gap_dim}
+                      {\l__zpage_row_width_dim-\__zpage_span:n {outer}}
+                  }
+              }
+            {outer}
+              {
+                \dim_set:Nn \l__zpage_available_dim
+                  {
+                    \dim_compare:nNnTF {\l__zpage_field_center_dim}>{0pt}
+                      {(\l__zpage_row_width_dim-\l__zpage_field_center_dim)/2
+                        -\l__zpage_gap_dim}
+                      {\l__zpage_row_width_dim-\__zpage_span:n {inner}}
+                  }
+              }
+            {center}
+              {
+                \dim_set:Nn \l__zpage_available_dim
+                  {
+                    \l__zpage_row_width_dim
+                    -\dim_max:nn {\__zpage_span:n {inner}}
+                       {\__zpage_span:n {outer}}
+                    -\dim_max:nn {\__zpage_span:n {inner}}
+                       {\__zpage_span:n {outer}}
+                  }
+              }
+          }
+        \dim_compare:nNnTF {\l__zpage_available_dim}>{0pt}
+          {
+            \dim_set:cn {l__zpage_field_\l__zpage_fill_tl _dim}
+              {\l__zpage_available_dim}
+            \prop_get:NeN \l__zpage_native_prop
+              {\l__zpage_fill_tl-\l__zpage_row_tl} \l__zpage_field_body_tl
+            \exp_args:NV \__zpage_field_fill_box:n \l__zpage_fill_tl
+          }
+          {
+            \zlog_error:nneee { page } { page-field-width }
+              {\zpagecontext{style}}{\l__zpage_row_tl}
+              {no~positive~width~remains~for~the~fill~field}
+          }
+      }
+  }
+\cs_new_protected:Npn \__zpage_fields_check:
+  {
+    \dim_compare:nNnTF {\l__zpage_field_center_dim}>{0pt}
+      {
+        \dim_set:Nn \l__zpage_available_dim
+          {(\l__zpage_row_width_dim-\l__zpage_field_center_dim)/2
+            -\l__zpage_gap_dim}
+        \clist_map_inline:nn {inner,outer}
+          {
+            \dim_compare:nNnT
+              {\dim_use:c {l__zpage_field_##1_dim}}>{\l__zpage_available_dim+.1pt}
+              {
+                \zlog_warn:nneee { page } { page-field-width }
+                  {\zpagecontext{style}}{\l__zpage_row_tl-##1}
+                  {field~exceeds~the~space~beside~the~center~field}
+              }
+          }
+      }
+      {
+        \dim_compare:nNnT
+          {
+            \l__zpage_field_inner_dim+\l__zpage_field_outer_dim
+            \dim_compare:nNnT {\l__zpage_field_inner_dim}>{0pt}
+              {\dim_compare:nNnT {\l__zpage_field_outer_dim}>{0pt}
+                {+\l__zpage_gap_dim}}
+          }
+          >{\l__zpage_row_width_dim+.1pt}
+          {
+            \zlog_warn:nneee { page } { page-field-width }
+              {\zpagecontext{style}}{\l__zpage_row_tl}
+              {inner~and~outer~fields~exceed~the~row~width}
+          }
+      }
+  }
+\cs_new_protected:Npn \__zpage_fields:n #1
+  {
+    \tl_set:Nn \l__zpage_row_tl {#1}
+    \linespread { 1 } \selectfont
+    \prop_item:Nn \l__zpage_native_prop {#1-format}
+    \dim_set:Nn \l__zpage_row_width_dim {\zpagecontext{#1-width}}
+    \dim_set:Nn \l__zpage_gap_dim {\zpagecontext{#1-gap}}
+    \bool_set:Nn \l__zpage_inner_left_bool
+      {!\str_if_eq_p:ee {\zpagecontext{sides}/\zpagecontext{parity}}{two/even}}
+    \tl_clear:N \l__zpage_fill_tl
+    \clist_map_inline:nn {inner,center,outer}{\__zpage_field_read:nn {#1}{##1}}
+    \__zpage_fill:\__zpage_fields_check:
+    \dim_set:Nn \l__zpage_field_center_x_dim
+      {(\l__zpage_row_width_dim-\l__zpage_field_center_dim)/2}
+    \bool_if:NTF \l__zpage_inner_left_bool
+      {
+        \dim_zero:N \l__zpage_field_inner_x_dim
+        \dim_set:Nn \l__zpage_field_outer_x_dim
+          {\l__zpage_row_width_dim-\l__zpage_field_outer_dim}
+      }
+      {
+        \dim_zero:N \l__zpage_field_outer_x_dim
+        \dim_set:Nn \l__zpage_field_inner_x_dim
+          {\l__zpage_row_width_dim-\l__zpage_field_inner_dim}
+      }
+    \hbox_set:Nn \l_tmpa_box
+      {
+        \hbox_to_wd:nn {\l__zpage_row_width_dim}
+          {
+            \clist_map_inline:nn {inner,center,outer}
+              {
+                \hbox_to_zero:n
+                  {\kern\dim_use:c {l__zpage_field_##1_x_dim}
+                   \box_use_drop:c {l__zpage_field_##1_box}\hss}
+              }\hss
+          }
+      }
+    \dim_gset:cn {g__zpage_#1_height_dim}{\box_ht:N \l_tmpa_box}
+    \dim_gset:cn {g__zpage_#1_depth_dim}{\box_dp:N \l_tmpa_box}
+    \__zpage_fields_height:n {#1}
+    \box_use_drop:N \l_tmpa_box
+  }
+\cs_new_protected:Npn \__zpage_fields_height:n #1
+  {
+    \str_if_eq:nnTF {#1}{head}
+      {\dim_set:Nn \l__zpage_available_dim {\zpagecontext{head-height}}}
+      {
+        \dim_set:Nn \l__zpage_available_dim
+          {\zpagecontext{footer-height}-\zpagecontext{footer-depth}}
+      }
+    \dim_compare:nNnT
+      {\dim_use:c {g__zpage_#1_height_dim}}>{\l__zpage_available_dim+.1pt}
+      {
+        \zlog_warn:nneee { page } { page-field-height }
+          {\zpagecontext{style}}{#1}
+          {content~height~\dim_use:c {g__zpage_#1_height_dim}~
+            exceeds~\dim_use:N \l__zpage_available_dim}
+      }
+    \str_if_eq:nnTF {#1}{head}
+      {
+        \dim_set:Nn \l__zpage_available_dim {\zpagecontext{head-sep}}
+        \dim_compare:nNnT
+          {
+            \dim_use:c {g__zpage_head_depth_dim}
+            \dim_compare:nNnT {\zpagecontext{head-rule-width}}>{0pt}
+              {+\zpagecontext{head-rule-gap}+\zpagecontext{head-rule-width}}
+          }
+          >{\l__zpage_available_dim+.1pt}
+          {
+            \zlog_warn:nneee { page } { page-field-height }
+              {\zpagecontext{style}}{head}{depth~and~rule~exceed~head-sep}
+          }
+      }
+      {
+        \dim_compare:nNnT {\g__zpage_foot_depth_dim}
+          >{\zpagecontext{footer-depth}+.1pt}
+          {
+            \zlog_warn:nneee { page } { page-field-height }
+              {\zpagecontext{style}}{foot}
+              {content~depth~exceeds~footer-depth}
+          }
+        \dim_compare:nNnT
+          {
+            \g__zpage_foot_height_dim
+            \dim_compare:nNnT {\zpagecontext{foot-rule-width}}>{0pt}
+              {+\zpagecontext{foot-rule-gap}+\zpagecontext{foot-rule-width}}
+          }
+          >{\zpagecontext{foot-skip}+.1pt}
+          {
+            \zlog_warn:nneee { page } { page-field-height }
+              {\zpagecontext{style}}{foot}{height~and~rule~exceed~foot-skip}
+          }
+      }
+  }
+\cs_new_protected:Npn \__zpage_rule:n #1
+  {
+    \dim_set:Nn \l__zpage_available_dim {\zpagecontext{#1-rule-width}}
+    \dim_compare:nNnT {\l__zpage_available_dim}>{0pt}
+      {
+        \exp_args:Ne \color{\prop_item:Nn \l__zpage_native_prop {#1-rule-color}}
+        \str_if_eq:nnTF {#1}{head}
+          {
+            \box_move_down:nn
+              {\g__zpage_head_depth_dim
+                +\zpagecontext{head-rule-gap}+\l__zpage_available_dim}
+              {\hbox:n {\rule{\zpagecontext{head-width}}
+                {\l__zpage_available_dim}}}
+          }
+          {
+            \box_move_up:nn
+              {\g__zpage_foot_height_dim+\zpagecontext{foot-rule-gap}}
+              {\hbox:n {\rule{\zpagecontext{foot-width}}
+                {\l__zpage_available_dim}}}
+          }
+      }
+  }

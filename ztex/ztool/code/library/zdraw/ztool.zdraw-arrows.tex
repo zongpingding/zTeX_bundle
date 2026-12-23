@@ -1,0 +1,578 @@
+\ProvidesExplFile{ztool.zdraw-arrows.tex}{2026/11/18}{2.3.1}{Endpoint~arrows~on~frozen~paths}
+\tl_new:N \l__zdraw_start_arrow_tl
+\tl_new:N \l__zdraw_end_arrow_tl
+\tl_new:N \l__zdraw_arrow_scope_tl
+\dim_new:N \l__zdraw_arrow_length_dim
+\dim_new:N \l__zdraw_arrow_width_dim
+\dim_new:N \l__zdraw_arrow_tolerance_dim
+\dim_set:Nn \l__zdraw_arrow_tolerance_dim {.02pt}
+\tl_new:N \l__zdraw_a_start_tl
+\tl_new:N \l__zdraw_a_end_tl
+\tl_new:N \l__zdraw_a_subpath_tl
+\tl_new:N \l__zdraw_a_result_tl
+\tl_new:N \l__zdraw_a_segment_tl
+\seq_new:N \l__zdraw_a_paths_seq
+\seq_new:N \l__zdraw_a_segments_seq
+\seq_new:N \l__zdraw_a_bounds_seq
+\seq_new:N \l__zdraw_a_reverse_seq
+\bool_new:N \l__zdraw_a_direction_bool
+\bool_new:N \l__zdraw_a_reverse_bool
+\bool_new:N \l__zdraw_a_cut_found_bool
+\int_new:N \l__zdraw_a_startindex_int
+\int_new:N \l__zdraw_a_endindex_int
+\int_new:N \l__zdraw_a_cutindex_int
+\bool_new:N \l__zdraw_a_closed_bool
+\bool_new:N \l__zdraw_a_positive_bool
+\bool_new:N \l__zdraw_a_segments_bool
+\int_new:N \l__zdraw_a_first_int
+\int_new:N \l__zdraw_a_last_int
+\int_new:N \l__zdraw_a_index_int
+\clist_map_inline:nn {x,y,sx,sy,total,offset,from,to,cutstart,cutend,length,width,tx,ty,dx,dy,norm,firstx,firsty,lastx,lasty,firstdx,firstdy,lastdx,lastdy,ta,tb,paramstart,paramend,remaining,cutt}
+  {\fp_new:c {l__zdraw_a_#1_fp}}
+\msg_new:nnn {zdraw}{arrow-closed}{Closed~subpaths~do~not~receive~endpoint~arrows.}
+\msg_new:nnn {zdraw}{arrow-short}{Subpath~is~too~short~for~its~arrow~tips;~the~original~stroke~is~kept.}
+\keys_define:nn {zdraw/style}
+  {
+    start-arrow .choices:nn={none,triangle,open}{\tl_set_eq:NN \l__zdraw_start_arrow_tl \l_keys_choice_tl},
+    end-arrow .choices:nn={none,triangle,open}{\tl_set_eq:NN \l__zdraw_end_arrow_tl \l_keys_choice_tl},
+    arrow-scope .choices:nn={path,subpath}{\tl_set_eq:NN \l__zdraw_arrow_scope_tl \l_keys_choice_tl},
+    arrow-length .code:n={\__zdraw_a_size:Nn \l__zdraw_arrow_length_dim {#1}},
+    arrow-tolerance .code:n=
+      {\dim_set:Nn \l__zdraw_arrow_tolerance_dim {#1}
+       \dim_compare:nNnF {\l__zdraw_arrow_tolerance_dim}>{0pt}
+         {\msg_error:nnnn {zdraw}{value}{arrow-tolerance}{positive~physical~length~required}}},
+    arrow-width .code:n={\__zdraw_a_size:Nn \l__zdraw_arrow_width_dim {#1}},
+  }
+\cs_new_protected:Npn \__zdraw_a_size:Nn #1#2
+  {\str_if_eq:nnTF {#2}{auto}{\dim_zero:N #1}
+    {\dim_set:Nn #1 {#2}\dim_compare:nNnF {#1}>{0pt}
+      {\msg_error:nnnn {zdraw}{value}{arrow~size}{auto~or~positive~physical~length~required}}}}
+
+% Split only when arrow processing was requested. A move without geometry is
+% ignored; a closed and an open subpath can coexist without suppressing both.
+% A single straight segment needs no contour/segment tables or curve solver.
+% Dispatch reads only the frozen operation tokens, never user TeX code.
+\bool_new:N \l__zdraw_a_line_direct_bool
+\cs_new_protected:Npn \__zdraw_arrow_stroke:
+  {
+    \bool_set_false:N \l__zdraw_a_line_direct_bool
+    \int_compare:nNnT {\tl_count:N \l__zdraw_path_tl}={6}
+      {\exp_after:wN \__zdraw_a_try_line:nnnnnn \l__zdraw_path_tl}
+    \bool_if:NF \l__zdraw_a_line_direct_bool {\__zdraw_arrow_general:}
+  }
+\cs_new_protected:Npn \__zdraw_a_try_line:nnnnnn #1#2#3#4#5#6
+  {
+    \token_if_eq_meaning:NNT #1\__zdraw_backend_move:nn
+      {
+        \token_if_eq_meaning:NNT #4\__zdraw_backend_line:nn
+          {
+            \bool_set_true:N \l__zdraw_a_line_direct_bool
+            \__zdraw_a_line_direct:nnnn {#2}{#3}{#5}{#6}
+          }
+      }
+  }
+\cs_new_protected:Npn \__zdraw_a_sizes:
+  {
+    \fp_set:Nn \l__zdraw_a_length_fp
+      {\dim_to_fp:n {\dim_compare:nNnTF {\l__zdraw_arrow_length_dim}>{0pt}
+        {\l__zdraw_arrow_length_dim}{3pt+4\l__zdraw_linewidth_dim}}}
+    \fp_set:Nn \l__zdraw_a_width_fp
+      {\dim_to_fp:n {\dim_compare:nNnTF {\l__zdraw_arrow_width_dim}>{0pt}
+        {\l__zdraw_arrow_width_dim}{2pt+3\l__zdraw_linewidth_dim}}}
+  }
+\cs_new_protected:Npn \__zdraw_a_line_direct:nnnn #1#2#3#4
+  {
+    \fp_set:Nn \l__zdraw_a_firstx_fp {\dim_to_fp:n {#1}}
+    \fp_set:Nn \l__zdraw_a_firsty_fp {\dim_to_fp:n {#2}}
+    \fp_set:Nn \l__zdraw_a_lastx_fp {\dim_to_fp:n {#3}}
+    \fp_set:Nn \l__zdraw_a_lasty_fp {\dim_to_fp:n {#4}}
+    \fp_set:Nn \l__zdraw_a_firstdx_fp {\l__zdraw_a_lastx_fp-\l__zdraw_a_firstx_fp}
+    \fp_set:Nn \l__zdraw_a_firstdy_fp {\l__zdraw_a_lasty_fp-\l__zdraw_a_firsty_fp}
+    \fp_set:Nn \l__zdraw_a_norm_fp
+      {sqrt(\l__zdraw_a_firstdx_fp*\l__zdraw_a_firstdx_fp+
+            \l__zdraw_a_firstdy_fp*\l__zdraw_a_firstdy_fp)}
+    \fp_compare:nNnTF {\l__zdraw_a_norm_fp}={0}
+      {\tl_use:N \l__zdraw_path_tl\__zdraw_dash_stroke:}
+      {
+        \__zdraw_a_sizes:
+        \tl_set_eq:NN \l__zdraw_a_start_tl \l__zdraw_start_arrow_tl
+        \tl_set_eq:NN \l__zdraw_a_end_tl \l__zdraw_end_arrow_tl
+        \fp_zero:N \l__zdraw_a_cutstart_fp
+        \fp_zero:N \l__zdraw_a_cutend_fp
+        \fp_zero:N \l__zdraw_a_from_fp
+        \str_if_eq:VnF \l__zdraw_a_start_tl {none}
+          {\fp_add:Nn \l__zdraw_a_from_fp {\l__zdraw_a_length_fp}
+           \__zdraw_a_shortening:NN \l__zdraw_a_start_tl \l__zdraw_a_cutstart_fp}
+        \str_if_eq:VnF \l__zdraw_a_end_tl {none}
+          {\fp_add:Nn \l__zdraw_a_from_fp {\l__zdraw_a_length_fp}
+           \__zdraw_a_shortening:NN \l__zdraw_a_end_tl \l__zdraw_a_cutend_fp}
+        \fp_compare:nNnTF {\l__zdraw_a_norm_fp}>
+          {max(\l__zdraw_a_from_fp,\l__zdraw_a_cutstart_fp+\l__zdraw_a_cutend_fp)+.01}
+          {
+            \fp_set:Nn \l__zdraw_a_firstdx_fp {\l__zdraw_a_firstdx_fp/\l__zdraw_a_norm_fp}
+            \fp_set:Nn \l__zdraw_a_firstdy_fp {\l__zdraw_a_firstdy_fp/\l__zdraw_a_norm_fp}
+            \__zdraw_backend_move:nn
+              {\fp_to_dim:n {\l__zdraw_a_firstx_fp+\l__zdraw_a_cutstart_fp*\l__zdraw_a_firstdx_fp}}
+              {\fp_to_dim:n {\l__zdraw_a_firsty_fp+\l__zdraw_a_cutstart_fp*\l__zdraw_a_firstdy_fp}}
+            \__zdraw_backend_line:nn
+              {\fp_to_dim:n {\l__zdraw_a_lastx_fp-\l__zdraw_a_cutend_fp*\l__zdraw_a_firstdx_fp}}
+              {\fp_to_dim:n {\l__zdraw_a_lasty_fp-\l__zdraw_a_cutend_fp*\l__zdraw_a_firstdy_fp}}
+            \fp_add:Nn \l__zdraw_dash_phase_fp {\l__zdraw_a_cutstart_fp}
+            \__zdraw_dash_stroke:
+            \str_if_eq:VnF \l__zdraw_a_start_tl {none}
+              {\__zdraw_a_head_unit:Nnnnn \l__zdraw_a_start_tl
+                {\l__zdraw_a_firstx_fp}{\l__zdraw_a_firsty_fp}
+                {-\l__zdraw_a_firstdx_fp}{-\l__zdraw_a_firstdy_fp}}
+            \str_if_eq:VnF \l__zdraw_a_end_tl {none}
+              {\__zdraw_a_head_unit:Nnnnn \l__zdraw_a_end_tl
+                {\l__zdraw_a_lastx_fp}{\l__zdraw_a_lasty_fp}
+                {\l__zdraw_a_firstdx_fp}{\l__zdraw_a_firstdy_fp}}
+          }
+          {\msg_warning:nn {zdraw}{arrow-short}
+           \tl_use:N \l__zdraw_path_tl\__zdraw_dash_stroke:}
+      }
+  }
+\cs_new_protected:Npn \__zdraw_arrow_general:
+  {
+    \seq_clear:N \l__zdraw_a_paths_seq
+    \tl_clear:N \l__zdraw_a_subpath_tl
+    \bool_set_false:N \l__zdraw_a_segments_bool
+    \__zdraw_data_map:NNNNN \l__zdraw_path_tl
+      \__zdraw_a_move:nn \__zdraw_a_line:nn
+      \__zdraw_a_curve:nnnnnn \__zdraw_a_close:
+    \__zdraw_a_flush:
+    \int_zero:N \l__zdraw_a_first_int \int_zero:N \l__zdraw_a_last_int
+    \seq_map_indexed_inline:Nn \l__zdraw_a_paths_seq
+      {\__zdraw_a_select:nnnn {##1}##2}
+    \__zdraw_a_sizes:
+    \seq_map_indexed_inline:Nn \l__zdraw_a_paths_seq
+      {\group_begin:\__zdraw_a_paint:nnnn {##1}##2\group_end:}
+  }
+\cs_new_protected:Npn \__zdraw_a_move:nn #1#2
+  {
+    \__zdraw_a_flush:
+    \tl_set:Nn \l__zdraw_a_subpath_tl {\__zdraw_backend_move:nn {#1}{#2}}
+    \fp_set:Nn \l__zdraw_a_x_fp {\dim_to_fp:n {#1}}
+    \fp_set:Nn \l__zdraw_a_y_fp {\dim_to_fp:n {#2}}
+    \fp_set_eq:NN \l__zdraw_a_sx_fp \l__zdraw_a_x_fp
+    \fp_set_eq:NN \l__zdraw_a_sy_fp \l__zdraw_a_y_fp
+    \bool_set_false:N \l__zdraw_a_closed_bool
+    \bool_set_false:N \l__zdraw_a_positive_bool
+    \bool_set_false:N \l__zdraw_a_segments_bool
+  }
+\cs_new_protected:Npn \__zdraw_a_nonzero:nn #1#2
+  {\fp_compare:nT {(#1)!=\l__zdraw_a_x_fp || (#2)!=\l__zdraw_a_y_fp}
+    {\bool_set_true:N \l__zdraw_a_positive_bool}}
+\cs_new_protected:Npn \__zdraw_a_line:nn #1#2
+  {
+    \tl_put_right:Nn \l__zdraw_a_subpath_tl {\__zdraw_backend_line:nn {#1}{#2}}
+    \__zdraw_a_nonzero:nn {\dim_to_fp:n {#1}}{\dim_to_fp:n {#2}}
+    \fp_set:Nn \l__zdraw_a_x_fp {\dim_to_fp:n {#1}}
+    \fp_set:Nn \l__zdraw_a_y_fp {\dim_to_fp:n {#2}}
+    \bool_set_true:N \l__zdraw_a_segments_bool
+  }
+\cs_new_protected:Npn \__zdraw_a_curve:nnnnnn #1#2#3#4#5#6
+  {
+    \tl_put_right:Nn \l__zdraw_a_subpath_tl {\__zdraw_backend_curve:nnnnnn {#1}{#2}{#3}{#4}{#5}{#6}}
+    \__zdraw_a_nonzero:nn {\dim_to_fp:n {#1}}{\dim_to_fp:n {#2}}
+    \__zdraw_a_nonzero:nn {\dim_to_fp:n {#3}}{\dim_to_fp:n {#4}}
+    \__zdraw_a_nonzero:nn {\dim_to_fp:n {#5}}{\dim_to_fp:n {#6}}
+    \fp_set:Nn \l__zdraw_a_x_fp {\dim_to_fp:n {#5}}
+    \fp_set:Nn \l__zdraw_a_y_fp {\dim_to_fp:n {#6}}
+    \bool_set_true:N \l__zdraw_a_segments_bool
+  }
+\cs_new_protected:Npn \__zdraw_a_close:
+  {\tl_put_right:Nn \l__zdraw_a_subpath_tl {\__zdraw_backend_close:}
+   \bool_set_true:N \l__zdraw_a_closed_bool
+   \fp_set_eq:NN \l__zdraw_a_x_fp \l__zdraw_a_sx_fp
+   \fp_set_eq:NN \l__zdraw_a_y_fp \l__zdraw_a_sy_fp
+   % Close ends this contour. A subsequent line/curve starts at its origin,
+   % but belongs to a new open subpath, even without an explicit move token.
+   \__zdraw_a_flush:
+   \tl_set:Ne \l__zdraw_a_subpath_tl
+     {\exp_not:N \__zdraw_backend_move:nn
+       {\fp_to_dim:n {\l__zdraw_a_x_fp}}{\fp_to_dim:n {\l__zdraw_a_y_fp}}}
+   \bool_set_false:N \l__zdraw_a_closed_bool
+   \bool_set_false:N \l__zdraw_a_positive_bool
+   \bool_set_false:N \l__zdraw_a_segments_bool}
+\cs_new_protected:Npn \__zdraw_a_flush:
+  {\bool_if:NT \l__zdraw_a_segments_bool
+    {\seq_put_right:Ne \l__zdraw_a_paths_seq
+      {{\bool_if:NTF \l__zdraw_a_closed_bool {1}{0}}
+       {\bool_if:NTF \l__zdraw_a_positive_bool {1}{0}}
+       {\exp_not:V \l__zdraw_a_subpath_tl}}}}
+\cs_new_protected:Npn \__zdraw_a_select:nnnn #1#2#3#4
+  {
+    \int_compare:nNnTF {#2}={1}{\msg_warning:nn {zdraw}{arrow-closed}}
+      {\int_compare:nNnT {#3}={1}
+        {\int_compare:nNnT {\l__zdraw_a_first_int}={0}{\int_set:Nn \l__zdraw_a_first_int {#1}}
+         \int_set:Nn \l__zdraw_a_last_int {#1}}}
+  }
+\cs_new_protected:Npn \__zdraw_a_paint:nnnn #1#2#3#4
+  {
+    \tl_set:Nn \l__zdraw_a_subpath_tl {#4}
+    \tl_set:Nn \l__zdraw_a_start_tl {none}\tl_set:Nn \l__zdraw_a_end_tl {none}
+    \bool_lazy_and:nnT {\int_compare_p:n {#2=0}}{\int_compare_p:n {#3=1}}
+      {\str_if_eq:VnTF \l__zdraw_arrow_scope_tl {subpath}
+        {\tl_set_eq:NN \l__zdraw_a_start_tl \l__zdraw_start_arrow_tl
+         \tl_set_eq:NN \l__zdraw_a_end_tl \l__zdraw_end_arrow_tl}
+        {\int_compare:nNnT {#1}={\l__zdraw_a_first_int}{\tl_set_eq:NN \l__zdraw_a_start_tl \l__zdraw_start_arrow_tl}
+         \int_compare:nNnT {#1}={\l__zdraw_a_last_int}{\tl_set_eq:NN \l__zdraw_a_end_tl \l__zdraw_end_arrow_tl}}}
+    \bool_lazy_and:nnTF
+      {\str_if_eq_p:Vn \l__zdraw_a_start_tl {none}}
+      {\str_if_eq_p:Vn \l__zdraw_a_end_tl {none}}
+      {\tl_use:N \l__zdraw_a_subpath_tl\__zdraw_dash_stroke:}
+      {\__zdraw_a_process:}
+  }
+\cs_new_protected:Npn \__zdraw_a_process:
+  {
+    \seq_clear:N \l__zdraw_a_segments_seq
+    \__zdraw_data_map:NNNNN \l__zdraw_a_subpath_tl
+      \__zdraw_a_segment_move:nn \__zdraw_a_segment_line:nn
+      \__zdraw_a_segment_curve:nnnnnn \prg_do_nothing:
+    \seq_clear:N \l__zdraw_a_bounds_seq
+    \fp_zero:N \l__zdraw_a_total_fp
+    \bool_set_false:N \l__zdraw_a_direction_bool
+    \bool_set_true:N \l__zdraw_m_valid_bool
+    \seq_map_inline:Nn \l__zdraw_a_segments_seq { \__zdraw_a_scan:nn ##1 }
+    \fp_zero:N \l__zdraw_a_cutstart_fp
+    \fp_zero:N \l__zdraw_a_cutend_fp
+    \fp_zero:N \l__zdraw_a_from_fp
+    \str_if_eq:VnF \l__zdraw_a_start_tl {none}
+      {
+        \fp_add:Nn \l__zdraw_a_from_fp {\l__zdraw_a_length_fp}
+        \__zdraw_a_shortening:NN \l__zdraw_a_start_tl \l__zdraw_a_cutstart_fp
+      }
+    \str_if_eq:VnF \l__zdraw_a_end_tl {none}
+      {
+        \fp_add:Nn \l__zdraw_a_from_fp {\l__zdraw_a_length_fp}
+        \__zdraw_a_shortening:NN \l__zdraw_a_end_tl \l__zdraw_a_cutend_fp
+      }
+    % Chord sums often prove sufficiency immediately. For loops/retracing,
+    % refine only until the required space has been found, not the whole path.
+    \fp_set:Nn \l__zdraw_a_from_fp
+      {max(\l__zdraw_a_from_fp,\l__zdraw_a_cutstart_fp+\l__zdraw_a_cutend_fp)+.01}
+    \fp_compare:nNnF {\l__zdraw_a_total_fp}>{\l__zdraw_a_from_fp}
+      {
+        \fp_zero:N \l__zdraw_a_total_fp
+        \seq_map_inline:Nn \l__zdraw_a_bounds_seq { \__zdraw_a_sufficient:nnnn ##1 }
+      }
+    \bool_lazy_or:nnTF
+      {!\l__zdraw_m_valid_bool}
+      {\fp_compare_p:n {\l__zdraw_a_total_fp<=\l__zdraw_a_from_fp}}
+      {
+        \bool_if:NT \l__zdraw_m_valid_bool { \msg_warning:nn {zdraw}{arrow-short} }
+        \tl_use:N \l__zdraw_a_subpath_tl
+        \__zdraw_dash_stroke:
+      }
+      { \__zdraw_a_trim_path: }
+  }
+
+\cs_new_protected:Npn \__zdraw_a_sufficient:nnnn #1#2#3#4
+  {
+    \str_if_eq:nnTF {#1}{L}
+      {
+        \__zdraw_m_chord:n {#4}
+        \fp_set_eq:NN \l__zdraw_m_total_fp \l__zdraw_m_low_fp
+      }
+      {
+        \__zdraw_m_prefix:nnn {#4}
+          {min(.001,.002/\seq_count:N \l__zdraw_a_segments_seq)}
+          {\l__zdraw_a_from_fp-\l__zdraw_a_total_fp+.002}
+      }
+    \fp_add:Nn \l__zdraw_a_total_fp {\l__zdraw_m_total_fp}
+    \bool_lazy_or:nnT
+      {!\l__zdraw_m_valid_bool}
+      {\fp_compare_p:n {\l__zdraw_a_total_fp>\l__zdraw_a_from_fp}}
+      { \seq_map_break: }
+  }
+
+\cs_new_protected:Npn \__zdraw_a_trim_path:
+  {
+    \int_set:Nn \l__zdraw_a_startindex_int {1}
+    \int_set:Nn \l__zdraw_a_endindex_int {\seq_count:N \l__zdraw_a_segments_seq}
+    \fp_zero:N \l__zdraw_a_paramstart_fp
+    \fp_set:Nn \l__zdraw_a_paramend_fp {1}
+    \fp_compare:nNnT {\l__zdraw_a_cutstart_fp}>{0}
+      {
+        \bool_set_false:N \l__zdraw_a_reverse_bool
+        \__zdraw_a_find_cut:Nn \l__zdraw_a_segments_seq {\l__zdraw_a_cutstart_fp}
+        \int_set_eq:NN \l__zdraw_a_startindex_int \l__zdraw_a_cutindex_int
+        \fp_set_eq:NN \l__zdraw_a_paramstart_fp \l__zdraw_a_cutt_fp
+      }
+    \fp_compare:nNnT {\l__zdraw_a_cutend_fp}>{0}
+      {
+        \seq_set_eq:NN \l__zdraw_a_reverse_seq \l__zdraw_a_segments_seq
+        \seq_reverse:N \l__zdraw_a_reverse_seq
+        \bool_set_true:N \l__zdraw_a_reverse_bool
+        \__zdraw_a_find_cut:Nn \l__zdraw_a_reverse_seq {\l__zdraw_a_cutend_fp}
+        \int_set:Nn \l__zdraw_a_endindex_int
+          {\seq_count:N \l__zdraw_a_segments_seq+1-\l__zdraw_a_cutindex_int}
+        \fp_set:Nn \l__zdraw_a_paramend_fp {1-\l__zdraw_a_cutt_fp}
+      }
+    % Loose tolerances must never produce reversed/overlapping cuts.
+    \bool_lazy_or:nnT
+      {\int_compare_p:n {\l__zdraw_a_startindex_int>\l__zdraw_a_endindex_int}}
+      {\bool_lazy_and_p:nn
+        {\int_compare_p:n {\l__zdraw_a_startindex_int=\l__zdraw_a_endindex_int}}
+        {\fp_compare_p:n {\l__zdraw_a_paramstart_fp>=\l__zdraw_a_paramend_fp}}}
+      { \__zdraw_m_fail: }
+    \bool_if:NT \l__zdraw_m_valid_bool
+      {
+        \tl_clear:N \l__zdraw_a_result_tl
+        \seq_map_indexed_inline:Nn \l__zdraw_a_segments_seq
+          { \__zdraw_a_emit_segment:nnn {##1}##2 }
+        \fp_add:Nn \l__zdraw_dash_phase_fp {\l__zdraw_a_cutstart_fp}
+        \tl_use:N \l__zdraw_a_result_tl
+        \__zdraw_dash_stroke:
+        \str_if_eq:VnF \l__zdraw_a_start_tl {none}
+          {
+            \__zdraw_a_head:Nnnnn \l__zdraw_a_start_tl
+              {\l__zdraw_a_firstx_fp}{\l__zdraw_a_firsty_fp}
+              {-\l__zdraw_a_firstdx_fp}{-\l__zdraw_a_firstdy_fp}
+          }
+        \str_if_eq:VnF \l__zdraw_a_end_tl {none}
+          {
+            \__zdraw_a_head:Nnnnn \l__zdraw_a_end_tl
+              {\l__zdraw_a_lastx_fp}{\l__zdraw_a_lasty_fp}
+              {\l__zdraw_a_lastdx_fp}{\l__zdraw_a_lastdy_fp}
+          }
+      }
+    \bool_if:NF \l__zdraw_m_valid_bool
+      {
+        \tl_use:N \l__zdraw_a_subpath_tl
+        \__zdraw_dash_stroke:
+      }
+  }
+
+% Each end builds only its necessary prefix, in its own direction. The
+% original segment is retained until both parameters have been located.
+\cs_new_protected:Npn \__zdraw_a_find_cut:Nn #1#2
+  {
+    \fp_set:Nn \l__zdraw_a_remaining_fp {#2}
+    \bool_set_false:N \l__zdraw_a_cut_found_bool
+    \seq_map_indexed_inline:Nn #1 { \__zdraw_a_cut_segment:nnn {##1}##2 }
+    \bool_lazy_and:nnT
+      {\l__zdraw_m_valid_bool}
+      {!\l__zdraw_a_cut_found_bool}
+      { \__zdraw_m_fail: }
+  }
+
+\cs_new_protected:Npn \__zdraw_a_cut_segment:nnn #1#2#3
+  {
+    \tl_set:Nn \l__zdraw_a_segment_tl {#3}
+    \bool_if:NT \l__zdraw_a_reverse_bool
+      {
+        \__zdraw_m_load:nnnnnnnn #3
+        \tl_set:Ne \l__zdraw_a_segment_tl
+          {{\fp_use:N \l__zdraw_m_xd_fp}{\fp_use:N \l__zdraw_m_yd_fp}
+           {\fp_use:N \l__zdraw_m_xc_fp}{\fp_use:N \l__zdraw_m_yc_fp}
+           {\fp_use:N \l__zdraw_m_xb_fp}{\fp_use:N \l__zdraw_m_yb_fp}
+           {\fp_use:N \l__zdraw_m_xa_fp}{\fp_use:N \l__zdraw_m_ya_fp}}
+      }
+    \bool_set_false:N \l__zdraw_m_fast_bool
+    \str_if_eq:nnTF {#2}{L}
+      {
+        \exp_args:NV \__zdraw_m_chord:n \l__zdraw_a_segment_tl
+        \fp_set_eq:NN \l__zdraw_m_total_fp \l__zdraw_m_low_fp
+      }
+      {
+        \exp_args:NV \__zdraw_m_endpoint:nnn \l__zdraw_a_segment_tl
+          {\l__zdraw_a_remaining_fp}
+          {min(\dim_to_fp:n {\l__zdraw_arrow_tolerance_dim}/2,
+               \l__zdraw_a_remaining_fp/8)}
+        \bool_if:NF \l__zdraw_m_fast_bool
+          {
+            \exp_args:NV \__zdraw_m_prefix:nnn \l__zdraw_a_segment_tl
+              {min(.001,.002/\seq_count:N \l__zdraw_a_segments_seq,
+                   \dim_to_fp:n {\l__zdraw_arrow_tolerance_dim}/(2*\seq_count:N \l__zdraw_a_segments_seq))}
+              {\l__zdraw_a_remaining_fp+.002}
+          }
+      }
+    \bool_if:NTF \l__zdraw_m_valid_bool
+      {
+        \bool_lazy_or:nnTF
+          {\l__zdraw_m_fast_bool}
+          {\fp_compare_p:n {\l__zdraw_m_total_fp>\l__zdraw_a_remaining_fp}}
+          {
+            \str_if_eq:nnTF {#2}{L}
+              { \fp_set:Nn \l__zdraw_a_cutt_fp {\l__zdraw_a_remaining_fp/\l__zdraw_m_total_fp} }
+              {
+                \bool_if:NF \l__zdraw_m_fast_bool
+                  { \exp_args:NV \__zdraw_a_query:n \l__zdraw_a_segment_tl }
+                \fp_set_eq:NN \l__zdraw_a_cutt_fp \l__zdraw_m_mid_fp
+              }
+            \int_set:Nn \l__zdraw_a_cutindex_int {#1}
+            \bool_set_true:N \l__zdraw_a_cut_found_bool
+            \seq_map_break:
+          }
+          { \fp_sub:Nn \l__zdraw_a_remaining_fp {\l__zdraw_m_total_fp} }
+      }
+      { \seq_map_break: }
+  }
+
+\cs_new_protected:Npn \__zdraw_a_query:n #1
+  {
+    \fp_set:Nn \l__zdraw_m_tolerance_fp
+      {min(.002,\dim_to_fp:n {\l__zdraw_arrow_tolerance_dim}/2)}
+    \fp_set:Nn \l__zdraw_m_resolution_fp
+      {min(.001,\l__zdraw_m_tolerance_fp/2)}
+    \exp_args:NnnV \__zdraw_m_cut:nnn
+      {#1}{\l__zdraw_a_remaining_fp}\l__zdraw_m_table_tl
+  }
+
+\cs_new_protected:Npn \__zdraw_a_shortening:NN #1#2
+  {\str_if_eq:VnTF #1 {triangle}
+    {\fp_set:Nn #2 {\l__zdraw_a_length_fp-min(\dim_to_fp:n {\l__zdraw_linewidth_dim}/2,\l__zdraw_a_length_fp/4)}}
+    {\fp_set:Nn #2 {\dim_to_fp:n {\l__zdraw_linewidth_dim}/2}}}
+\cs_new_protected:Npn \__zdraw_a_segment_move:nn #1#2
+  {\fp_set:Nn \l__zdraw_a_x_fp {\dim_to_fp:n {#1}}
+   \fp_set:Nn \l__zdraw_a_y_fp {\dim_to_fp:n {#2}}}
+\cs_new_protected:Npn \__zdraw_a_segment_line:nn #1#2
+  {
+    \seq_put_right:Ne \l__zdraw_a_segments_seq
+      {{L}{{\fp_use:N \l__zdraw_a_x_fp}{\fp_use:N \l__zdraw_a_y_fp}
+           {\fp_use:N \l__zdraw_a_x_fp}{\fp_use:N \l__zdraw_a_y_fp}
+           {\dim_to_fp:n {#1}}{\dim_to_fp:n {#2}}
+           {\dim_to_fp:n {#1}}{\dim_to_fp:n {#2}}}}
+    \__zdraw_a_segment_move:nn {#1}{#2}
+  }
+\cs_new_protected:Npn \__zdraw_a_segment_curve:nnnnnn #1#2#3#4#5#6
+  {
+    \seq_put_right:Ne \l__zdraw_a_segments_seq
+      {{C}{{\fp_use:N \l__zdraw_a_x_fp}{\fp_use:N \l__zdraw_a_y_fp}
+           {\dim_to_fp:n {#1}}{\dim_to_fp:n {#2}}
+           {\dim_to_fp:n {#3}}{\dim_to_fp:n {#4}}
+           {\dim_to_fp:n {#5}}{\dim_to_fp:n {#6}}}}
+    \__zdraw_a_segment_move:nn {#5}{#6}
+  }
+\cs_new_protected:Npn \__zdraw_a_scan:nn #1#2
+  {
+    \__zdraw_m_load:nnnnnnnn #2
+    \fp_set:Nn \l__zdraw_m_low_fp
+      {max(abs(\l__zdraw_m_xd_fp-\l__zdraw_m_xa_fp),
+           abs(\l__zdraw_m_yd_fp-\l__zdraw_m_ya_fp))}
+    \seq_put_right:Ne \l__zdraw_a_bounds_seq
+      {{#1}{\fp_use:N \l__zdraw_m_low_fp}{}{ \exp_not:n {#2}}}
+    \fp_compare:nT
+      {\l__zdraw_m_xa_fp!=\l__zdraw_m_xb_fp ||
+       \l__zdraw_m_xb_fp!=\l__zdraw_m_xc_fp ||
+       \l__zdraw_m_xc_fp!=\l__zdraw_m_xd_fp ||
+       \l__zdraw_m_ya_fp!=\l__zdraw_m_yb_fp ||
+       \l__zdraw_m_yb_fp!=\l__zdraw_m_yc_fp ||
+       \l__zdraw_m_yc_fp!=\l__zdraw_m_yd_fp}
+      {
+        \bool_if:NF \l__zdraw_a_direction_bool
+          {\fp_set_eq:NN \l__zdraw_a_firstx_fp \l__zdraw_m_xa_fp
+           \fp_set_eq:NN \l__zdraw_a_firsty_fp \l__zdraw_m_ya_fp
+           \__zdraw_a_tangent:nnnnNN
+             {\l__zdraw_m_xb_fp}{\l__zdraw_m_yb_fp}
+             {\l__zdraw_m_xa_fp}{\l__zdraw_m_ya_fp}
+             \l__zdraw_a_firstdx_fp \l__zdraw_a_firstdy_fp
+           \__zdraw_a_tangent_fallback:nnnnNN
+             {\l__zdraw_m_xc_fp}{\l__zdraw_m_yc_fp}
+             {\l__zdraw_m_xa_fp}{\l__zdraw_m_ya_fp}
+             \l__zdraw_a_firstdx_fp \l__zdraw_a_firstdy_fp
+           \__zdraw_a_tangent_fallback:nnnnNN
+             {\l__zdraw_m_xd_fp}{\l__zdraw_m_yd_fp}
+             {\l__zdraw_m_xa_fp}{\l__zdraw_m_ya_fp}
+             \l__zdraw_a_firstdx_fp \l__zdraw_a_firstdy_fp
+           \bool_set_true:N \l__zdraw_a_direction_bool}
+        \fp_set_eq:NN \l__zdraw_a_lastx_fp \l__zdraw_m_xd_fp
+        \fp_set_eq:NN \l__zdraw_a_lasty_fp \l__zdraw_m_yd_fp
+        \__zdraw_a_tangent:nnnnNN
+          {\l__zdraw_m_xd_fp}{\l__zdraw_m_yd_fp}{\l__zdraw_m_xc_fp}{\l__zdraw_m_yc_fp}
+          \l__zdraw_a_lastdx_fp \l__zdraw_a_lastdy_fp
+        \__zdraw_a_tangent_fallback:nnnnNN
+          {\l__zdraw_m_xd_fp}{\l__zdraw_m_yd_fp}{\l__zdraw_m_xb_fp}{\l__zdraw_m_yb_fp}
+          \l__zdraw_a_lastdx_fp \l__zdraw_a_lastdy_fp
+        \__zdraw_a_tangent_fallback:nnnnNN
+          {\l__zdraw_m_xd_fp}{\l__zdraw_m_yd_fp}{\l__zdraw_m_xa_fp}{\l__zdraw_m_ya_fp}
+          \l__zdraw_a_lastdx_fp \l__zdraw_a_lastdy_fp
+      }
+    \fp_add:Nn \l__zdraw_a_total_fp {\l__zdraw_m_low_fp}
+  }
+\cs_new_protected:Npn \__zdraw_a_tangent:nnnnNN #1#2#3#4#5#6
+  {\fp_set:Nn #5 {(#1)-(#3)}\fp_set:Nn #6 {(#2)-(#4)}}
+\cs_new_protected:Npn \__zdraw_a_tangent_fallback:nnnnNN #1#2#3#4#5#6
+  {\fp_compare:nT {#5=0 && #6=0}{\__zdraw_a_tangent:nnnnNN {#1}{#2}{#3}{#4}#5#6}}
+
+% Keep untouched interior segments verbatim; only boundary segments split.
+\cs_new_protected:Npn \__zdraw_a_emit_segment:nnn #1#2#3
+  {
+    \int_compare:nT
+      {\l__zdraw_a_startindex_int<=#1<=\l__zdraw_a_endindex_int}
+      {
+        \fp_zero:N \l__zdraw_a_ta_fp
+        \fp_set:Nn \l__zdraw_a_tb_fp {1}
+        \int_compare:nNnT {#1}={\l__zdraw_a_startindex_int}
+          { \fp_set_eq:NN \l__zdraw_a_ta_fp \l__zdraw_a_paramstart_fp }
+        \int_compare:nNnT {#1}={\l__zdraw_a_endindex_int}
+          { \fp_set_eq:NN \l__zdraw_a_tb_fp \l__zdraw_a_paramend_fp }
+        \str_if_eq:nnTF {#2}{L}
+          {
+            \__zdraw_m_load:nnnnnnnn #3
+            \__zdraw_a_emit_move:nn
+              {\l__zdraw_m_xa_fp+(\l__zdraw_m_xd_fp-\l__zdraw_m_xa_fp)*\l__zdraw_a_ta_fp}
+              {\l__zdraw_m_ya_fp+(\l__zdraw_m_yd_fp-\l__zdraw_m_ya_fp)*\l__zdraw_a_ta_fp}
+            \tl_put_right:Ne \l__zdraw_a_result_tl
+              {\exp_not:N \__zdraw_backend_line:nn
+                {\fp_to_dim:n {\l__zdraw_m_xa_fp+(\l__zdraw_m_xd_fp-\l__zdraw_m_xa_fp)*\l__zdraw_a_tb_fp}}
+                {\fp_to_dim:n {\l__zdraw_m_ya_fp+(\l__zdraw_m_yd_fp-\l__zdraw_m_ya_fp)*\l__zdraw_a_tb_fp}}}
+          }
+          {
+            \tl_set:Nn \l__zdraw_a_segment_tl {#3}
+            \fp_compare:nNnT {\l__zdraw_a_tb_fp}<{1}
+              {
+                \__zdraw_m_split:nn {#3}{\l__zdraw_a_tb_fp}
+                \tl_set_eq:NN \l__zdraw_a_segment_tl \l__zdraw_m_left_tl
+              }
+            \fp_compare:nNnT {\l__zdraw_a_ta_fp}>{0}
+              {
+                \exp_args:NV \__zdraw_m_split:nn \l__zdraw_a_segment_tl
+                  {\l__zdraw_a_ta_fp/\l__zdraw_a_tb_fp}
+                \tl_set_eq:NN \l__zdraw_a_segment_tl \l__zdraw_m_right_tl
+              }
+            \exp_after:wN \__zdraw_a_emit_curve:nnnnnnnn \l__zdraw_a_segment_tl
+          }
+      }
+  }
+\cs_new_protected:Npn \__zdraw_a_emit_move:nn #1#2
+  {\tl_if_empty:NT \l__zdraw_a_result_tl
+    {\tl_put_right:Ne \l__zdraw_a_result_tl
+      {\exp_not:N \__zdraw_backend_move:nn {\fp_to_dim:n {#1}}{\fp_to_dim:n {#2}}}}}
+\cs_new_protected:Npn \__zdraw_a_emit_curve:nnnnnnnn #1#2#3#4#5#6#7#8
+  {\__zdraw_a_emit_move:nn {#1}{#2}
+   \tl_put_right:Ne \l__zdraw_a_result_tl
+     {\exp_not:N \__zdraw_backend_curve:nnnnnn
+       {\fp_to_dim:n {#3}}{\fp_to_dim:n {#4}}{\fp_to_dim:n {#5}}{\fp_to_dim:n {#6}}
+       {\fp_to_dim:n {#7}}{\fp_to_dim:n {#8}}}}
+\cs_new_protected:Npn \__zdraw_a_head:Nnnnn #1#2#3#4#5
+  {
+    \group_begin:
+    \fp_set:Nn \l__zdraw_a_norm_fp {sqrt((#4)*(#4)+(#5)*(#5))}
+    \__zdraw_a_head_unit:Nnnnn #1{#2}{#3}
+      {(#4)/\l__zdraw_a_norm_fp}{(#5)/\l__zdraw_a_norm_fp}
+    \group_end:
+  }
+\cs_new_protected:Npn \__zdraw_a_head_unit:Nnnnn #1#2#3#4#5
+  {
+    \group_begin:
+    \fp_set:Nn \l__zdraw_a_tx_fp {#2}\fp_set:Nn \l__zdraw_a_ty_fp {#3}
+    \fp_set:Nn \l__zdraw_a_dx_fp {#4}
+    \fp_set:Nn \l__zdraw_a_dy_fp {#5}
+    \clist_clear:N \l__zdraw_dash_clist
+    \str_if_eq:VnTF #1 {triangle}
+      {\__zdraw_backend_move:nn {\fp_to_dim:n {#2}}{\fp_to_dim:n {#3}}
+       \__zdraw_a_wing:n {1}\__zdraw_a_wing:n {-1}\closepath\fillpath}
+      {\__zdraw_backend_move:nn
+        {\fp_to_dim:n {\l__zdraw_a_tx_fp-\l__zdraw_a_length_fp*\l__zdraw_a_dx_fp-\l__zdraw_a_width_fp*\l__zdraw_a_dy_fp/2}}
+        {\fp_to_dim:n {\l__zdraw_a_ty_fp-\l__zdraw_a_length_fp*\l__zdraw_a_dy_fp+\l__zdraw_a_width_fp*\l__zdraw_a_dx_fp/2}}
+       \__zdraw_backend_line:nn {\fp_to_dim:n {#2}}{\fp_to_dim:n {#3}}
+       \__zdraw_a_wing:n {-1}\__zdraw_dash_stroke:}
+    \group_end:
+  }
+\cs_new_protected:Npn \__zdraw_a_wing:n #1
+  {\__zdraw_backend_line:nn
+    {\fp_to_dim:n {\l__zdraw_a_tx_fp-\l__zdraw_a_length_fp*\l__zdraw_a_dx_fp-(#1)*\l__zdraw_a_width_fp*\l__zdraw_a_dy_fp/2}}
+    {\fp_to_dim:n {\l__zdraw_a_ty_fp-\l__zdraw_a_length_fp*\l__zdraw_a_dy_fp+(#1)*\l__zdraw_a_width_fp*\l__zdraw_a_dx_fp/2}}}

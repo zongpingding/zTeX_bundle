@@ -1,0 +1,108 @@
+% Private protocol proof, not an active multicols pagination example.
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=170mm,paper-height=215mm,margin=19mm,head-height=18pt}
+\zdefinepagestyle{deferred-review}{
+  head-format=\small,
+  foot-format=\scriptsize,
+  head-inner-width=.45\textwidth,
+  head-outer-width=fill,
+  head-rule-width=.4pt,
+  inner-head={延期分片：协议样例},
+  outer-head={\small 不是 multicols 接入样例},
+  center-foot={\thepage}
+}
+\ExplSyntaxOn
+\ztex_code_input:n { module/box/ztex.box-frame-deferred.tex }
+\tl_new:N \g__demo_source_tl
+\tl_new:N \g__demo_other_tl
+\tl_new:N \g__demo_plan_tl
+\cs_new_protected:Npn \__demo_emit:n #1
+  {
+    \vbox_set:Nn \l_tmpa_box {#1}
+    \vbox_unpack_drop:N \l_tmpa_box
+    \par\medskip
+  }
+\cs_new_protected:Npn \__demo_take:nn #1#2
+  {
+    \__zframe_deferred_plan:nN {#1} \g__demo_plan_tl
+    \__zframe_deferred_take:nnTF {\g__demo_plan_tl} {#2}
+      { \__zframe_deferred_commit:nN {\g__demo_plan_tl} \__demo_emit:n }
+      { \__zframe_deferred_cancel:n {\g__demo_plan_tl} }
+  }
+\cs_new_protected:Npn \__demo_decoration:
+  {
+    \hbox_overlap_right:n
+      { \raisebox{2pt}{\normalfont\scriptsize\color{gray}
+          \zframestate\quad\#\zframesegment} }
+  }
+\ExplSyntaxOff
+\begin{document}
+\pagestyle{deferred-review}
+\section{取消候选后，正式内容仍完整}
+先采集正文，再试取并取消；正式输出应从第一行开始。
+这里只审阅延期切片、格式交接和装饰状态，不使用真正的多栏输出例程。
+
+\ExplSyntaxOn
+\group_begin:
+  \colorlet{demo-rule}{teal!70!black}
+  \bfseries\color{blue}
+  \__zframe_deferred_begin:nn
+    {width=.9\linewidth,style=open,rule-color=demo-rule,
+     padding=5pt,decoration=\__demo_decoration:}{}
+    \int_step_inline:nn {4}
+      {\noindent 源正文第~#1~行：蓝色、粗体。\par}
+    {
+      \sffamily\mdseries\color{red}
+      \int_step_inline:nnn {5}{10}
+        {\noindent 源正文第~#1~行：红色、无衬线。\par}
+    }
+    \int_step_inline:nnn {11}{14}
+      {\noindent 源正文第~#1~行：恢复蓝色、粗体。\par}
+    框尾注在最终分片。\footnote{这条脚注只执行一次，放在框尾。}
+  \__zframe_deferred_end:N \g__demo_source_tl
+\group_end:
+\group_begin:
+  \sffamily\color{purple}
+  \__zframe_deferred_begin:nn
+    {width=.72\linewidth,background=purple!4,rule-color=purple,
+     decoration=\__demo_decoration:}{}
+    \noindent 独立的短框：紫色、无衬线，采用~whole~状态。\par
+  \__zframe_deferred_end:N \g__demo_other_tl
+\group_end:
+\colorlet{demo-rule}{orange}
+\zsetupframe{padding=1pt,rule-color=orange}
+\__zframe_deferred_plan:nN {\g__demo_source_tl} \g__demo_plan_tl
+\__zframe_deferred_take:nnTF {\g__demo_plan_tl}{75pt}{}{}
+\__zframe_deferred_cancel:n {\g__demo_plan_tl}
+\__demo_take:nn {\g__demo_source_tl}{90pt}
+\ExplSyntaxOff
+
+\clearpage
+\section{不同源的分片交错输出}
+短框插入长框的两片之间，不能改变长框的后续颜色、字体或边线颜色。
+原先局部定义的青色边线应保留，后改的橙色不应影响它。
+
+\ExplSyntaxOn
+\__demo_take:nn {\g__demo_other_tl}{100pt}
+\__demo_take:nn {\g__demo_source_tl}{90pt}
+\__demo_take:nn {\g__demo_source_tl}{90pt}
+\ExplSyntaxOff
+
+\clearpage
+\section{尾片与普通正文}
+尾片恢复源正文的格式；所有框结束后，下面的普通文字使用正常黑色。
+
+\ExplSyntaxOn
+\int_step_inline:nn {8}
+  {\__zframe_deferred_if_done:nTF {\g__demo_source_tl}{}
+    {\__demo_take:nn {\g__demo_source_tl}{110pt}}}
+\__zframe_deferred_if_done:nTF {\g__demo_source_tl}{}
+  {\msg_error:nnn{ztex}{frame-deferred-handle}{unfinished~demo}}
+\__zframe_deferred_release:n {\g__demo_source_tl}
+\__zframe_deferred_release:n {\g__demo_other_tl}
+\ExplSyntaxOff
+这段普通正文应为正常黑色，字号和段落设置均已恢复。
+本轮仍未开放活跃 \texttt{multicols} 中的跨栏长框；下一阶段接入真实切栏和平衡。
+\end{document}

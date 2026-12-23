@@ -1,0 +1,74 @@
+% This is file 'ztex.slide-theme.Bergen.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+% Native adaptation of Beamer Bergen/inmargin, Till Tantau et al., LPPL/GPL.
+% Local Beamer snapshot recorded in docs/references; no Beamer is loaded.
+\ExplSyntaxOn
+\ztex_provide_sublibrary:nnnn { slide } { theme.Bergen }
+  { 2026/11/27 } { slide~theme~Bergen~sublibrary }
+% Each row owns two vertically centred paragraph boxes. No trial typesetting,
+% table or font-specific baseline offset; every metadata field executes once.
+\dim_new:N \l__zslide_bergen_label_width_dim
+\dim_new:N \l__zslide_bergen_gap_dim
+\cs_new_protected:Npn \__zslide_bergen_cover_row:nn #1#2
+ {\par\noindent
+  \dim_compare:nNnTF {\l__zslide_bergen_label_width_dim}>{0pt}
+   {\hspace*{-\dim_eval:n {\l__zslide_bergen_label_width_dim+\l__zslide_bergen_gap_dim}}
+    \hbox:n
+     {\parbox[c]{\l__zslide_bergen_label_width_dim}
+       {\raggedleft\sffamily\bfseries\leavevmode
+        \color{\zslidecolor{block-title/fg}}#1\par}
+      \hspace{\l__zslide_bergen_gap_dim}
+      \parbox[c]{\linewidth}
+       {\raggedright\color{\zslidecolor{titlepage/fg}}#2\par}}}
+   {{\raggedright\color{\zslidecolor{titlepage/fg}}
+     \tl_if_blank:nF {#1}{{\sffamily\bfseries #1\par}}
+     #2\par}}
+  \par\vspace{.7em}}
+\cs_new_protected:Npn \__zslide_bergen_cover:
+ {\dim_set:Nn \l__zslide_bergen_gap_dim
+    {\dim_min:nn {\zslidecontent{gap}}{\zslidelayout{cover-left}}}
+  \dim_set:Nn \l__zslide_bergen_label_width_dim
+    {\dim_min:nn {\zslidecontent{margin-width}}
+      {\zslidelayout{cover-left}-\l__zslide_bergen_gap_dim}}
+  \raggedright\null\vfill
+  \__zslide_bergen_cover_row:nn {}{{\Large\bfseries\zslidetitle\par}
+    {\tl_use:N \l__ztex_slide_doc_subtitle_tl\par}}
+  \__zslide_bergen_cover_row:nn {\zlang_get:n {author-label}}{\zslideauthor}
+  \__zslide_bergen_cover_row:nn {\zlang_get:n {institute-label}}{\tl_use:N \l__ztex_slide_doc_institute_tl}
+  \__zslide_bergen_cover_row:nn {\zlang_get:n {date-label}}{\zslidedate}
+  \vfill\null}
+\cs_new_protected:Npn \__zslide_bergen_background:
+ {\put(0,-\paperheight){\textcolor{\zslidecolor{block-title/bg}}
+    {\rule{\bool_if:NTF \g__zslide_cover_bool
+      {\zslidelayout{cover-left}}{\zslidelayout{body-left}}}{\paperheight}}}
+  \__zslide_components_background:}
+
+\zdefineslidetheme{Bergen}{
+  default-colortheme=Orchid,
+  layout={reset,left=.4cm,right=.5cm,top=.2cm,headline-height=0pt,
+    frametitle-height=.95cm,sidebar-width=.25\paperwidth,title-inset=.4cm,
+    footline-height=0pt,cover-left=\dim_eval:n {.25\paperwidth+.4cm},cover-right=.5cm},
+  navigation={reset},
+  components={reset,background=background/title,frametitle=frametitle/default},
+  content={reset,blocks=margin,items=margin,toc=margin},
+  template={setup=\__zslide_setup_rectangles:,cover=\__zslide_bergen_cover:,
+    title=\__zslide_title_prepare:n,background=\__zslide_bergen_background:,
+    foreground=\__zslide_components_foreground:,divider=\centering,divider-after=\par},
+  doc={text-style=sfdefault},
+  UL={text={}},UR={text={}},BL={text={}},BC={text={}},BR={text={}}
+}
+\ExplSyntaxOff
+\endinput

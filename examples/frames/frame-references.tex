@@ -1,0 +1,102 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=160mm,paper-height=190mm,margin=20mm,head-height=20pt}
+\NewMarkClass{frame-review-body}
+\NewMarkClass{frame-review-note}
+\zdefinepagestyle{frame-review}{
+  head-format=\small,
+  foot-format=\scriptsize,
+  head-inner-width=.45\textwidth,
+  head-outer-width=fill,
+  head-rule-width=.4pt,
+  inner-head={\small 正文首：\FirstMark{frame-review-body}},
+  outer-head={\small 正文末：\LastMark{frame-review-body}},
+  inner-foot={\scriptsize 脚注首：\FirstMark{frame-review-note}},
+  outer-foot={\scriptsize 脚注末：\LastMark{frame-review-note}},
+  center-foot={\thepage},
+  foot-inner-width=.43\textwidth,
+  foot-outer-width=.43\textwidth
+}
+\newcounter{reviewitem}
+\ExplSyntaxOn
+\NewDocumentCommand \ReviewItem {m}
+  {
+    \refstepcounter{reviewitem}
+    \noindent\textbf{条目~\arabic{reviewitem}（#1）。}
+    \label{review-item:\arabic{reviewitem}}
+    \exp_args:Nne\InsertMark{frame-review-body}{条目~\arabic{reviewitem}}
+    这一段的编号、标签和页眉标记随实际正文输出。
+    页眉显示本页第一个和最后一个正文标记；没有新标记的页面继承前值。
+    即使源码已经继续执行，前页也应保留它自己的标记。\par\medskip
+  }
+\NewDocumentCommand \ReviewLongNote {}
+  {
+    \int_step_inline:nn {40}
+      {
+        \noindent\textbf{脚注段~##1。}
+        \InsertMark{frame-review-note}{脚注段~##1}
+        \int_compare:nNnT{##1}={1}{\label{review-note:start}}
+        \int_compare:nNnT{##1}={20}{\label{review-note:middle}}
+        \int_compare:nNnT{##1}={40}{\label{review-note:end}}
+        这条长脚注使用原生页面脚注续排。每段都显式写入独立的脚注导航类，
+        页脚应显示实际落在该页的脚注首末段号。
+        中段和末段的页码链接应分别跳到相应段落，而非全部跳到开头。\par
+      }
+  }
+\ExplSyntaxOff
+\begin{document}
+\pagestyle{frame-review}
+\section{可分页正文的标签与页眉}
+下面使用独立正文标记类，方便直接比较页眉与页面上的条目编号。
+\begin{zframed}[style=open,rule-color=teal!70!black]
+  \ExplSyntaxOn\int_step_inline:nn{12}{\ReviewItem{外框}}\ExplSyntaxOff
+\end{zframed}
+条目~\ref{review-item:1} 在第~\pageref{review-item:1} 页，
+条目~\ref{review-item:12} 在第~\pageref{review-item:12} 页。
+
+\clearpage
+\section{三层原生框：整体内框向外传递}
+内框保持整体，标签仍在实际输出页；正文 marks 和页面脚注关联显式向外传递。
+\begin{zframed}[footnote-placement=page,style=background,background=orange!5]
+  \ReviewItem{第一层}
+  \begin{zframed}[style=leftbar,rule-color=orange!80!black]
+    \ReviewItem{第二层}
+    \begin{zframed}[footnote-placement=page,footnote-numbering=inherit,style=open]
+      \ReviewItem{第三层}
+      最内层引注\footnote{\label{review-note:nested}
+        \InsertMark{frame-review-note}{内框脚注}
+        最内层的页面脚注在框外输出；点击编号和页码可检查它的标签。}。
+    \end{zframed}
+    \ReviewItem{回到第二层}
+  \end{zframed}
+  \ReviewItem{回到第一层}
+\end{zframed}
+最内层条目~\ref{review-item:15} 在第~\pageref{review-item:15} 页；
+内框脚注编号为~\ref{review-note:nested}，位于第~\pageref{review-note:nested} 页。
+
+\clearpage
+\section{长脚注各处标签与脚注 marks}
+正文和脚注使用两个不同的标记类；脚注 marks 因此不会覆盖正文页眉。
+\begin{zframed}[footnote-placement=page,style=open,rule-color=blue!65!black]
+  \ReviewItem{长脚注之前}
+  一条跨页脚注\footnote{\color{blue!65!black}\ReviewLongNote}。
+  这段短正文应在有足够空间时与引注共同输出，不等整条脚注结束。
+\end{zframed}
+这是框后的引用表述，所在页不必等于被引用标签的页：
+脚注起始在第~\pageref{review-note:start} 页，
+中段在第~\pageref{review-note:middle} 页，
+末段在第~\pageref{review-note:end} 页。
+三个标签均引用脚注编号~\ref{review-note:start}，
+但各自的页码链接应到对应位置。
+\clearpage
+
+\section{无新 marks 的续页}
+本页没有新增正文或脚注 marks，页眉页脚应继承此前的末值。
+这用于区分正常继承与提前读取后续源码。
+\bigskip
+
+普通分组不会自动丢失记录；任意 minipage 或保存盒则不能自动获得原生内框的
+关联传递能力。使用它们时，要分别验证标签写入、链接位置、页眉标记和脚注收集器。
+多栏及完整 Tagged PDF 不在本例支持范围内。
+\end{document}

@@ -1,0 +1,194 @@
+% !TeX program = lualatex
+% MWE: LuaTeX Native Boxless zframed + zcolumns
+% Demonstrates: Decorations, Marks, Footnotes, and Labels (without export APIs)
+\documentclass{zminimal}
+\geometry{paperwidth=165mm,paperheight=195mm,margin=20mm,bottom=24mm,headheight=14pt,headsep=10pt,footskip=24pt}
+
+\makeatletter
+\def\ps@luamwe{%
+  \def\@oddhead{%
+    \small\sffamily\color{black!65}%
+    \textbf{Page \thepage}\hfill
+    firstmark: \texttt{[\firstmark]}\quad
+    botmark: \texttt{[\botmark]}}%
+  \def\@evenhead{\@oddhead}%
+  \def\@oddfoot{\hfil\small\sffamily\color{black!50}zTeX LuaTeX Frame \& Columns MWE\hfil}%
+  \def\@evenfoot{\@oddfoot}%
+}
+\makeatother
+\pagestyle{luamwe}
+
+\newsavebox\OpaqueDemoBox
+
+\zdefinecolumnrule{teal-dashed-badge}{%
+  \color{teal!75!black}%
+  \vbox to \zcolumnsruleheight{%
+    \xleaders\vbox{\vskip 1.5pt
+      \hbox{\vrule width 0.9pt height 3.5pt depth 0pt}\vskip 1.5pt}\vfill}%
+  \kern 2pt
+  \raisebox{0.5\dimexpr\zcolumnsruleheight\relax}[0pt][0pt]{%
+    \tiny\sffamily\color{teal!80!black}%
+    \makebox[0pt][l]{\zcolumnsruleindex/\zcolumnsrulecount}}%
+}
+
+\begin{document}
+
+\noindent{\Large\bfseries\sffamily 1. Boxless Cross-Page \texttt{zframed}: Decorations, Marks, Footnotes \& Labels}
+\medskip
+
+\begin{zframed}[
+  style=open,
+  background=blue!5,
+  rule-color=teal!80!black,
+  rule-width=1pt,
+  padding=8pt,
+  footnote-placement=page,
+  footnote-numbering=document
+]
+\mark{FRAME-START}\label{lbl:frame-start}%
+\textbf{Boxless mode active:} Under LuaTeX, this cross-page \texttt{zframed}
+typesets directly in the main vertical list (no pre-boxing, no \texttt{\string\vsplit}
+fragments). Background and open-break borders are painted in
+\texttt{pre\_output\_filter} via \texttt{pdf\_literal}, so native page
+footnotes\footnote{Native page footnote on the opening page of boxless
+\texttt{zframed}.}, \texttt{\string\mark}, \texttt{\string\label}, and
+\texttt{verbatim} all work natively.
+
+\begin{verbatim}
+% Verbatim aligns cleanly inside boxless zframed
+\begin{zframed}[style=open, rule-color=teal]
+\end{verbatim}
+
+A numbered equation inside the frame keeps its native counter and label:
+\begin{equation}\label{eq:euler}
+  e^{i\pi} + 1 = 0
+\end{equation}
+
+Paragraph A continuing inside the cross-page frame to demonstrate natural page
+breaking across the page boundary while preserving open top and bottom edges.
+
+Paragraph B continuing inside the cross-page frame. Because the body stays in
+the main vertical list, TeX's page builder sees every line, glue, mark, and
+insertion directly without macro-level fragment splitting.
+
+Paragraph C continuing inside the cross-page frame with enough text so that
+the frame naturally spills onto Page 2 with an open bottom edge on Page 1 and
+an open top edge on Page 2.
+
+Paragraph D continuing inside the cross-page frame to ensure comfortable
+continuation onto the second page with crisp vertical side borders.
+
+Paragraph E continuing inside the cross-page frame across the page boundary.
+
+\mark{FRAME-END}\label{lbl:frame-end}%
+\textbf{Continuation tail:} This final paragraph lands on the second page,
+emitting \texttt{FRAME-END} and a second native page footnote\footnote{Native
+page footnote on the continuation page of boxless \texttt{zframed}.} right
+before the frame closes its bottom rule.
+\end{zframed}
+
+\begin{zframed}[
+  style=leftbar,
+  rule-width=3pt,
+  rule-color=orange!85!black,
+  background=orange!7,
+  padding={6pt,8pt,6pt,10pt}
+]
+\textbf{Leftbar decoration:} Built-in \texttt{style=leftbar} with colored
+background renders via the same single-pass \texttt{pdf\_literal} pipeline.
+\end{zframed}
+
+\clearpage
+\noindent{\Large\bfseries\sffamily 2. Black-Box Auto-Hoisting Without \texttt{export} Commands}
+\medskip
+
+\begin{zframed}[
+  style=frame,
+  background=gray!8,
+  rule-color=black!70,
+  rule-width=0.8pt,
+  padding=8pt,
+  footnote-placement=page,
+  footnote-numbering=document
+]
+Below is a raw opaque \texttt{\string\vbox} placed with plain
+\texttt{\string\usebox}---using \textbf{zero} \texttt{zframeboxcapture} /
+\texttt{zframeboxmark} / \texttt{zframeboxfootnote} / \texttt{zframeboxuse}
+commands:
+
+\smallskip
+\setbox\OpaqueDemoBox=\vbox{\hsize=.92\linewidth
+  \noindent\fboxsep=5pt\fbox{%
+    \parbox{\dimexpr\hsize-12pt\relax}{%
+      \mark{OPAQUE-BOX-MARK}\label{lbl:opaque}%
+      \textbf{Raw opaque \texttt{\string\vbox}:} Contains a native
+      \texttt{\string\mark\{OPAQUE-BOX-MARK\}}, a native
+      \texttt{\string\label\{lbl:opaque\}}, and a native
+      \texttt{\string\footnote}\footnote{Hoisted automatically out of a raw
+      opaque \texttt{\string\vbox} by LuaTeX \texttt{buildpage\_filter}!}.%
+    }%
+  }%
+}
+\noindent\usebox{\OpaqueDemoBox}\par
+\smallskip
+
+Check the page header (\texttt{botmark: [OPAQUE-BOX-MARK]}) and the bottom
+of Page~\thepage: both the mark and the footnote were automatically hoisted
+out of the opaque box before page breaking.
+\end{zframed}
+
+\clearpage
+\noindent{\Large\bfseries\sffamily 3. Native \texttt{zcolumns}: Rules, \texttt{tex.splitbox} Balance \& Hoisting}
+\medskip
+
+\begin{zcolumns}[sep=22pt, rule=teal-dashed-badge, rule-inset=2pt, min-rows=2]{2}\sloppy
+\mark{COL-STREAM-A}\label{lbl:col-stream}%
+\textbf{Streaming two-column flow} balanced via LuaTeX \texttt{tex.splitbox}
+and \texttt{node.vpack}, decorated with a custom \texttt{\string\zdefinecolumnrule}
+dashed rule and gap-index badge.
+
+Second paragraph in the streaming multi-column block with a native page
+footnote\footnote{Footnote inside streaming \texttt{zcolumns} hoisted to page
+bottom.}.
+
+Third paragraph ensuring balanced column heights across both columns without
+TeX macro retry loops.
+
+Fourth paragraph closing the streaming multi-column region with a trailing
+mark.\mark{COL-STREAM-B}
+\end{zcolumns}
+
+\medskip
+\noindent\textbf{Boxed \texttt{\string\vbox\{\string\begin\{zcolumns\}\}} with built-in double rule:}
+\smallskip
+
+\setbox\OpaqueDemoBox=\vbox{%
+  \begin{zcolumns}[sep=20pt, rule=double, rule-color=purple!75!black, rule-inset=2pt]{2}\sloppy
+    \mark{COL-BOXED-M}\label{lbl:col-boxed}%
+    Boxed multi-column paragraph one carrying a mark and a
+    footnote\footnote{Footnote automatically hoisted out of a boxed
+    \texttt{\string\vbox\{zcolumns\}}!}.
+
+    Boxed multi-column paragraph two balanced in memory via
+    \texttt{tex.splitbox}.
+
+    Boxed multi-column paragraph three closing the boxed two-column sample.
+  \end{zcolumns}%
+}
+\noindent\usebox{\OpaqueDemoBox}\par
+
+\bigskip
+\begin{zframed}[style=frame, breakable=false, background=teal!6, rule-color=teal!80!black, padding=7pt]
+\textbf{Resolved Cross-References Summary:}\par
+\smallskip
+\begin{tabular}{@{}ll@{}}
+  Equation (\ref{eq:euler}) & Page~\pageref{eq:euler} \\
+  Boxless \texttt{zframed} start (\texttt{lbl:frame-start}) & Page~\pageref{lbl:frame-start} \\
+  Boxless \texttt{zframed} end (\texttt{lbl:frame-end}) & Page~\pageref{lbl:frame-end} \\
+  Raw opaque \texttt{\string\vbox} (\texttt{lbl:opaque}) & Page~\pageref{lbl:opaque} \\
+  Streaming \texttt{zcolumns} (\texttt{lbl:col-stream}) & Page~\pageref{lbl:col-stream} \\
+  Boxed \texttt{zcolumns} (\texttt{lbl:col-boxed}) & Page~\pageref{lbl:col-boxed} \\
+\end{tabular}
+\end{zframed}
+
+\end{document}

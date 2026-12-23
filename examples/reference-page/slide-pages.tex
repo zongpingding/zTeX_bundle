@@ -1,0 +1,43 @@
+\documentclass{zbeamer}
+\zsetuppdf{hyper=true}
+\zsetupslide{aspect=16|9}
+\title{One page service}\author{zTeX}\date{}
+\ExplSyntaxOn
+\seq_new:N\g_slide_events_seq
+\AddToHook{ztex/page/output/prepare}[example/slide]
+ {\seq_gput_right:Ne\g_slide_events_seq
+   {\zslidecontext{absolute-page}/\zslidecontext{kind}/
+    \zslidecontext{content-index}/\zslidecontext{frame-index}/\zslidecontext{group}}}
+\AddToHook{enddocument/end}[example/slide]
+ {\seq_map_inline:Nn\g_slide_events_seq{\typeout{SLIDE-PAGE=#1}}
+  \typeout{SLIDE-COUNTS=\zslide_count:nn{document}{total}/\zslide_count:nn{content}{total}}
+  \typeout{SLIDE-ENDPOINTS=\zpagevalue{first}{absolute-page}/\zpagevalue{last}{absolute-page}/\zpagevalue{cover}{absolute-page}}
+  \typeout{SLIDE-ALIASES=\zslideframeall{I}/\zslideframeall{II}}
+  \typeout{SLIDE-CURRENT-GROUP=\zslideframeall{}}
+  \typeout{SLIDE-LAST-TARGET=\zslide_page_target:nn{4}{1}}
+  \typeout{SLIDE-NAV-PAGES=\seq_count:N\g__zslide_nav_live_pages_seq}}
+\ExplSyntaxOff
+\begin{document}
+\maketitle
+\section{First group}
+The content count excludes every cover, including later covers.
+\par Content: \zslidepagenumber; document: \zslidepagenumber[scope=document];
+group: \zslidepagenumber[scope=group].
+\newpage
+A continuation of the same group.
+\clearpage\setcounter{page}{20}
+\maketitle
+\section{Second group}
+A second cover does not enter the content count.
+\clearpage
+\AddToHookNext{shipout/before}{\DiscardShipoutBox}
+This attempted page is discarded by the native output hook.
+\clearpage
+Accepted after the discarded attempt.
+\part{A divider counts as content}
+\section{Last group}
+The final counts are independent of the displayed page number.
+\par Content: \zslidepagenumber; document: \zslidepagenumber[scope=document];
+group: \zslidepagenumber[scope=group].
+\par\zpagelink{cover}{Back to the actual cover}.
+\end{document}

@@ -1,0 +1,157 @@
+% !TeX program = pdflatex
+% Compilation (auto mode with restricted/unrestricted shell-escape):
+%   pdflatex -shell-escape ztex-index-mwe.tex
+%   pdflatex -shell-escape ztex-index-mwe.tex
+% Or manual makeindex:
+%   pdflatex ztex-index-mwe.tex
+%   makeindex ztex-index-mwe.idx
+%   makeindex names.idx
+%   makeindex symbols.idx
+%   pdflatex ztex-index-mwe.tex
+% (Switch to xelatex/lualatex and uncomment \zsetuplang{cn} for Chinese UI.)
+
+\InputIfFileExists{ztex_doc-cfg.tex}{}{}
+\documentclass{zbook}
+\ztexloadlib{index}
+\usepackage{amssymb}
+
+% Uncomment for Chinese dictionary (index-name / index-see / index-seealso):
+% \zsetuplang{cn}
+
+\zsetuppdf{hyper=true}
+
+% 1. Custom column rule via columns module (\zdefinecolumnrule)
+\zdefinecolumnrule{idx-accent}{%
+  \color{blue!55!black}\vrule width 0.8pt%
+}
+
+% 2. Global index defaults via \zsetupindex
+\zsetupindex{
+  program          = makeindex,
+  mode             = auto,
+  columns          = 2,
+  columnsep        = 18pt,
+  column-rule      = idx-accent,
+  columns-options  = { unbalance = 0, rule-inset = 0pt },
+  intoc            = true,
+  hyperlink        = true,
+  footnote-mode    = number,
+  footnote-style   = \textit,
+  footnote-num-sep = {.\,},
+  show-marks       = false,
+}
+
+% 3. Configure default index (explicitly exercising before/after/headers/prologue)
+\zdefineindex{default}{
+  title          = {Main Subject Index},
+  firstpagestyle = plain,
+  headers        = {MAIN SUBJECT INDEX, MAIN SUBJECT INDEX},
+  prologue       = {Bold page numbers indicate primary definitions;
+    \textit{n}.\,k denotes footnote~$k$.},
+  before         = {\noindent\small\textit{--- Begin Main Index Hook ---}\endgraf\medskip},
+  after          = {\endgraf\medskip\noindent\small\textit{--- End Main Index Hook ---}\endgraf},
+}
+
+% 4. Named index: Author Index (3-col, dashed rule, footnote-mode=mark, show-marks=true)
+\zdefineindex{names}{
+  title          = {Author Index},
+  columns        = 3,
+  column-rule    = dashed,
+  level          = section,
+  clearpage      = clear,
+  footnote-mode  = mark,
+  footnote-style = \normalfont,
+  show-marks     = true,
+  prologue       = {Authors cited in the text; n marks footnote occurrences.},
+}
+
+% 5. Named index: Symbol Index (1-col, no hyperlink, not in ToC, after-index=true)
+\zdefineindex{symbols}{
+  title          = {Symbol Index},
+  columns        = 1,
+  hyperlink      = false,
+  intoc          = false,
+  level          = section,
+  clearpage      = none,
+  after-index    = true,
+}
+
+% 6. Lazy-stream check: declared but never written -> no .idx file created
+\zdefineindex{unused}{
+  title          = {Unused Index},
+}
+
+\title{\zTeX{} \texttt{library:index} Comprehensive MWE}
+\author{zTeX Test}
+\date{\today}
+
+\begin{document}
+\frontmatter
+\maketitle
+\tableofcontents
+\mainmatter
+
+\chapter{Core Indexing Features}
+
+This chapter exercises basic entries, starred inline indexing, hierarchy,
+sort keys, escaped characters, custom encaps, page ranges, and cross-references.
+
+A \zindex*{vector space} is the foundational structure of linear algebra.
+We also highlight \zindex{matrix|textbf} (bold encap) and a literal vertical bar
+\zindex{a"|b} (quote-escaped).
+Hierarchical entries work as expected\zindex{algebra!linear!eigenvalue}%
+\zindex{algebra!linear!eigenvector}%
+\zindex{algebra!abstract!group}.
+Sort-key entries place symbols cleanly\zindex{alpha@$\alpha$ (alpha)}%
+\zindex{beta@$\beta$ (beta)}.
+
+Cross-references automatically bypass hyperlink wrapping:
+\zindex{linear space|zsee{vector space}}%
+\zindex{Banach space|zseealso{vector space}}.
+
+Starting a multi-page range for topology\zindex{topology|(}
+and a styled range for manifolds\zindex{manifold|(textit}.
+
+Symbols recorded on page~\thepage:
+$\mathbb{R}$\zindex[symbols]{R@$\mathbb{R}$ (real numbers)} and
+$\mathbb{C}$\zindex[symbols]{C@$\mathbb{C}$ (complex numbers)}.
+
+\clearpage
+\chapter{Footnotes, Authors, and Page Ranges}
+
+This footnote tests \texttt{footnote-mode=number} on the default index and
+\texttt{footnote-mode=mark} (with \texttt{footnote-style=\string\normalfont} and
+\texttt{show-marks=true} \texttt{\string\zparnote} margin tags) on the \texttt{names} index.\footnote{%
+  In a footnote we mention the \zindex*{dual space} and the work of
+  \zindex[names]{Hilbert, David} and \zindex[names]{Banach, Stefan}.%
+}
+
+More authors in body text:
+\zindex[names]{Noether, Emmy},
+\zindex[names]{Grothendieck, Alexander},
+\zindex[names]{Gauss, Carl Friedrich},
+and \zindex[names]{Euler, Leonhard}.
+
+Closing the multi-page ranges here\zindex{topology|)}\zindex{manifold|)textit}.
+
+% --- Printing Indices ---
+
+% Default index with prologue, headers, custom column rule, before/after hooks
+\zprintindex
+
+% Per-call [overrides] on names index
+\zprintindex[names][columns=2, column-rule=dotted]
+
+% 1-column symbol index with after-index=true
+\zprintindex[symbols]
+
+% Bare mode demonstration (no clearpage, no heading, no ToC entry, no prologue)
+\section*{Bare Mode Preview}
+\zprintindex[names][bare=true, columns=2, column-rule=solid]
+
+\chapter{Post-Index Appendix}
+This entry is written \emph{after} \verb|\zprintindex[symbols]| to verify
+\texttt{after-index=true} (appears on the second compilation pass):
+$\mathbb{Z}$\zindex[symbols]{Z@$\mathbb{Z}$ (integers)}.
+
+\end{document}

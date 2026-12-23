@@ -1,0 +1,521 @@
+% This is file 'ztex.module.layout.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_module:nnn { layout } { 2026/11/16 }
+  { Page~geometry~contracts,~presets,~and~stack }
+\ztex_require_deps:n
+  {
+    package = { geometry },
+    module  = { log },
+  }
+
+% Geometry belongs to the adapter.  Consumers use these keys and operations;
+% neither saved names nor key lists are passed through to backend namespaces.
+\zlog_define:nnn { layout } { layout-operation }
+  {Layout~operation~'#1'~requires~#2.}
+\zlog_define:nnn { layout } { layout-key }
+  {Unknown~ztex~layout~key~'#1'.}
+\zlog_define:nnn { layout } { layout-paper }
+  {Paper~changes~require~the~paired~layout~paper-begin/paper-end~transaction.}
+\zlog_define:nnn { layout } { layout-scope }
+  {Cannot~end~a~'#1'~scope~while~the~innermost~scope~is~'#2'.}
+\zlog_define:nnn { layout } { layout-size }
+  {Invalid~layout~size:~#1.}
+\zlog_define:nnn { layout } { layout-value }
+  {Invalid~value~'#2'~for~layout~key~'#1'.}
+\zlog_define:nnn { layout } { layout-constraints }
+  {Layout~request~overdetermines~#1:~give~two~of~the~two~margins~and~text~size.}
+\zlog_define:nnn { layout } { layout-name }
+  {Unknown~or~empty~saved~layout~name~'#1'.}
+\zlog_define:nnn { layout } { layout-stack }
+  {Cannot~pop~an~empty~layout~stack.}
+\zlog_define:nnn { layout } { layout-unclosed }
+  {The~document~ended~with~#1~unclosed~layout~scope(s).}
+\zlog_define:nnn { layout } { preset-unknown }
+  {
+    Unknown~layout~preset~'#1'.~
+    Define~presets~with~\string\zdefinelayout\space~first.
+  }
+\hook_new:n {ztex/layout/after}
+
+\bool_new:N \g__zlayout_document_bool
+\bool_new:N \g__zlayout_busy_bool
+\bool_new:N \g__zlayout_publishing_bool
+\bool_new:N \l__zlayout_valid_bool
+\prop_new:N \l__zlayout_request_prop
+\prop_new:N \l__zlayout_snapshot_prop
+\prop_new:N \g__zlayout_values_prop
+\prop_new:N \g__zlayout_names_prop
+\seq_new:N \g__zlayout_stack_seq
+\prop_new:N \g__zlayout_scope_types_prop
+\int_new:N \g__zlayout_serial_int
+\tl_new:N \g__zlayout_initial_tl
+\tl_new:N \l__zlayout_handle_tl
+\tl_new:N \l__zlayout_name_tl
+\tl_new:N \l__zlayout_value_tl
+\clist_new:N \l__zlayout_paper_clist
+\prop_new:N \g__zlayout_presets_prop
+\tl_new:N \g__zlayout_history_tl
+\bool_new:N \g__zlayout_reapplying_bool
+
+\cs_new_protected:Npn \__zlayout_dimension:nn #1#2
+  {\prop_put:Nne \l__zlayout_request_prop {#1}{\dim_eval:n {#2}}}
+\cs_new_protected:Npn \__zlayout_request_dimension:nnN #1#2#3
+  {\prop_get:NnNTF \l__zlayout_request_prop {#1}\l__zlayout_value_tl
+     {\dim_set:Nn #3{\l__zlayout_value_tl}}{\dim_set:Nn #3{#2}}}
+\cs_new_protected:Npn \__zlayout_boolean:nn #1#2
+  {
+    \str_case:nnF {#2}
+      {
+        {true}{\prop_put:Nnn \l__zlayout_request_prop {#1}{true}}
+        {false}{\prop_put:Nnn \l__zlayout_request_prop {#1}{false}}
+      }
+      {
+        \bool_set_false:N \l__zlayout_valid_bool
+        \zlog_error:nnnn { layout } { layout-value }{#1}{#2}
+      }
+  }
+\cs_new_protected:Npn \__zlayout_margin:nn #1#2
+  {
+    \tl_set:Ne \l__zlayout_value_tl {\dim_eval:n {#2}}
+    \clist_map_inline:nn {#1}
+      {\prop_put:NnV \l__zlayout_request_prop {##1}\l__zlayout_value_tl}
+  }
+\cs_new_protected:Npn \__zlayout_paper:n #1
+  {
+    \str_case:nnF {#1}
+      {
+        {a3}{\__zlayout_paper:n {297mm,420mm}}
+        {a4}{\__zlayout_paper:n {210mm,297mm}}
+        {a5}{\__zlayout_paper:n {148mm,210mm}}
+        {letter}{\__zlayout_paper:n {8.5in,11in}}
+      }
+      {
+        \clist_set:Nn \l__zlayout_paper_clist {#1}
+        \int_compare:nNnTF {\clist_count:N \l__zlayout_paper_clist}={2}
+          {
+            \__zlayout_dimension:nn {paper-width}
+              {\clist_item:Nn \l__zlayout_paper_clist {1}}
+            \__zlayout_dimension:nn {paper-height}
+              {\clist_item:Nn \l__zlayout_paper_clist {2}}
+          }
+          {
+            \bool_set_false:N \l__zlayout_valid_bool
+            \zlog_error:nnn { layout } { layout-size }{paper={width,height}}
+          }
+      }
+  }
+\clist_map_inline:nn
+  {paper-width,paper-height,inner,outer,top,bottom,text-width,text-height,
+   head-height,head-sep,foot-skip,margin-note-width,margin-note-sep,
+   binding-offset,column-sep,layout-width,layout-height,layout-x,layout-y}
+  {
+    \ztex_keys_define:nn { layout }
+      {#1 .code:n = {\__zlayout_dimension:nn {#1}{##1}}}
+  }
+\clist_map_inline:nn {include-head,include-foot,include-margin,round-height}
+  {
+    \ztex_keys_define:nn { layout }
+      {
+        #1 .code:n = {\__zlayout_boolean:nn {#1}{##1}},
+        #1 .default:n = true
+      }
+  }
+\ztex_keys_define:nn {layout}
+  {
+    open .choices:nn = {any,right}
+      {
+        \str_case:Vn \l_keys_choice_tl
+          {
+            { any }   { \@openrightfalse }
+            { right } { \@openrighttrue  }
+          }
+      },
+    sides .choices:nn = {oneside,twoside}
+      {\prop_put:NnV \l__zlayout_request_prop {sides}\l_keys_choice_tl},
+    columns .choices:nn = { onecolumn, twocolumn }
+      { \prop_put:NnV \l__zlayout_request_prop { columns } \l_keys_choice_tl },
+    preset .code:n = { \__zlayout_apply_preset:n { #1 } },
+    paper .code:n = {\__zlayout_paper:n {#1}},
+    left .meta:n = {inner={#1}},
+    right .meta:n = {outer={#1}},
+    margin .code:n = {\__zlayout_margin:nn {inner,outer,top,bottom}{#1}},
+    horizontal-margin .code:n = {\__zlayout_margin:nn {inner,outer}{#1}},
+    vertical-margin .code:n = {\__zlayout_margin:nn {top,bottom}{#1}},
+    include-head-foot .meta:n = {include-head=#1,include-foot=#1},
+    include-head-foot .default:n = true,
+    unknown .code:n =
+      {
+        \bool_set_false:N \l__zlayout_valid_bool
+        \zlog_error:nnV { layout } { layout-key }\l_keys_key_str
+      }
+  }
+\prg_new_protected_conditional:Npnn \__zlayout_if_twoside: {TF}
+  {\prop_get:NnNTF \l__zlayout_request_prop {sides}\l__zlayout_value_tl
+     {\str_if_eq:VnTF \l__zlayout_value_tl {twoside}
+        {\prg_return_true:}{\prg_return_false:}}
+     {\if@twoside\prg_return_true:\else\prg_return_false:\fi}}
+
+\cs_new_protected:Npn \__zlayout_parse:n #1
+  {
+    \prop_clear:N \l__zlayout_request_prop
+    \bool_set_true:N \l__zlayout_valid_bool
+    \keys_set:nn {ztex/layout}{#1}
+    \__zlayout_constraints:nnn {inner}{outer}{text-width}
+    \__zlayout_constraints:nnn {top}{bottom}{text-height}
+    \clist_map_inline:nn {paper-width,paper-height,text-width,text-height,
+      layout-width,layout-height}
+      {
+        \prop_get:NnNT \l__zlayout_request_prop {##1}\l__zlayout_value_tl
+          {
+            \dim_compare:nNnF {\l__zlayout_value_tl}>{0pt}
+              {
+                \bool_set_false:N \l__zlayout_valid_bool
+                \zlog_error:nnn { layout } { layout-size }{##1~must~be~positive}
+              }
+          }
+      }
+    \bool_if:NT \l__zlayout_valid_bool {\__zlayout_policy_resolve:}
+  }
+\cs_new_protected:Npn \__zlayout_constraints:nnn #1#2#3
+  {
+    \bool_if:nT
+      {\prop_if_in_p:Nn \l__zlayout_request_prop {#1}
+        && \prop_if_in_p:Nn \l__zlayout_request_prop {#2}
+        && \prop_if_in_p:Nn \l__zlayout_request_prop {#3}}
+      {
+        \bool_set_false:N \l__zlayout_valid_bool
+        \zlog_error:nnn { layout } { layout-constraints }{#1/#2/#3}
+      }
+  }
+
+% All dimensions in a snapshot are values, not delayed expressions.  Reading
+% a snapshot has no hooks, page breaks, or ownership side effects.
+\cs_new_protected:Npn \zlayout_snapshot:N #1
+  {
+    \__zlayout_backend_read:N #1
+    \bool_if:NT \g__zlayout_landscape_active_bool
+      {
+        \prop_put:Nne #1 {text-height}
+          {\dim_use:N \g__zlayout_land_orig_textheight_dim}
+      }
+    \prop_put:Nne #1 {odd-text-left}{\dim_eval:n {1in+\hoffset+\oddsidemargin}}
+    \prop_put:Nne #1 {even-text-left}{\dim_eval:n {1in+\hoffset+\evensidemargin}}
+    \prop_put:Nne #1 {head-top}{\dim_eval:n {1in+\voffset+\topmargin}}
+    \prop_put:Nne #1 {text-top}
+      {\dim_eval:n {1in+\voffset+\topmargin+\headheight+\headsep}}
+    \prop_put:Nne #1 {foot-baseline}
+      {\dim_eval:n {1in+\voffset+\topmargin+\headheight+\headsep
+        +\prop_item:Nn #1 {text-height}+\footskip}}
+    \prop_put:Nne #1 {content-rotation}{\zlayout_landscape_angle:}
+    \prop_map_inline:Nn \g__zlayout_policy_values_prop
+      {\prop_put:Nnn #1 {##1}{##2}}
+  }
+\cs_new_protected:Npn \zlayout_refresh:
+  {
+    \bool_if:nTF {\g__zlayout_publishing_bool || \g__zlayout_sampling_bool}
+      {\zlog_error:nnnn { layout } { layout-operation }{refresh}{a~nonrecursive~callback}}
+      {
+        \bool_gset_true:N \g__zlayout_publishing_bool
+        \zlayout_snapshot:N \l__zlayout_snapshot_prop
+        \prop_gset_eq:NN \g__zlayout_values_prop \l__zlayout_snapshot_prop
+        \hook_use:n {ztex/layout/after}
+        \bool_gset_false:N \g__zlayout_publishing_bool
+      }
+  }
+\cs_new:Npn \zlayout_value:n #1
+  {\prop_item:Nn \g__zlayout_values_prop {#1}}
+\NewExpandableDocumentCommand \zlayoutvalue {m}{\zlayout_value:n {#1}}
+
+\prg_new_protected_conditional:Npnn \__zlayout_body:n #1 {TF}
+  {
+    \bool_if:NTF \g__zlayout_document_bool
+      {
+        \bool_if:nTF
+          {\g__zlayout_busy_bool || \g__zlayout_publishing_bool || \g__zlayout_sampling_bool || \mode_if_inner_p:
+            || \int_compare_p:nNn {\tex_currentgrouplevel:D}>{0}}
+          {
+            \zlog_error:nnnn { layout } { layout-operation }{#1}
+              {the~outer~document~flow,~outside~another~layout~operation}
+            \prg_return_false:
+          }
+          {
+            \bool_lazy_and:nnTF
+              { \g__zlayout_landscape_active_bool }
+              { ! \str_if_eq_p:nn {#1}{save} }
+              {
+                \zlog_error:nnn { layout } { layout-landscape-nested }{#1}
+                \prg_return_false:
+              }
+              {\prg_return_true:}
+          }
+      }
+      {
+        \zlog_error:nnnn { layout } { layout-operation }{#1}{the~document~body}
+        \prg_return_false:
+      }
+  }
+\cs_new_protected:Npn \zlayout_define_preset:nn #1#2
+  { \prop_gput:Nnn \g__zlayout_presets_prop { #1 } { #2 } }
+
+\cs_new_protected:Npn \__zlayout_apply_preset:n #1
+  {
+    \prop_get:NnNTF \g__zlayout_presets_prop { #1 } \l__zlayout_value_tl
+      { \exp_args:NnV \keys_set:nn { ztex / layout } \l__zlayout_value_tl }
+      {
+        \bool_set_false:N \l__zlayout_valid_bool
+        \zlog_error:nnn { layout } { preset-unknown } { #1 }
+      }
+  }
+
+\cs_new_protected:Npn \__zlayout_sync_flushbottom:
+  {
+    \bool_if:nTF { \legacy_if_p:n { @twoside } || \legacy_if_p:n { @twocolumn } }
+      { \flushbottom }
+      { \raggedbottom }
+  }
+
+\cs_new_protected:Npn \zlayout_setup:n #1
+  {
+    \bool_if:nTF {\g__zlayout_document_bool || \g__zlayout_busy_bool || \g__zlayout_sampling_bool
+      || \g__zlayout_publishing_bool
+      || \int_compare_p:nNn {\tex_currentgrouplevel:D}>{0}}
+      {\zlog_error:nnnn { layout } { layout-operation }{setup}
+        {the~ungrouped~preamble,~outside~another~layout~operation}}
+      {
+        \__zlayout_parse:n {#1}
+        \bool_if:NT \l__zlayout_valid_bool
+          {
+            \bool_if:NF \g__zlayout_reapplying_bool
+              { \tl_gput_right:Nn \g__zlayout_history_tl { , #1 } }
+            \bool_gset_true:N \g__zlayout_busy_bool
+            \__zlayout_backend_setup:N \l__zlayout_request_prop
+            \__zlayout_sync_flushbottom:
+            \__zlayout_policy_commit:
+            \zlayout_refresh:
+            \bool_gset_false:N \g__zlayout_busy_bool
+          }
+      }
+  }
+\cs_new_protected:Npn \__zlayout_change:
+  {
+    \bool_gset_true:N \g__zlayout_busy_bool
+    \__zlayout_backend_change:N \l__zlayout_request_prop
+    \__zlayout_policy_commit:
+    \zlayout_refresh:
+    \bool_gset_false:N \g__zlayout_busy_bool
+  }
+\cs_new_protected:Npn \__zlayout_parse_body:n #1
+  {
+    \__zlayout_parse:n {#1}
+    \clist_map_inline:nn {paper-width,paper-height,orientation}
+      {
+        \prop_if_in:NnT \l__zlayout_request_prop {##1}
+          {
+            \bool_set_false:N \l__zlayout_valid_bool
+            \zlog_error:nn { layout } { layout-paper }
+            \clist_map_break:
+          }
+      }
+  }
+\cs_new_protected:Npn \zlayout_change:n #1
+  {
+    \__zlayout_body:nTF {change}
+      {
+        \__zlayout_parse_body:n {#1}
+        \bool_if:NT \l__zlayout_valid_bool {\__zlayout_change:}
+      }{}
+  }
+
+% Handles are monotonically generated. User names are expanded once to a
+% string, and never become control-sequence names or backend identifiers.
+\cs_new_protected:Npn \__zlayout_store:N #1
+  {
+    \int_gincr:N \g__zlayout_serial_int
+    \tl_set:Ne #1 {\int_use:N \g__zlayout_serial_int}
+    \prop_new:c {g__zlayout_saved_\tl_use:N #1 _prop}
+    \exp_args:Nc \zlayout_snapshot:N {g__zlayout_saved_\tl_use:N #1 _prop}
+    \prop_new:c {g__zlayout_saved_\tl_use:N #1 _policy_prop}
+    \prop_gset_eq:cN {g__zlayout_saved_\tl_use:N #1 _policy_prop}\g__zlayout_policy_prop
+    \prop_new:c {g__zlayout_saved_\tl_use:N #1 _policy_values_prop}
+    \prop_gset_eq:cN {g__zlayout_saved_\tl_use:N #1 _policy_values_prop}\g__zlayout_policy_values_prop
+    \exp_args:NV \__zlayout_backend_save:n #1
+  }
+\cs_new_protected:Npn \__zlayout_release:n #1
+  {
+    \__zlayout_backend_forget:n {#1}
+    \cs_undefine:c {g__zlayout_saved_#1_prop}
+    \cs_undefine:c {g__zlayout_saved_#1_policy_prop}
+    \cs_undefine:c {g__zlayout_saved_#1_policy_values_prop}
+    \prop_gremove:Nn \g__zlayout_scope_types_prop {#1}
+  }
+\cs_new_protected:Npn \__zlayout_restore:n #1
+  {
+    \bool_gset_true:N \g__zlayout_busy_bool
+    \__zlayout_backend_restore:n {#1}
+    \prop_gset_eq:Nc \g__zlayout_policy_prop {g__zlayout_saved_#1_policy_prop}
+    \prop_gset_eq:Nc \g__zlayout_policy_values_prop {g__zlayout_saved_#1_policy_values_prop}
+    \zlayout_refresh:
+    \bool_gset_false:N \g__zlayout_busy_bool
+  }
+\cs_new_protected:Npn \__zlayout_name:n #1
+  {\tl_set:Ne \l__zlayout_name_tl {\tl_to_str:e {#1}}}
+\cs_new_protected:Npn \zlayout_save:n #1
+  {
+    \__zlayout_body:nTF {save}
+      {
+        \__zlayout_name:n {#1}
+        \tl_if_blank:VTF \l__zlayout_name_tl
+          {\zlog_error:nnV { layout } { layout-name }\l__zlayout_name_tl}
+          {
+            \prop_get:NVNT \g__zlayout_names_prop \l__zlayout_name_tl
+              \l__zlayout_handle_tl
+              {\exp_args:NV \__zlayout_release:n \l__zlayout_handle_tl}
+            \__zlayout_store:N \l__zlayout_handle_tl
+            \prop_gput:NVV \g__zlayout_names_prop
+              \l__zlayout_name_tl \l__zlayout_handle_tl
+          }
+      }{}
+  }
+\cs_new_protected:Npn \zlayout_restore:n #1
+  {
+    \__zlayout_body:nTF {restore}
+      {
+        \__zlayout_name:n {#1}
+        \prop_get:NVNTF \g__zlayout_names_prop \l__zlayout_name_tl
+          \l__zlayout_handle_tl
+          {\exp_args:NV \__zlayout_restore:n \l__zlayout_handle_tl}
+          {\zlog_error:nnV { layout } { layout-name }\l__zlayout_name_tl}
+      }{}
+  }
+\cs_new_protected:Npn \zlayout_reset:
+  {
+    \__zlayout_body:nTF {reset}
+      {\exp_args:NV \__zlayout_restore:n \g__zlayout_initial_tl}{}
+  }
+\cs_new_protected:Npn \zlayout_push:n #1
+  {
+    \__zlayout_body:nTF {push}
+      {
+        \__zlayout_parse_body:n {#1}
+        \bool_if:NT \l__zlayout_valid_bool
+          {
+            \__zlayout_push:n {layout}
+          }
+      }{}
+  }
+\cs_new_protected:Npn \__zlayout_push:n #1
+  {
+    \bool_gset_true:N \g__zlayout_busy_bool
+    \clearpage
+    \__zlayout_store:N \l__zlayout_handle_tl
+    \prop_gput:NVn \g__zlayout_scope_types_prop\l__zlayout_handle_tl {#1}
+    \seq_gpush:NV \g__zlayout_stack_seq \l__zlayout_handle_tl
+    \__zlayout_change:
+  }
+\cs_new_protected:Npn \__zlayout_pop:n #1
+  {
+    \__zlayout_body:nTF {pop}
+      {
+        \seq_get_left:NNTF \g__zlayout_stack_seq \l__zlayout_handle_tl
+          {
+            \str_if_eq:eeTF
+              {\prop_item:NV \g__zlayout_scope_types_prop\l__zlayout_handle_tl}{#1}
+              {\seq_gpop:NN \g__zlayout_stack_seq\l__zlayout_handle_tl
+               \exp_args:NV \__zlayout_restore:n \l__zlayout_handle_tl
+               \exp_args:NV \__zlayout_release:n \l__zlayout_handle_tl}
+              {\zlog_error:nnne { layout } { layout-scope }{#1}
+                {\prop_item:NV \g__zlayout_scope_types_prop\l__zlayout_handle_tl}}
+          }
+          {\zlog_error:nn { layout } { layout-stack }}
+      }{}
+  }
+\cs_new_protected:Npn \zlayout_pop: {\__zlayout_pop:n {layout}}
+% A library template may already be in an ordinary color/font group. Keep
+% save, one execution and restore inside this controlled call; no implicit
+% TeX group and no state handle escapes the caller's scope.
+\cs_new_protected:Npn \zlayout_with:nn #1#2
+  {
+    \bool_if:nTF { !\g__zlayout_document_bool || \g__zlayout_busy_bool || \g__zlayout_sampling_bool
+      || \g__zlayout_publishing_bool || \mode_if_math_p: }
+      {\zlog_error:nnnn { layout } { layout-operation }{with}
+        {the~document~flow,~outside~math~and~layout~callbacks}}
+      {
+        \par
+        \bool_set_true:N \l__zlayout_valid_bool
+        \mode_if_inner:T {\bool_set_false:N \l__zlayout_valid_bool}
+        \cs_if_exist:NT \l_ztex_columns_active_bool
+          { \bool_if:NT \l_ztex_columns_active_bool
+              { \bool_set_false:N \l__zlayout_valid_bool } }
+        \bool_if:NTF \l__zlayout_valid_bool
+          {
+            \__zlayout_parse_body:n {#1}
+            \bool_if:NT \l__zlayout_valid_bool
+              {
+                \bool_gset_true:N \g__zlayout_busy_bool
+                \clearpage
+                \__zlayout_store:N \l__zlayout_handle_tl
+                \__zlayout_change:
+                \exp_args:NV \__zlayout_with_aux:nn \l__zlayout_handle_tl {#2}
+              }
+          }
+          {\zlog_error:nnnn { layout } { layout-operation }{with}
+            {the~outer~document~flow,~outside~boxes~and~zcolumns}}
+      }
+  }
+\cs_new_protected:Npn \__zlayout_with_aux:nn #1#2
+  {
+    #2
+    \__zlayout_restore:n {#1}
+    \__zlayout_release:n {#1}
+  }
+\NewDocumentCommand \zdefinelayout { m m }
+  { \zlayout_define_preset:nn { #1 } { #2 } }
+\NewDocumentCommand \zsetuplayout { m } { \zlayout_setup:n { #1 } }
+\@onlypreamble \zsetuplayout
+\NewDocumentCommand \zlayoutchange {m}{\zlayout_change:n {#1}}
+\NewDocumentCommand \zlayoutsave {m}{\zlayout_save:n {#1}}
+\NewDocumentCommand \zlayoutrestore {m}{\zlayout_restore:n {#1}}
+\NewDocumentCommand \zlayoutreset {}{\zlayout_reset:}
+\NewDocumentCommand \zlayoutpush {m}{\zlayout_push:n {#1}}
+\NewDocumentCommand \zlayoutpop {}{\zlayout_pop:}
+
+\ztex_code_input:n {module/layout/ztex.layout-backend-geometry.tex}
+\ztex_code_input:n {module/layout/ztex.layout-policy.tex}
+\ztex_code_input:n {module/layout/ztex.layout-paper.tex}
+\ztex_code_input:n {module/layout/ztex.layout-landscape.tex}
+
+% Concrete classes apply their own \zsetuplayout defaults.
+
+\hook_gput_code:nnn { ztex / font / size / after } { ztex/layout/size }
+  {
+    \bool_if:NF \g__zlayout_document_bool
+      {
+        \bool_gset_true:N \g__zlayout_reapplying_bool
+        \exp_args:NV \zlayout_setup:n \g__zlayout_history_tl
+        \bool_gset_false:N \g__zlayout_reapplying_bool
+      }
+  }
+\AddToHook{begindocument/end}[ztex-layout]
+  {
+    \bool_gset_true:N \g__zlayout_document_bool
+    \__zlayout_store:N \g__zlayout_initial_tl
+    \zlayout_refresh:
+  }
+\AddToHook{enddocument}[ztex-layout]
+  {
+    \seq_if_empty:NF \g__zlayout_stack_seq
+      {\zlog_error:nnn { layout } { layout-unclosed }{\seq_count:N \g__zlayout_stack_seq}}
+  }

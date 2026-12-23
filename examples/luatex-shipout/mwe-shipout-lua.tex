@@ -1,0 +1,190 @@
+% MWE: zTeX LuaTeX Generic Page Collection, Transform & N-up Imposition (T01)
+% Compile with: lualatex mwe-shipout-lua.tex
+\documentclass{zarticle}
+\zsetuplayout{paper=a5,margin=16mm,head-height=14pt}
+\usepackage{xcolor}
+
+\definecolor{zaccent1}{RGB}{30, 86, 160}
+\definecolor{zaccent2}{RGB}{22, 128, 92}
+\definecolor{zaccent3}{RGB}{176, 82, 28}
+\definecolor{zaccent4}{RGB}{118, 52, 148}
+\definecolor{zsheetbar}{RGB}{34, 42, 56}
+\definecolor{zbglight}{RGB}{246, 248, 252}
+
+\newcommand{\CurrentBannerColor}{zaccent1}
+\newcommand{\CurrentBannerTitle}{Logical Page Layer}
+
+% Logical-page background band: scales and imposes WITH each logical page.
+\AddToHook{shipout/background}{%
+  \put(0,0){%
+    \color{zbglight}\rule[-\paperheight]{\paperwidth}{\paperheight}%
+  }%
+  \put(0,0){%
+    \color{\CurrentBannerColor}\rule[-12mm]{\paperwidth}{12mm}%
+  }%
+  \put(10mm,-8mm){%
+    \color{white}\bfseries\sffamily\small \CurrentBannerTitle
+  }%
+  \put(\dimexpr\paperwidth-34mm\relax,-8mm){%
+    \color{white}\sffamily\footnotesize Logical p.~\thepage
+  }%
+}
+
+% Physical-sheet header/footer: drawn on the final physical sheet only.
+\AddToHook{ztex/shipout/sheet/before}{%
+  \makebox[0pt][l]{\color{zsheetbar}\rule[-9mm]{\zshipoutsheetvalue{sheet-width}}{9mm}}%
+  \makebox[0pt][l]{\hspace{10mm}\raisebox{-6mm}[0pt][0pt]{%
+    \color{white}\sffamily\footnotesize\bfseries
+    PHYSICAL SHEET \#\zshipoutsheetvalue{sheet-number}
+    \quad|\quad Slots: \zshipoutsheetvalue{slot-count}
+    \quad|\quad Logical Pages: [\zshipoutsheetvalue{logical-pages}]%
+  }}%
+  \makebox[0pt][l]{\hspace{10mm}\raisebox{\dimexpr-\zshipoutsheetvalue{sheet-height}+4.5mm\relax}[0pt][0pt]{%
+    \color{gray}\sffamily\scriptsize
+    zTeX LuaTeX Shipout Engine (T01) --- Physical Sheet Layer
+    (\zshipoutsheetvalue{sheet-width} $\times$ \zshipoutsheetvalue{sheet-height})%
+  }}%
+}
+
+\ExplSyntaxOn
+\NewDocumentCommand{\DemoLink}{mm}{\zpdf_link_uri:nn{#1}{#2}}
+\ExplSyntaxOff
+\newcommand{\DemoCard}[4]{%
+  \renewcommand{\CurrentBannerColor}{#1}%
+  \renewcommand{\CurrentBannerTitle}{#2}%
+  \vspace*{6mm}
+  {\LARGE\bfseries\sffamily\color{#1}#3\par}
+  \vspace{4mm}
+  \noindent #4\par
+  \vspace{5mm}
+  \noindent\fcolorbox{#1}{white}{%
+    \parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}{%
+      \sffamily\small
+      \textbf{Layer Check:} This logical page's top banner, tinted page
+      background, and \texttt{Logical p.~\thepage} badge are injected via
+      \texttt{shipout/background}. Because capture occurs after
+      \texttt{shipout/background} and \texttt{shipout/foreground} assembly,
+      every logical decoration scales, rotates, and imposes seamlessly.
+    }%
+  }\par
+}
+
+\begin{document}
+\pagestyle{ztex-empty}
+
+% 1. Direct logical page BEFORE collection
+\DemoCard{zaccent1}{Direct Shipout (Before)}{Page 1: Direct A5 Logical Page}{%
+  This opening page is shipped directly through LaTeX's standard
+  \texttt{\string\shipout} without interception (zero overhead when
+  inactive). Next, we enter a local \texttt{zshipoutcollect} scope that
+  imposes four A5 logical pages onto a single A4 landscape physical sheet.
+}
+
+% 2. Local 2x2 N-up on A4 landscape with frame, crop marks & sheet hooks
+\begin{zshipoutcollect}{
+  nup=2x2,
+  sheet-paper=a4,
+  sheet-landscape=true,
+  margin-x=16mm,
+  margin-y=15mm,
+  gutter-x=10mm,
+  gutter-y=8mm,
+  frame=true,
+  frame-width=0.6pt,
+  frame-gray=0.35,
+  crop-marks=true,
+  crop-length=6pt,
+  crop-offset=2.5pt,
+}
+\DemoCard{zaccent1}{2x2 N-up --- Slot 1}{Logical Page A (Top-Left)}{%
+  First logical page in the \texttt{2x2} streaming window. Notice the crisp
+  slot border (\texttt{frame=true}) and physical-unit corner crop marks
+  (\texttt{crop-marks=true}) around each logical page.
+}\label{mwe:slot1}
+\newpage
+
+\DemoCard{zaccent2}{2x2 N-up --- Slot 2}{Logical Page B (Top-Right)}{%
+  Second logical page with a distinct green \texttt{shipout/background}
+  banner. Cross-references to Page A (p.~\pageref{mwe:slot1}) remain valid
+  because \texttt{write} nodes execute cleanly on first emission.
+}
+\newpage
+
+\DemoCard{zaccent3}{2x2 N-up --- Slot 3}{Logical Page C (Bottom-Left)}{%
+  Third logical page with a warm terracotta banner. Each logical page is
+  wrapped in isolated \texttt{pdf\_save}/\texttt{pdf\_restore} nodes so
+  color and graphics states never bleed into neighboring slots.
+}
+\newpage
+
+\DemoCard{zaccent4}{2x2 N-up --- Slot 4}{Logical Page D (Bottom-Right)}{%
+  Fourth logical page completing the \texttt{2x2} grid. The dark navy
+  banner at the very top of this physical sheet is drawn by
+  \texttt{ztex/\allowbreak shipout/\allowbreak sheet/\allowbreak before} independently of the logical pages.
+}
+\end{zshipoutcollect}
+
+% 3. Sequence filtering + reverse + 1x2 RTL + xform reuse
+\begin{zshipoutcollect}{
+  render=xform,
+  select={1-3},
+  discard=2,
+  reverse=true,
+  nup=1x2,
+  flow=rtl,
+  sheet-paper=a4,
+  sheet-landscape=true,
+  margin-x=16mm,
+  margin-y=16mm,
+  gutter-x=12mm,
+  frame=true,
+  crop-marks=true,
+}
+\DemoCard{zaccent2}{Sequence \& XForm --- Logical 1}{Retained Logical Page 1}{%
+  Captured as logical page~1, retained by \texttt{select=\{1-3\}}, reversed
+  to appear second in sequence, and placed into the left slot by
+  \texttt{flow=rtl} using Form XObject (\texttt{render=xform}).
+}
+\newpage
+
+\DemoCard{zaccent3}{Sequence \& XForm --- Logical 2}{Discarded Logical Page 2}{%
+  This page is dropped by \texttt{discard=2} and does not appear on the
+  physical sheet.
+}
+\newpage
+
+\DemoCard{zaccent4}{Sequence \& XForm --- Logical 3}{Retained Logical Page 3}{%
+  Captured as logical page~3, moved first by \texttt{reverse=true}, and
+  placed into the right slot by \texttt{flow=rtl} on this A4 landscape sheet.
+}
+\end{zshipoutcollect}
+
+% 4. Single-page affine transform + direct-mode clickable hyperlink
+\begin{zshipoutcollect}{
+  render=direct,
+  scale=0.78,
+  rotate=8,
+  trim=4mm 4mm 4mm 4mm,
+  clip=true,
+  sheet-paper=a4,
+  margin=18mm,
+  frame=true,
+  crop-marks=true,
+}
+\DemoCard{zaccent3}{Affine Transform (Direct Mode)}{Rotated, Scaled \& Clipped}{%
+  Single logical page transformed with \texttt{scale=0.78},
+  \texttt{rotate=8}, \texttt{trim=4mm}, and \texttt{clip=true} onto an A4
+  portrait physical sheet. In \texttt{render=direct} mode, native
+  \texttt{pdf\_setmatrix} preserves clickable links such as
+  \DemoLink{https://www.latex-project.org}{LaTeX Project}.
+}
+\end{zshipoutcollect}
+
+% 5. Direct logical page AFTER collection
+\DemoCard{zaccent1}{Direct Shipout (After)}{Final Page: Restored Direct A5}{%
+  After \texttt{\string\end\{zshipoutcollect\}}, \texttt{\string\tex\_shipout:D}
+  is cleanly restored and subsequent pages return to standard A5 direct
+  shipout with no physical sheet header.
+}
+
+\end{document}

@@ -1,0 +1,138 @@
+% This is file 'ztex.library.doc.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_library:nnn { doc } { 2026/11/30 }
+  { Self-contained~documentation,~syntax,~and~code~index~library }
+\ztex_require_deps:n
+  {
+    package = { array, booktabs, pifont, verbatim },
+    module  =
+      {
+        log, cmd, color, counter, font, lang,
+        box, layout, page, par, pdfmanage, ref, sect
+      },
+    disable = { hypdoc },
+  }
+
+% Register semantic color tokens with the global color palette center.
+\zcolor_register_slot:nnn { doc } { cs }        { red!70!black }
+\zcolor_register_slot:nnn { doc } { env }       { teal!75!black }
+\zcolor_register_slot:nnn { doc } { key }       { blue!70!black }
+\zcolor_register_slot:nnn { doc } { frame }     { blue!45!black }
+\zcolor_register_slot:nnn { doc } { syntax-bg } { black!4 }
+\zcolor_register_slot:nnn { doc } { func-bg }   { blue!6 }
+\zcolor_register_slot:nnn { doc } { muted }     { gray }
+\zcolor_register_slot:nnn { doc } { warning }   { \zcolor_use:n { doc/cs } }
+
+% Core state flags and configuration dimensions for the doc library.
+\bool_new:N \g__zdoc_index_file_bool
+\bool_gset_true:N \g__zdoc_index_file_bool
+\bool_new:N \l__zdoc_allow_indexing_bool
+\bool_set_true:N \l__zdoc_allow_indexing_bool
+\bool_new:N \g__zdoc_cs_break_bool
+\bool_gset_true:N \g__zdoc_cs_break_bool
+\bool_new:N \g__zdoc_show_notes_bool
+\bool_gset_true:N \g__zdoc_show_notes_bool
+\bool_new:N \g__zdoc_twoside_mirror_bool
+\bool_gset_true:N \g__zdoc_twoside_mirror_bool
+\str_new:N  \g__zdoc_margin_side_str
+\str_gset:Nn \g__zdoc_margin_side_str { auto }
+\str_new:N  \g__zdoc_name_fit_str
+\str_gset:Nn \g__zdoc_name_fit_str { shrink }
+\fp_new:N   \g__zdoc_name_min_scale_fp
+\fp_gset:Nn \g__zdoc_name_min_scale_fp { 0.72 }
+\str_new:N  \g__zdoc_meta_style_str
+\str_gset:Nn \g__zdoc_meta_style_str { italic }
+\dim_new:N  \g__zdoc_margin_overflow_dim
+\dim_gset:Nn \g__zdoc_margin_overflow_dim { 0pt }
+\tl_new:N   \g__zdoc_module_name_tl
+\tl_new:N   \g__zdoc_ttfont_tl
+\tl_gset:Nn \g__zdoc_ttfont_tl { \ttfamily }
+\tl_new:N   \g__zdoc_itfont_tl
+\tl_gset:Nn \g__zdoc_itfont_tl { \normalfont \itshape }
+\tl_new:N   \g__zdoc_meta_font_tl
+\tl_new:N   \g__zdoc_syntax_font_tl
+
+% Structured diagnostics via zlog.
+\zlog_define:nnn { doc } { no-signature-TF }
+  {
+    Function~'#1'~has~no~':'~signature~and~cannot~use~TF/pTF/noTF.~
+    \msg_line_context:
+  }
+\zlog_define:nnn { doc } { syntax-nested }
+  {
+    The~'syntax'~environment~must~be~placed~inside~the~innermost~
+    'function'~or~'keyval'~environment.~\msg_line_context:
+  }
+\zlog_define:nnn { doc } { multiple-syntax }
+  {
+    Only~one~'syntax'~environment~is~allowed~per~'function'~or~'keyval'.~
+    \msg_line_context:
+  }
+\zlog_define:nnn { doc } { future-date }
+  {
+    Date~'#2'~recorded~for~'#1'~is~in~the~future.~\msg_line_context:
+  }
+
+\ztex_keys_define:nn { doc }
+  {
+    index           .bool_gset:N = \g__zdoc_index_file_bool,
+    allow-index     .bool_set:N  = \l__zdoc_allow_indexing_bool,
+    cs-break        .bool_gset:N = \g__zdoc_cs_break_bool,
+    show-notes      .bool_gset:N = \g__zdoc_show_notes_bool,
+    twoside-mirror  .bool_gset:N = \g__zdoc_twoside_mirror_bool,
+    margin-side     .choices:nn  = { auto, left, right }
+      { \str_gset:NV \g__zdoc_margin_side_str \l_keys_choice_tl },
+    name-fit        .choices:nn  = { shrink, drop, none }
+      { \str_gset:NV \g__zdoc_name_fit_str \l_keys_choice_tl },
+    name-min-scale  .code:n      =
+      {
+        \fp_gset:Nn \g__zdoc_name_min_scale_fp
+          { max(0.1, min(1.0, #1)) }
+      },
+    meta-style      .choices:nn  = { italic, mono-italic }
+      { \str_gset:NV \g__zdoc_meta_style_str \l_keys_choice_tl },
+    meta-font       .tl_gset:N   = \g__zdoc_meta_font_tl,
+    syntax-font     .tl_gset:N   = \g__zdoc_syntax_font_tl,
+    margin-overflow .dim_gset:N  = \g__zdoc_margin_overflow_dim,
+    module          .tl_gset:N   = \g__zdoc_module_name_tl,
+    ttfont          .tl_gset:N   = \g__zdoc_ttfont_tl,
+    itfont          .tl_gset:N   = \g__zdoc_itfont_tl,
+    cs-color        .code:n      =
+      { \zcolor_set:nn { doc/cs } { #1 } },
+    env-color       .code:n      =
+      { \zcolor_set:nn { doc/env } { #1 } },
+    key-color       .code:n      =
+      { \zcolor_set:nn { doc/key } { #1 } },
+    frame-color     .code:n      =
+      { \zcolor_set:nn { doc/frame } { #1 } },
+    syntax-bg       .code:n      =
+      { \zcolor_set:nn { doc/syntax-bg } { #1 } },
+    func-bg         .code:n      =
+      { \zcolor_set:nn { doc/func-bg } { #1 } },
+    muted-color     .code:n      =
+      { \zcolor_set:nn { doc/muted } { #1 } },
+    warning-color   .code:n      =
+      { \zcolor_set:nn { doc/warning } { #1 } },
+  }
+
+\NewDocumentCommand \zsetupdoc { m }
+  { \ztex_keys_set:nn { doc } { #1 } }
+
+% Load cohesive doc sublibraries.
+\ztex_code_input:n { library/doc/ztex.doc-inline.tex }
+\ztex_code_input:n { library/doc/ztex.doc-index.tex }
+\ztex_code_input:n { library/doc/ztex.doc-function.tex }
+\ztex_code_input:n { library/doc/ztex.doc-syntax.tex }

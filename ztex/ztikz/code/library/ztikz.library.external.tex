@@ -1,0 +1,432 @@
+% This is file 'ztikz.library.external.tex' of ztex bundle.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ProvidesExplFile{ztikz.library.external.tex}{2026/12/10}
+  {1.0.0}{Lightweight~standalone~TikZ~externalization~for~ztikz}
+
+\ztool_shell_mkdir:n { ztikz_output/tikz_data/ }
+
+% State variables, streams, and diagnostics.
+\int_new:N \g__ztikz_ext_seq_int
+\bool_new:N \g__ztikz_ext_active_bool
+\bool_new:N \l__ztikz_ext_shell_bool
+\bool_new:N \l__ztikz_ext_fallback_bool
+\bool_new:N \l__ztikz_ext_run_bool
+\bool_new:N \l__ztikz_ext_skip_bool
+\ior_new:N \l__ztikz_ext_ior
+\iow_new:N \l__ztikz_ext_iow
+\clist_new:N \l__ztikz_ext_libs_clist
+\clist_new:N \l__ztikz_ext_deps_clist
+\dim_new:N \g__ztikz_ext_wd_dim
+\dim_new:N \g__ztikz_ext_ht_dim
+\dim_new:N \g__ztikz_ext_dp_dim
+
+\clist_map_inline:nn
+  {
+    engine, resolved_engine, preamble, options, label, dir,
+    tikz_opts, tmp, hash, base, tex, pdf, metrics, log,
+    deps_digest, line, cmd, qdir, qtex
+  }
+  { \tl_new:c { l__ztikz_ext_ #1 _tl } }
+
+\tl_new:N \g__ztikz_ext_last_hash_tl
+\tl_new:N \g__ztikz_ext_last_pdf_tl
+\tl_new:N \g__ztikz_ext_last_tex_tl
+\tl_new:N \g__ztikz_ext_last_log_tl
+
+\NewExpandableDocumentCommand \ztikzExternalLastHash { }
+  { \g__ztikz_ext_last_hash_tl }
+\NewExpandableDocumentCommand \ztikzExternalLastPdf { }
+  { \g__ztikz_ext_last_pdf_tl }
+\NewExpandableDocumentCommand \ztikzExternalLastTex { }
+  { \g__ztikz_ext_last_tex_tl }
+\NewExpandableDocumentCommand \ztikzExternalLastLog { }
+  { \g__ztikz_ext_last_log_tl }
+
+% Messages.
+\msg_new:nnn { ztikz } { external-shell }
+  { TikZ~externalization~requires~unrestricted~shell~escape~to~build~#1. }
+\msg_new:nnn { ztikz } { external-dep-missing }
+  { TikZ~externalization~dependency~'#1'~not~found. }
+\msg_new:nnn { ztikz } { external-failed }
+  { TikZ~externalization~failed~for~#1.~See~#2. }
+\msg_new:nnn { ztikz } { external-cache-missing }
+  { Cached~TikZ~PDF~'#1'~is~missing.~Remove~\string\ztikzForceToSkip~to~build. }
+\msg_new:nnn { ztikz } { external-tikz-missing }
+  { tikzpicture~environment~is~not~loaded;~load~tikz~or~basic~library~first. }
+
+% Key-value configuration.
+\ztikz_keys_define:nn { external }
+  {
+    engine .choices:nn = { auto, pdflatex, xelatex, lualatex }
+      { \tl_set_eq:NN \l__ztikz_ext_engine_tl \l_keys_choice_tl },
+    engine .initial:n = { auto },
+    preamble .tl_set:N = \l__ztikz_ext_preamble_tl,
+    add-preamble .code:n =
+      {
+        \tl_put_right:Ne \l__ztikz_ext_preamble_tl
+          { \exp_not:n { #1 } \iow_newline: }
+      },
+    libraries .clist_set:N = \l__ztikz_ext_libs_clist,
+    options .tl_set:N = \l__ztikz_ext_options_tl,
+    options .initial:n = { -halt-on-error~-interaction=nonstopmode },
+    shell-escape .bool_set:N = \l__ztikz_ext_shell_bool,
+    shell-escape .initial:n = { false },
+    shell-escape .default:n = { true },
+    dependencies .clist_set:N = \l__ztikz_ext_deps_clist,
+    label .tl_set:N = \l__ztikz_ext_label_tl,
+    cache-dir .tl_set:N = \l__ztikz_ext_dir_tl,
+    cache-dir .initial:n = { ztikz_output/tikz_data },
+    inline-fallback .bool_set:N = \l__ztikz_ext_fallback_bool,
+    inline-fallback .initial:n = { false },
+    inline-fallback .default:n = { true },
+    tikz-options .tl_set:N = \l__ztikz_ext_tikz_opts_tl,
+  }
+
+\NewDocumentCommand \ztikzExternalSetup { m }
+  { \ztikz_keys_set:nn { external } { #1 } }
+
+\cs_new_protected:Npn \__ztikz_ext_resolve_engine:
+  {
+    \str_if_eq:VnTF \l__ztikz_ext_engine_tl { auto }
+      {
+        \sys_if_engine_luatex:TF
+          { \tl_set:Nn \l__ztikz_ext_resolved_engine_tl { lualatex } }
+          {
+            \sys_if_engine_xetex:TF
+              { \tl_set:Nn \l__ztikz_ext_resolved_engine_tl { xelatex } }
+              { \tl_set:Nn \l__ztikz_ext_resolved_engine_tl { pdflatex } }
+          }
+      }
+      { \tl_set_eq:NN \l__ztikz_ext_resolved_engine_tl \l__ztikz_ext_engine_tl }
+  }
+
+\cs_new_protected:Npn \__ztikz_ext_collect_deps:
+  {
+    \tl_clear:N \l__ztikz_ext_deps_digest_tl
+    \clist_map_inline:Nn \l__ztikz_ext_deps_clist
+      {
+        \file_if_exist:nTF { ##1 }
+          {
+            \tl_put_right:Ne \l__ztikz_ext_deps_digest_tl
+              { ##1 = \file_mdfive_hash:n { ##1 } ; }
+          }
+          { \msg_error:nnn { ztikz } { external-dep-missing } { ##1 } }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_ext_compute_hash:
+  {
+    \__ztikz_ext_resolve_engine:
+    \__ztikz_ext_collect_deps:
+    \tl_set:Ne \l__ztikz_ext_hash_tl
+      {
+        \str_mdfive_hash:e
+          {
+            ZTEX-TIKZ-EXT-1 |
+            \l__ztikz_ext_resolved_engine_tl |
+            \l__ztikz_ext_options_tl |
+            \bool_if:NTF \l__ztikz_ext_shell_bool { 1 } { 0 } |
+            \clist_use:Nn \l__ztikz_ext_libs_clist { , } |
+            \tl_to_str:V \l__ztikz_ext_preamble_tl |
+            \tl_to_str:V \l__ztikz_ext_tikz_opts_tl |
+            \l__ztikz_ext_deps_digest_tl |
+            \file_mdfive_hash:n { \l__ztikz_ext_tmp_tl }
+          }
+      }
+    \tl_set:Ne \l__ztikz_ext_base_tl
+      { \l__ztikz_ext_dir_tl / \l__ztikz_ext_hash_tl }
+    \tl_set:Ne \l__ztikz_ext_tex_tl { \l__ztikz_ext_base_tl .tex }
+    \tl_set:Ne \l__ztikz_ext_pdf_tl { \l__ztikz_ext_base_tl .pdf }
+    \tl_set:Ne \l__ztikz_ext_metrics_tl { \l__ztikz_ext_base_tl .metrics }
+    \tl_set:Ne \l__ztikz_ext_log_tl { \l__ztikz_ext_base_tl .log }
+  }
+
+\cs_new_protected:Npn \__ztikz_ext_write_header:
+  {
+    \iow_now:Nn \l__ztikz_ext_iow { \documentclass{standalone} }
+    \iow_now:Nn \l__ztikz_ext_iow { \usepackage{tikz} }
+    \clist_if_empty:NF \l__ztikz_ext_libs_clist
+      {
+        \iow_now:Ne \l__ztikz_ext_iow
+          {
+            \c_backslash_str usetikzlibrary
+            \c_left_brace_str
+            \clist_use:Nn \l__ztikz_ext_libs_clist { , }
+            \c_right_brace_str
+          }
+      }
+    \tl_if_blank:VF \l__ztikz_ext_preamble_tl
+      { \iow_now:Ne \l__ztikz_ext_iow { \tl_to_str:V \l__ztikz_ext_preamble_tl } }
+  }
+
+\cs_new_protected:Npn \__ztikz_ext_write_body:
+  {
+    \iow_now:Nn \l__ztikz_ext_iow { \begin{document} }
+    \iow_now:Nn \l__ztikz_ext_iow { \newsavebox\ztikzExtBox }
+    \iow_now:Nn \l__ztikz_ext_iow { \begin{lrbox}{\ztikzExtBox} }
+    \tl_if_blank:VTF \l__ztikz_ext_tikz_opts_tl
+      { \iow_now:Nn \l__ztikz_ext_iow { \begin{tikzpicture} } }
+      {
+        \iow_now:Ne \l__ztikz_ext_iow
+          {
+            \c_backslash_str begin \c_left_brace_str tikzpicture \c_right_brace_str
+            [\tl_to_str:V \l__ztikz_ext_tikz_opts_tl]
+          }
+      }
+    \ior_open:Ne \l__ztikz_ext_ior { \l__ztikz_ext_tmp_tl }
+    \ior_str_map_inline:Nn \l__ztikz_ext_ior
+      { \iow_now:Nn \l__ztikz_ext_iow { ##1 } }
+    \ior_close:N \l__ztikz_ext_ior
+    \iow_now:Nn \l__ztikz_ext_iow { \end{tikzpicture} }
+    \iow_now:Nn \l__ztikz_ext_iow { \end{lrbox} }
+  }
+
+\cs_new_protected:Npn \__ztikz_ext_write_metrics_code:
+  {
+    \iow_now:Nn \l__ztikz_ext_iow { \newwrite\ztikzExtMetrics }
+    \iow_now:Ne \l__ztikz_ext_iow
+      {
+        \c_backslash_str immediate
+        \c_backslash_str openout
+        \c_backslash_str ztikzExtMetrics =
+        \c_backslash_str jobname .metrics
+      }
+    \iow_now:Nn \l__ztikz_ext_iow
+      {
+        \immediate\write\ztikzExtMetrics{
+          \string\ExplSyntaxOn
+          \string\dim_gset:Nn\space\string\g__ztikz_ext_wd_dim{\the\wd\ztikzExtBox}
+          \string\dim_gset:Nn\space\string\g__ztikz_ext_ht_dim{\the\ht\ztikzExtBox}
+          \string\dim_gset:Nn\space\string\g__ztikz_ext_dp_dim{\the\dp\ztikzExtBox}
+          \string\ExplSyntaxOff
+        }
+      }
+    \iow_now:Nn \l__ztikz_ext_iow
+      { \immediate\closeout\ztikzExtMetrics }
+    \iow_now:Nn \l__ztikz_ext_iow { \usebox{\ztikzExtBox} }
+    \iow_now:Nn \l__ztikz_ext_iow { \end{document} }
+  }
+
+\cs_new_protected:Npn \__ztikz_ext_write_source:
+  {
+    \iow_open:Ne \l__ztikz_ext_iow { \l__ztikz_ext_tex_tl }
+    \__ztikz_ext_write_header:
+    \__ztikz_ext_write_body:
+    \__ztikz_ext_write_metrics_code:
+    \iow_close:N \l__ztikz_ext_iow
+  }
+
+\cs_new_protected:Npn \__ztikz_ext_compile:
+  {
+    \exp_args:NV \__ztool_shell_quote:nN
+      \l__ztikz_ext_dir_tl \l__ztikz_ext_qdir_tl
+    \exp_args:NV \__ztool_shell_quote:nN
+      \l__ztikz_ext_tex_tl \l__ztikz_ext_qtex_tl
+    \tl_set:Ne \l__ztikz_ext_cmd_tl
+      {
+        \l__ztikz_ext_resolved_engine_tl \c_space_tl
+        \l__ztikz_ext_options_tl \c_space_tl
+        \bool_if:NT \l__ztikz_ext_shell_bool { -shell-escape \c_space_tl }
+        -output-directory= \l__ztikz_ext_qdir_tl \c_space_tl
+        \l__ztikz_ext_qtex_tl
+      }
+    \ztool_shell_escape:e { \l__ztikz_ext_cmd_tl }
+    \file_if_exist:VF \l__ztikz_ext_pdf_tl
+      {
+        \msg_error:nnee { ztikz } { external-failed }
+          { \l__ztikz_ext_tex_tl } { \l__ztikz_ext_log_tl }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_ext_include:
+  {
+    \dim_gzero:N \g__ztikz_ext_wd_dim
+    \dim_gzero:N \g__ztikz_ext_ht_dim
+    \dim_gzero:N \g__ztikz_ext_dp_dim
+    \file_if_exist:VT \l__ztikz_ext_metrics_tl
+      { \file_input:V \l__ztikz_ext_metrics_tl }
+    \dim_compare:nNnTF { \g__ztikz_ext_dp_dim } = { 0pt }
+      { \includegraphics { \l__ztikz_ext_pdf_tl } }
+      {
+        \raisebox { -\g__ztikz_ext_dp_dim }
+          { \includegraphics { \l__ztikz_ext_pdf_tl } }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_ext_run_inline:
+  {
+    \bool_if:NTF \g__ztikz_ext_active_bool
+      {
+        \tl_if_blank:VTF \l__ztikz_ext_tikz_opts_tl
+          { \__ztikz_ext_orig_tikzpicture }
+          {
+            \exp_args:NV \__ztikz_ext_orig_tikzpicture_opt:n
+              \l__ztikz_ext_tikz_opts_tl
+          }
+        \file_input:V \l__ztikz_ext_tmp_tl
+        \__ztikz_ext_orig_endtikzpicture
+      }
+      {
+        \tl_if_blank:VTF \l__ztikz_ext_tikz_opts_tl
+          { \begin{tikzpicture} }
+          { \exp_args:NV \__ztikz_ext_begin_tikz_opt:n \l__ztikz_ext_tikz_opts_tl }
+        \file_input:V \l__ztikz_ext_tmp_tl
+        \end{tikzpicture}
+      }
+  }
+\cs_new_protected:Npn \__ztikz_ext_orig_tikzpicture_opt:n #1
+  { \__ztikz_ext_orig_tikzpicture [ #1 ] }
+\cs_new_protected:Npn \__ztikz_ext_begin_tikz_opt:n #1
+  { \begin{tikzpicture}[ #1 ] }
+
+\cs_new_protected:Npn \__ztikz_ext_record_last:
+  {
+    \tl_gset_eq:NN \g__ztikz_ext_last_hash_tl \l__ztikz_ext_hash_tl
+    \tl_gset_eq:NN \g__ztikz_ext_last_pdf_tl \l__ztikz_ext_pdf_tl
+    \tl_gset_eq:NN \g__ztikz_ext_last_tex_tl \l__ztikz_ext_tex_tl
+    \tl_gset_eq:NN \g__ztikz_ext_last_log_tl \l__ztikz_ext_log_tl
+  }
+
+\cs_new_protected:Npn \__ztikz_ext_decide:
+  {
+    \tl_if_blank:VT \l__ztikz_ext_label_tl
+      { \tl_set:Ne \l__ztikz_ext_label_tl { tikz: \l__ztikz_ext_hash_tl } }
+    \bool_set_eq:NN \l__ztikz_ext_skip_bool \g_ztikz_hashchg_norun_bool
+    \ztikz_if_run_again:nenTF { \c_false_bool }
+      { \l__ztikz_ext_hash_tl } { \l__ztikz_ext_label_tl }
+      { \bool_set_true:N \l__ztikz_ext_run_bool }
+      {
+        \bool_if:NTF \l__ztikz_ext_skip_bool
+          { \bool_set_false:N \l__ztikz_ext_run_bool }
+          {
+            \file_if_exist:VTF \l__ztikz_ext_pdf_tl
+              { \bool_set_false:N \l__ztikz_ext_run_bool }
+              { \bool_set_true:N \l__ztikz_ext_run_bool }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__ztikz_ext_process:
+  {
+    \__ztikz_ext_compute_hash:
+    \__ztikz_ext_record_last:
+    \__ztikz_ext_decide:
+    \bool_if:NTF \l__ztikz_ext_run_bool
+      {
+        \sys_if_shell_unrestricted:TF
+          {
+            \ztool_shell_mkdir:e { \l__ztikz_ext_dir_tl / }
+            \__ztikz_ext_write_source:
+            \__ztikz_ext_compile:
+            \__ztikz_ext_include:
+          }
+          {
+            \__ztikz_ext_write_source:
+            \bool_if:NTF \l__ztikz_ext_fallback_bool
+              { \__ztikz_ext_run_inline: }
+              {
+                \msg_error:nne { ztikz } { external-shell }
+                  { \l__ztikz_ext_tex_tl }
+              }
+          }
+      }
+      {
+        \file_if_exist:VTF \l__ztikz_ext_pdf_tl
+          { \__ztikz_ext_include: }
+          {
+            \msg_error:nne { ztikz } { external-cache-missing }
+              { \l__ztikz_ext_pdf_tl }
+          }
+      }
+  }
+
+\cs_generate_variant:Nn \file_if_exist:nTF { VTF }
+\cs_generate_variant:Nn \file_if_exist:nT { VT }
+\cs_generate_variant:Nn \file_if_exist:nF { VF }
+\cs_generate_variant:Nn \file_input:n { V }
+\cs_generate_variant:Nn \msg_error:nnnn { nnee }
+\cs_generate_variant:Nn \msg_error:nnn { nne }
+\cs_generate_variant:Nn \ztool_shell_mkdir:n { e }
+
+% Explicit externalization environment.
+\NewDocumentEnvironment { ztikzpicture } { !o !o }
+  {
+    \int_gincr:N \g__ztikz_ext_seq_int
+    \tl_set:Ne \l__ztikz_ext_tmp_tl
+      {
+        \l__ztikz_ext_dir_tl / _tmp_
+        \int_use:N \g__ztikz_ext_seq_int .tex
+      }
+    \IfValueT { #1 } { \ztikz_keys_set:nn { external } { #1 } }
+    \IfValueT { #2 } { \tl_set:Nn \l__ztikz_ext_tikz_opts_tl { #2 } }
+    \IfValueTF { #2 }
+      { \ztool_file_write_verb_start:ne { \c_true_bool } { \l__ztikz_ext_tmp_tl } }
+      { \ztool_file_write_verb_start:ne { \c_false_bool } { \l__ztikz_ext_tmp_tl } }
+  }
+  {
+    \ztool_file_write_verb_stop:
+    \__ztikz_ext_process:
+  }
+
+% Optional transparent toggle for standard tikzpicture environments.
+\NewDocumentCommand \ztikzExternalize { O{} }
+  {
+    \tl_if_blank:nF { #1 } { \ztikz_keys_set:nn { external } { #1 } }
+    \bool_if:NF \g__ztikz_ext_active_bool
+      {
+        \cs_if_exist:NTF \tikzpicture
+          {
+            \cs_gset_eq:NN \__ztikz_ext_orig_tikzpicture \tikzpicture
+            \cs_gset_eq:NN \__ztikz_ext_orig_endtikzpicture \endtikzpicture
+            \RenewDocumentEnvironment { tikzpicture } { !o }
+              {
+                \int_gincr:N \g__ztikz_ext_seq_int
+                \tl_set:Ne \l__ztikz_ext_tmp_tl
+                  {
+                    \l__ztikz_ext_dir_tl / _tmp_
+                    \int_use:N \g__ztikz_ext_seq_int .tex
+                  }
+                \IfValueTF { ##1 }
+                  { \tl_set:Nn \l__ztikz_ext_tikz_opts_tl { ##1 } }
+                  { \tl_clear:N \l__ztikz_ext_tikz_opts_tl }
+                \IfValueTF { ##1 }
+                  {
+                    \ztool_file_write_verb_start:ne
+                      { \c_true_bool } { \l__ztikz_ext_tmp_tl }
+                  }
+                  {
+                    \ztool_file_write_verb_start:ne
+                      { \c_false_bool } { \l__ztikz_ext_tmp_tl }
+                  }
+              }
+              {
+                \ztool_file_write_verb_stop:
+                \__ztikz_ext_process:
+              }
+            \bool_gset_true:N \g__ztikz_ext_active_bool
+          }
+          { \msg_error:nn { ztikz } { external-tikz-missing } }
+      }
+  }
+
+\NewDocumentCommand \ztikzNoExternalize { }
+  {
+    \bool_if:NT \g__ztikz_ext_active_bool
+      {
+        \cs_gset_eq:NN \tikzpicture \__ztikz_ext_orig_tikzpicture
+        \cs_gset_eq:NN \endtikzpicture \__ztikz_ext_orig_endtikzpicture
+        \bool_gset_false:N \g__ztikz_ext_active_bool
+      }
+  }

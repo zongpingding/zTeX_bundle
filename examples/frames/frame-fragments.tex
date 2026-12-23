@@ -1,0 +1,70 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=160mm,paper-height=190mm,margin=20mm}
+\title{分片脚注与长脚注续排}
+\author{zTeX}
+\date{}
+
+\ExplSyntaxOn
+\NewDocumentCommand \FragmentExamples {}
+  {
+    \int_step_inline:nn {12}
+      {
+        \textbf{正文第~##1~段。}
+        这一段带有自己的脚注\footnote{第~##1~段的短脚注。
+          它应出现在引注所在分片的底部，而不是整个逻辑框的末尾。}。
+        正文和脚注的高度共同决定切点；分隔线、内距与边框也计入本片空间。
+        调整切点不会重新执行这一段，也不会把后续段落的脚注提前排出。\par
+      }
+  }
+\NewDocumentCommand \FragmentLongNote {}
+  {
+    \int_step_inline:nn {48}
+      {
+        续排第~##1~行：这是同一条长脚注的内容。
+        只有第一次出现时带编号，后续分片继续原文，脚注不被重复读取。\par
+      }
+  }
+\ExplSyntaxOff
+
+\begin{document}
+\maketitle
+\section{短脚注随引注分片}
+框外普通脚注仍在页面底部\footnote{这是原来的页面脚注，不属于下方的框。}。
+下面使用局部编号，每条短脚注应与相应的正文段落同页。
+\begin{zframed}[footnote-placement=fragment,style=open,
+  rule-color=teal!70!black,background=teal!4]
+  \FragmentExamples
+\end{zframed}
+这里已经离开框，字体与颜色恢复普通正文。
+
+\clearpage
+\section{正文结束后继续输出长脚注}
+本框只有一段正文，但脚注较长。请检查第一行随引注输出，后续内容保留次序；
+只有脚注的续片仍有分隔线与相应边框。
+\begin{zframed}[footnote-placement=fragment,style=open,
+  footnote-numbering=document,rule-color=blue!65!black]
+  {\color{blue!65!black}蓝色的引注和长脚注\footnote{\label{fragment-demo-long}
+    \FragmentLongNote}。}
+  正文到此结束，并恢复黑色。
+\end{zframed}
+长脚注已全部输出；它的编号是 \ref{fragment-demo-long}，起始页是
+\pageref{fragment-demo-long}。此处应为黑色正文。
+
+\clearpage
+\section{内框保持整体与默认模式对照}
+\begin{zframed}[footnote-placement=fragment,style=background,background=orange!6]
+  外框的第一条局部脚注\footnote{外框局部 1。}。
+  \begin{zframed}[footnote-placement=fragment,footnote-numbering=inherit,
+    style=leftbar,rule-color=orange!75!black]
+    内框共享编号\footnote{共享局部 2，但正文仍在内框末尾。}。
+    即使请求 fragment，内框仍作为不可拆对象；它的脚注不会交给外框切分。
+  \end{zframed}
+  外框继续编号\footnote{外框局部 3。}。
+\end{zframed}
+\begin{zframed}
+  未指定 placement，仍为原来的框尾模式\footnote{默认 keep + local + frame。}。
+\end{zframed}
+页面底部脚注模式 page 另见 frame-pages 分册；多栏分页和完整 Tagged PDF 留待后续。
+\end{document}

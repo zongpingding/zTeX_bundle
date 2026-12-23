@@ -1,0 +1,44 @@
+% This is file 'ztex.slide-theme.Singapore.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+% Native structural adaptation of Beamer Singapore/miniframes.
+% Reference: Till Tantau, Joseph Wright, samcarter; LPPL and/or GPL upstream.
+% Source: https://github.com/josephwright/beamer (local version in docs/references).
+% The graph uses ztex physical output pages, not Beamer frames or overlays.
+\ExplSyntaxOn
+\ztex_provide_sublibrary:nnnn { slide } { theme.Singapore }
+  { 2026/11/27 } { slide~theme~Singapore~sublibrary }
+\zslidecomponentnew{decoration/fade}
+  {% The fade occupies the lower two thirds of the declared headline region.
+   \dim_compare:nNnT {\zslidelayout{headline-height}}>{0pt}
+    {\int_step_inline:nn {24}
+      {\put(0,-\dim_eval:n {(\zslidelayout{headline-height})*(12+#1)/36})
+        {\textcolor{\zslidecolor{accent/fg}!\int_eval:n {25-#1}!\zslidecolor{normal/bg}}
+          {\rule{\paperwidth}{\dim_eval:n {(\zslidelayout{headline-height})/36}}}}}}}
+
+\zdefineslidetheme{Singapore}{
+  default-colortheme=Default,
+  layout={reset,left=.65cm,right=.65cm,top=.15cm,headline-height=1.1cm,
+    frametitle-height=.85cm,title-inset=.65cm,title-align=center,footline-height=0pt},
+  content={reset,items=circles},navigation={reset,subsection=false},
+  components={reset,background=background/title,decoration=decoration/fade,headline=headline/miniframes,frametitle=frametitle/default},
+  template={setup=\__zslide_setup_circles:,cover=\__zslide_cover_default:,
+    title=\__zslide_title_prepare:n,background=\__zslide_components_background:,
+    foreground=\__zslide_components_foreground:,divider=\centering,divider-after=\par},
+  doc={text-style=sfdefault},
+  UL={text={}},UR={text={}},BL={text={}},BC={text={}},BR={text={}}
+}
+\ExplSyntaxOff
+\endinput

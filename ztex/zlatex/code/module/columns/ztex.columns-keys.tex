@@ -1,0 +1,150 @@
+% This is file 'ztex.columns-keys.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { columns } { keys }
+  { 2026/12/10 } { Column~layout~and~rule~keys }
+
+\dim_new:N \l__zcol_sep_dim
+\skip_new:N \l__zcol_before_skip
+\skip_new:N \l__zcol_after_skip
+\dim_new:N \l__zcol_pre_space_dim
+\dim_new:N \l__zcol_post_space_dim
+\tl_new:N \l__zcol_title_tl
+\bool_new:N \l__zcol_ragged_bool
+\int_new:N \l__zcol_min_rows_int
+\int_new:N \l__zcol_unbalance_int
+\int_new:N \l__zcol_column_badness_int
+\int_new:N \l__zcol_final_badness_int
+\dim_new:N \l__zcol_max_overflow_dim
+\dim_new:N \l__zcol_overshoot_dim
+\dim_new:N \l__zcol_undershoot_dim
+
+\tl_new:N \l__zcol_rule_style_tl
+\dim_new:N \l__zcol_rule_width_dim
+\tl_new:N \l__zcol_rule_color_tl
+\dim_new:N \l__zcol_rule_top_inset_dim
+\dim_new:N \l__zcol_rule_bottom_inset_dim
+\dim_new:N \l__zcol_rule_dash_dim
+\dim_new:N \l__zcol_rule_gap_dim
+\dim_new:N \l__zcol_rule_offset_dim
+\bool_new:N \l__zcol_rule_empty_cols_bool
+\tl_new:N \l__zcol_rule_code_tl
+\prop_new:N \g__zcol_rule_styles_prop
+
+\cs_new_protected:Npn \__zcol_select_rule:n #1
+  {
+    \str_case:nnF { #1 }
+      {
+        { none }   { \__zcol_set_builtin_rule:n { none } }
+        { solid }  { \__zcol_set_builtin_rule:n { solid } }
+        { dashed } { \__zcol_set_builtin_rule:n { dashed } }
+        { dotted } { \__zcol_set_builtin_rule:n { dotted } }
+        { double } { \__zcol_set_builtin_rule:n { double } }
+      }
+      {
+        \prop_get:NnNTF \g__zcol_rule_styles_prop { #1 } \l__zcol_rule_code_tl
+          { \tl_set:Nn \l__zcol_rule_style_tl { custom } }
+          {
+            \zlog_warn:nnn { columns } { unknown-rule } { #1 }
+            \__zcol_set_builtin_rule:n { none }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_set_builtin_rule:n #1
+  {
+    \tl_set:Nn \l__zcol_rule_style_tl { #1 }
+    \tl_clear:N \l__zcol_rule_code_tl
+  }
+
+\ztex_keys_define:nn { columns }
+  {
+    sep .dim_set:N = \l__zcol_sep_dim,
+    sep .initial:n = { 10pt },
+    before-sep .skip_set:N = \l__zcol_before_skip,
+    before-sep .initial:n = { 12pt plus 4pt minus 3pt },
+    after-sep .skip_set:N = \l__zcol_after_skip,
+    after-sep .initial:n = { 12pt plus 4pt minus 3pt },
+    pre-space .dim_set:N = \l__zcol_pre_space_dim,
+    pre-space .initial:n = { 50pt },
+    post-space .dim_set:N = \l__zcol_post_space_dim,
+    post-space .initial:n = { 20pt },
+    title .tl_set:N = \l__zcol_title_tl,
+    title .initial:n = { },
+    align .choices:nn =
+      { flush, ragged }
+      {
+        \str_if_eq:nnTF { #1 } { ragged }
+          { \bool_set_true:N \l__zcol_ragged_bool }
+          { \bool_set_false:N \l__zcol_ragged_bool }
+      },
+    align .initial:n = { flush },
+    min-rows .int_set:N = \l__zcol_min_rows_int,
+    min-rows .initial:n = { 1 },
+    unbalance .int_set:N = \l__zcol_unbalance_int,
+    unbalance .initial:n = { 0 },
+    column-badness .int_set:N = \l__zcol_column_badness_int,
+    column-badness .initial:n = { 10000 },
+    final-badness .int_set:N = \l__zcol_final_badness_int,
+    final-badness .initial:n = { 9999 },
+    max-overflow .dim_set:N = \l__zcol_max_overflow_dim,
+    max-overflow .initial:n = { 12pt },
+    overshoot .dim_set:N = \l__zcol_overshoot_dim,
+    overshoot .initial:n = { 0pt },
+    undershoot .dim_set:N = \l__zcol_undershoot_dim,
+    undershoot .initial:n = { 2pt },
+    rule .code:n = { \__zcol_select_rule:n { #1 } },
+    rule .initial:n = { none },
+    rule-width .dim_set:N = \l__zcol_rule_width_dim,
+    rule-width .initial:n = { 0.4pt },
+    rule-color .tl_set:N = \l__zcol_rule_color_tl,
+    rule-color .initial:n = { columns/rule },
+    rule-inset .code:n =
+      {
+        \dim_set:Nn \l__zcol_rule_top_inset_dim { #1 }
+        \dim_set:Nn \l__zcol_rule_bottom_inset_dim { #1 }
+      },
+    rule-top-inset .dim_set:N = \l__zcol_rule_top_inset_dim,
+    rule-top-inset .initial:n = { 0pt },
+    rule-bottom-inset .dim_set:N = \l__zcol_rule_bottom_inset_dim,
+    rule-bottom-inset .initial:n = { 0pt },
+    rule-dash .dim_set:N = \l__zcol_rule_dash_dim,
+    rule-dash .initial:n = { 3pt },
+    rule-gap .dim_set:N = \l__zcol_rule_gap_dim,
+    rule-gap .initial:n = { 2pt },
+    rule-offset .dim_set:N = \l__zcol_rule_offset_dim,
+    rule-offset .initial:n = { 0pt },
+    rule-empty-columns .bool_set:N = \l__zcol_rule_empty_cols_bool,
+    rule-empty-columns .initial:n = { false },
+    rule-code .code:n =
+      {
+        \tl_set:Nn \l__zcol_rule_code_tl { #1 }
+        \tl_if_empty:nF { #1 }
+          { \tl_set:Nn \l__zcol_rule_style_tl { custom } }
+      },
+    rule-code .initial:n = { },
+  }
+
+\cs_new_protected:Npn \zcolumns_setup:n #1
+  { \keys_set:nn { ztex / columns } { #1 } }
+
+\cs_new_protected:Npn \zcolumns_define_rule:nn #1#2
+  { \prop_gput:Nnn \g__zcol_rule_styles_prop { #1 } { #2 } }
+
+\NewDocumentCommand \zsetupcolumns { m }
+  { \zcolumns_setup:n { #1 } }
+
+\NewDocumentCommand \zdefinecolumnrule { m +m }
+  { \zcolumns_define_rule:nn { #1 } { #2 } }

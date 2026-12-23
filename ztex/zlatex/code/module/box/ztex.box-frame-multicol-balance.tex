@@ -1,0 +1,149 @@
+% This is file 'ztex.box-frame-multicol-balance.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-multicol-balance }
+  { 2026/11/15 } { Range-aware~column~balancing }
+\box_new:N \l__zframe_mcf_quality_box
+\dim_new:N \l__zframe_mcf_quality_height_dim
+\dim_new:N \l__zframe_mcf_quality_limit_dim
+\dim_new:N \l__zframe_mcf_quality_step_dim
+\int_new:N \l__zframe_mcf_quality_badness_int
+\int_new:N \l__zframe_mcf_quality_piece_int
+\bool_new:N \l__zframe_mcf_quality_bool
+\bool_new:N \l__zframe_mcf_balancing_bool
+\bool_new:N \l__zframe_mcf_final_ragged_bool
+\bool_new:N \g__zframe_mcf_quality_bool
+\bool_new:N \g__zframe_mcf_final_ragged_bool
+\bool_new:N \l__zframe_mcf_quality_exhausted_bool
+\tl_new:N \l__zframe_mcf_quality_pieces_tl
+
+% No trial calls decoration, color balancing, mark-region updates or user
+% code. A deferred piece is represented by its immutable geometric extent;
+% ordinary ranges contribute copies of their already-typeset vertical nodes.
+\cs_new_protected:Npn \__zframe_mcf_quality:
+  {
+    \bool_gset_true:N \g__zframe_mcf_quality_bool
+    \bool_gset_false:N \g__zframe_mcf_final_ragged_bool
+    \group_begin:
+      \vbadness=10000 \vfuzz=\maxdimen
+      \cs_set_protected:Npn \__zframe_mcf_frame:nn ##1##2
+        {
+          \int_zero:N \l__zframe_mcf_quality_piece_int
+          \cs_set_protected:Npn \__zframe_deferred_piece:nnn ####1####2####3
+            {
+              \int_incr:N \l__zframe_mcf_quality_piece_int
+              \int_compare:nNnT {\l__zframe_mcf_quality_piece_int}={##2}
+                {
+                  \prop_get:NnN \g__zframe_deferred_piece_height_prop
+                    {####1} \l__zframe_mcf_value_tl
+                  \nointerlineskip
+                  \vbox_to_ht:nn {\l__zframe_mcf_value_tl}{\vfil}
+                  \nointerlineskip
+                }
+            }
+          \prop_get:NnN \g__zframe_deferred_plan_pieces_prop
+            {##1} \l__zframe_mcf_quality_pieces_tl
+          \l__zframe_mcf_quality_pieces_tl
+        }
+      \int_step_inline:nn {\col@number}
+        {
+          \prop_get:NnN \l__zframe_mcf_columns_prop {##1} \l__zframe_mcf_actions_tl
+          \vbox_set_to_ht:Nnn \l__zframe_mcf_quality_box {\l__zframe_mcf_height_dim}
+            {\l__zframe_mcf_actions_tl}
+          \int_set:Nn \l__zframe_mcf_quality_badness_int {\tex_badness:D}
+          \vbox_set:Nn \l__zframe_mcf_quality_box
+            {\vbox_unpack_drop:N\l__zframe_mcf_quality_box}
+          \dim_compare:nNnT
+            {\box_ht_plus_dp:N\l__zframe_mcf_quality_box-\l__zframe_mcf_height_dim}
+            >{\dim_max:nn{0pt}{\maxbalancingoverflow}}
+            {\bool_gset_false:N\g__zframe_mcf_quality_bool}
+          \int_compare:nNnTF {##1}={\col@number}
+            {
+              \int_compare:nNnT {\l__zframe_mcf_quality_badness_int}>{\c@finalcolumnbadness}
+                {\bool_gset_true:N\g__zframe_mcf_final_ragged_bool}
+            }
+            {
+              \int_compare:nNnT {\l__zframe_mcf_quality_badness_int}>{\c@columnbadness}
+                {\bool_gset_false:N\g__zframe_mcf_quality_bool}
+            }
+        }
+    \group_end:
+    \bool_set_eq:NN \l__zframe_mcf_quality_bool \g__zframe_mcf_quality_bool
+    \bool_set_eq:NN \l__zframe_mcf_final_ragged_bool \g__zframe_mcf_final_ragged_bool
+  }
+
+% First find the smallest height that consumes the tail without violating
+% source-note association. Then apply the caller's minimum rows/unbalance,
+% and inspect column badness at bounded 1pt steps. A rejected quality target
+% never bypasses a legal page-note budget or strands the remaining material.
+\cs_new_protected:Npn \__zframe_mcf_balance:
+  {
+    \__zframe_mcf_cancel:
+    \bool_set_true:N \l__zframe_mcf_balancing_bool
+    \bool_set_false:N \l__zframe_mcf_allow_oversize_bool
+    \dim_zero:N \l__zframe_mcf_low_dim
+    \dim_set_eq:NN \l__zframe_mcf_high_dim \l__zframe_mcf_page_selected_dim
+    \int_step_inline:nn {14}
+      {
+        \dim_set:Nn \l__zframe_mcf_mid_dim
+          {\l__zframe_mcf_low_dim+(\l__zframe_mcf_high_dim-\l__zframe_mcf_low_dim)/2}
+        \__zframe_mcf_trial:n {\l__zframe_mcf_mid_dim}
+        \bool_if:nTF
+          {\seq_if_empty_p:N\l__zframe_mcf_work_seq && \l__zframe_mcf_page_valid_bool}
+          {\dim_set_eq:NN\l__zframe_mcf_high_dim\l__zframe_mcf_mid_dim}
+          {\dim_set_eq:NN\l__zframe_mcf_low_dim\l__zframe_mcf_mid_dim}
+        \__zframe_mcf_cancel:
+      }
+    \dim_set:Nn \l__zframe_mcf_quality_height_dim
+      {\dim_max:nn
+        {\l__zframe_mcf_high_dim+1pt+\c@unbalance\baselineskip}
+        {\l__zframe_mcf_topskip_dim+\int_eval:n{\c@minrows-1}\baselineskip}}
+    \dim_set:Nn \l__zframe_mcf_quality_limit_dim
+      {\l__zframe_mcf_page_selected_dim}
+    \dim_set:Nn \l__zframe_mcf_quality_height_dim
+      {\dim_min:nn{\l__zframe_mcf_quality_height_dim}{\l__zframe_mcf_quality_limit_dim}}
+    \dim_set:Nn \l__zframe_mcf_quality_step_dim
+      {\dim_max:nn{1pt}
+        {(\l__zframe_mcf_quality_limit_dim-\l__zframe_mcf_quality_height_dim)/64}}
+    \bool_set_false:N \l__zframe_mcf_quality_bool
+    \bool_set_false:N \l__zframe_mcf_quality_exhausted_bool
+    \int_step_inline:nn {65}
+      {
+        \bool_if:nF {\l__zframe_mcf_quality_bool || \l__zframe_mcf_quality_exhausted_bool}
+          {
+            \__zframe_mcf_trial:n {\l__zframe_mcf_quality_height_dim}
+            \bool_if:nTF
+              {\seq_if_empty_p:N\l__zframe_mcf_work_seq && \l__zframe_mcf_page_valid_bool}
+              {\__zframe_mcf_quality:}
+              {\bool_set_false:N\l__zframe_mcf_quality_bool}
+            \bool_if:NF \l__zframe_mcf_quality_bool
+              {
+                \__zframe_mcf_cancel:
+                \dim_compare:nNnT {\l__zframe_mcf_quality_height_dim}=
+                  {\l__zframe_mcf_quality_limit_dim}
+                  {\bool_set_true:N\l__zframe_mcf_quality_exhausted_bool}
+                \dim_set:Nn \l__zframe_mcf_quality_height_dim
+                  {\dim_min:nn{\l__zframe_mcf_quality_limit_dim}
+                    {\l__zframe_mcf_quality_height_dim+\l__zframe_mcf_quality_step_dim}}
+              }
+          }
+      }
+    \bool_if:NF \l__zframe_mcf_quality_bool
+      {
+        \bool_set_true:N \l__zframe_mcf_allow_oversize_bool
+        \__zframe_mcf_trial:n {\l__zframe_mcf_page_selected_dim}
+        \__zframe_mcf_quality:
+      }
+  }

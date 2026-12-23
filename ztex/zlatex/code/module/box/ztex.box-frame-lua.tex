@@ -1,0 +1,209 @@
+% This is file 'ztex.box-frame-lua.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-lua }
+  { 2026/12/13 } { LuaTeX~boxless~frames~and~black-box~hoisting }
+
+\bool_new:N \l__zframe_boxless_active_bool
+\bool_new:N \g__zframe_force_boxed_bool
+\int_new:N \l__zframe_boxless_depth_int
+\dim_new:N \l__zframe_boxless_x_dim
+\tl_new:N \l__zframe_lua_cspec_tl
+\tl_new:N \l__zframe_lua_bg_rgb_tl
+\tl_new:N \l__zframe_lua_rule_rgb_tl
+
+\cs_new_protected:Npn \__zframe_lua_color_rgb:NN #1#2
+  {
+    \bool_if:nTF
+      { \tl_if_empty_p:N #1 || \str_if_eq_p:Vn #1 { none } }
+      { \tl_set:Nn #2 { none } }
+      {
+        \exp_args:NV \extractcolorspec #1 \l__zframe_lua_cspec_tl
+        \exp_after:wN \convertcolorspec \l__zframe_lua_cspec_tl { rgb } #2
+      }
+  }
+
+\prg_new_conditional:Npnn \__zframe_lua_decor_empty: { p, T, F, TF }
+  {
+    \bool_if:nTF
+      {
+        \tl_if_empty_p:N \l__zframe_whole_decoration_tl
+        && \tl_if_empty_p:N \l__zframe_first_decoration_tl
+        && \tl_if_empty_p:N \l__zframe_middle_decoration_tl
+        && \tl_if_empty_p:N \l__zframe_last_decoration_tl
+        && \tl_if_empty_p:N \l__zframe_whole_overlay_tl
+        && \tl_if_empty_p:N \l__zframe_first_overlay_tl
+        && \tl_if_empty_p:N \l__zframe_middle_overlay_tl
+        && \tl_if_empty_p:N \l__zframe_last_overlay_tl
+        && \dim_compare_p:nNn { \l__zframe_whole_extra_top_tl } = { 0pt }
+        && \dim_compare_p:nNn { \l__zframe_whole_extra_bottom_tl } = { 0pt }
+        && \dim_compare_p:nNn { \l__zframe_first_extra_top_tl } = { 0pt }
+        && \dim_compare_p:nNn { \l__zframe_first_extra_bottom_tl } = { 0pt }
+        && \dim_compare_p:nNn { \l__zframe_middle_extra_top_tl } = { 0pt }
+        && \dim_compare_p:nNn { \l__zframe_middle_extra_bottom_tl } = { 0pt }
+        && \dim_compare_p:nNn { \l__zframe_last_extra_top_tl } = { 0pt }
+        && \dim_compare_p:nNn { \l__zframe_last_extra_bottom_tl } = { 0pt }
+      }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+
+\prg_new_conditional:Npnn \__zframe_lua_hooks_empty: { p, T, F, TF }
+  {
+    \bool_if:nTF
+      {
+        \hook_if_empty_p:n { ztex/frame/piece/before }
+        && \hook_if_empty_p:n { ztex/frame/piece/after }
+        && \hook_if_empty_p:n { ztex/frame/decoration/before }
+        && \hook_if_empty_p:n { ztex/frame/decoration/after }
+        && \hook_if_empty_p:n { ztex/frame/overlay/before }
+        && \hook_if_empty_p:n { ztex/frame/overlay/after }
+      }
+      { \prg_return_true: }
+      { \prg_return_false: }
+  }
+
+\prg_new_conditional:Npnn \__zframe_lua_can_boxless: { p, T, F, TF }
+  {
+    \sys_if_engine_luatex:TF
+      {
+        \bool_if:nTF
+          {
+            \l__zframe_breakable_bool
+            && !\mode_if_inner_p:
+            && !\zbox_if_multicol_p:
+            && !\legacy_if_p:n { @twocolumn }
+            && !( \cs_if_exist_p:N \l_ztex_columns_active_bool
+                  && \l_ztex_columns_active_bool )
+            && \int_compare_p:nNn { \l__zframe_boxless_depth_int } = { 0 }
+            && !\str_if_eq_p:Vn \l__zframe_state_str { collecting }
+            && \str_if_eq_p:Vn \l__zframe_footnotes_str { keep }
+            && !\str_if_eq_p:Vn \l__zframe_note_placement_str { fragment }
+            && \__zframe_lua_decor_empty_p:
+            && \__zframe_lua_hooks_empty_p:
+          }
+          { \prg_return_true: }
+          { \prg_return_false: }
+      }
+      { \prg_return_false: }
+  }
+
+\cs_new_protected:Npn \__zframe_lua_compute_x:
+  {
+    \str_case:Vn \l__zframe_align_str
+      {
+        { left }
+          { \dim_set_eq:NN \l__zframe_boxless_x_dim \l__zframe_origin_dim }
+        { center }
+          {
+            \dim_set:Nn \l__zframe_boxless_x_dim
+              {
+                \l__zframe_origin_dim
+                + ( \l__zframe_allocation_dim - \l__zframe_outer_width_dim ) / 2
+              }
+          }
+        { right }
+          {
+            \dim_set:Nn \l__zframe_boxless_x_dim
+              {
+                \l__zframe_origin_dim
+                + \l__zframe_allocation_dim - \l__zframe_outer_width_dim
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_lua_register:
+  {
+    \__zframe_lua_compute_x:
+    \__zframe_lua_color_rgb:NN \l__zframe_background_tl \l__zframe_lua_bg_rgb_tl
+    \__zframe_lua_color_rgb:NN \l__zframe_rule_color_tl \l__zframe_lua_rule_rgb_tl
+    \lua_now:e
+      {
+        ztex_box_frame.register(\int_use:N \l__zframe_id_int, {
+          x_left = \int_eval:n { \l__zframe_boxless_x_dim },
+          width = \int_eval:n { \l__zframe_outer_width_dim },
+          pad_top = tex.sp("\tl_to_str:V \l__zframe_padding_top_tl"),
+          pad_bottom = tex.sp("\tl_to_str:V \l__zframe_padding_bottom_tl"),
+          rule_left = tex.sp("\tl_to_str:V \l__zframe_rule_left_tl"),
+          rule_right = tex.sp("\tl_to_str:V \l__zframe_rule_right_tl"),
+          rule_top = tex.sp("\tl_to_str:V \l__zframe_rule_top_tl"),
+          rule_bottom = tex.sp("\tl_to_str:V \l__zframe_rule_bottom_tl"),
+          open_breaks = \bool_if:NTF \l__zframe_open_bool { true } { false },
+          bg_rgb = "\tl_to_str:V \l__zframe_lua_bg_rgb_tl",
+          rule_rgb = "\tl_to_str:V \l__zframe_lua_rule_rgb_tl",
+        })
+      }
+  }
+
+\cs_new_protected:Npn \__zframe_lua_sentinel:n #1
+  {
+    \nointerlineskip
+    \group_begin:
+      \lua_now:e { tex.attribute[ztex_box_frame.edge_attr] = #1 }
+      \hbox:n { }
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__zframe_lua_boxless_begin:nn #1#2
+  {
+    #2
+    \__zframe_lua_register:
+    \int_incr:N \l__zframe_boxless_depth_int
+    \lua_now:e
+      { tex.attribute[ztex_box_frame.frame_attr] = \int_use:N \l__zframe_id_int }
+    \__zframe_lua_sentinel:n { 1 }
+    \nobreak
+    \skip_vertical:n { \l__zframe_padding_top_tl + \l__zframe_rule_top_tl }
+    \nobreak
+    \nointerlineskip
+    \dim_set:Nn \@totalleftmargin
+      { \l__zframe_boxless_x_dim + \l__zframe_left_dim }
+    \leftskip = \@totalleftmargin
+    \rightskip = \dim_eval:n
+      {
+        \hsize - \l__zframe_boxless_x_dim
+        - \l__zframe_outer_width_dim + \l__zframe_right_dim
+      }
+    \linewidth = \l__zframe_content_width_dim
+    \columnwidth = \l__zframe_content_width_dim
+    \__zframe_content_setup:
+    #1
+    \__zframe_hook:n { body/before }
+    \ignorespaces
+  }
+
+\cs_new_protected:Npn \__zframe_lua_boxless_end:
+  {
+    \par
+    \__zframe_hook:n { body/after }
+    \__zframe_notes_print:
+    \nobreak
+    \skip_vertical:n
+      { \l__zframe_padding_bottom_tl + \l__zframe_rule_bottom_tl }
+    \__zframe_lua_sentinel:n { 2 }
+    \lua_now:e { tex.attribute[ztex_box_frame.frame_attr] = -2147483647 }
+    \__zframe_notes_restore:
+    \__zframe_fragment_release:
+    \__zframe_page_release:
+    \addvspace { \l__zframe_after_tl }
+    \__zframe_hook:n { after }
+  }
+
+\cs_new_protected:Npn \__zframe_lua_mark_hoist:
+  {
+    \sys_if_engine_luatex:T
+      { \lua_now:e { tex.attribute[ztex_box_frame.hoist_attr] = 1 } }
+  }

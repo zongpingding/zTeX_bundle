@@ -1,0 +1,55 @@
+% Three equal inputs; only the multi-column continuation ratio changes.
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=170mm,paper-height=220mm,
+  left=18mm,right=18mm,top=20mm,bottom=22mm,column-sep=7mm,head-height=18pt}
+\zdefinepagestyle{allocation}{
+  head-format=\small,
+  foot-format=\scriptsize,
+  head-inner-width=.45\textwidth,
+  head-outer-width=fill,
+  head-rule-width=.4pt,
+  inner-head={多栏脚注的空间分配},
+  center-foot={\thepage}
+}
+\ExplSyntaxOn
+\NewDocumentCommand \AllocationExample { m }
+  {
+    \section*{续注高度比例：\texttt{#1}}
+    三组使用相同正文和脚注，仅改变 \texttt{footnote-max-ratio}。
+    比例按当前框片的真实余量计算；正文在上，脚注在下，短续注的余量交还正文。
+    第一片必须包含引注之前的正文，因此不要求达到该比例。
+    \begin{zcolumns*}[align=ragged]{2}
+      普通前文。下面的框从当前栏剩余空间开始。
+      \begin{zframed}[style=open,padding=4pt,before=5pt,after=5pt,
+        footnote-placement=fragment,footnote-max-ratio=#1,
+        rule-color=teal!70!black,background=teal!3]
+        \fontsize{10}{13}\selectfont
+        \int_step_inline:nn { 38 }
+          {
+            \noindent\textbf{正文~##1。}正文沿原有顺序前进。
+            \int_compare:nNnT { ##1 } = { 1 }
+              {
+                这里是引注\footnote
+                  {
+                    \color{purple}\sffamily\fontsize{8}{10}\selectfont
+                    \int_step_inline:nn { 46 }
+                      { \noindent\textbf{续注~####1。}脚注沿自己的顺序前进。\par }
+                  }。
+              }
+            \par
+          }
+      \end{zframed}
+      普通后文，回到正常格式。
+    \end{zcolumns*}
+  }
+\ExplSyntaxOff
+\begin{document}
+\pagestyle{allocation}
+\AllocationExample{0.5}
+\clearpage
+\AllocationExample{0.75}
+\clearpage
+\AllocationExample{1}
+\end{document}

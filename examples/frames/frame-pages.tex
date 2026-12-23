@@ -1,0 +1,70 @@
+\documentclass{zarticle}
+\zsetuplang{cn}
+\zsetuppdf{hyper=true}
+\zsetuplayout{paper-width=160mm,paper-height=190mm,margin=20mm}
+\title{页面脚注、引用与整体内框}
+\author{zTeX}
+\date{}
+\ExplSyntaxOn
+\NewDocumentCommand \PageExamples {}
+  {
+    \int_step_inline:nn {10}
+      {
+        \textbf{正文第~##1~段。}
+        这是窄框内的引注\footnote{第~##1~段的页面脚注。
+          脚注使用页面列宽，在框外的正常页面脚注区域输出。}。
+        切点同时考虑正文与页面脚注占用，不把尚未出现的脚注提前释放。
+        引注可点击到相应脚注；脚注中的引用和页码随实际节点输出。\par
+      }
+  }
+\NewDocumentCommand \PageLongNote {}
+  {
+    \label{page-demo:start}
+    \int_step_inline:nn {45}
+      {
+        续排第~##1~行：原生页面脚注机制负责长脚注的续排。
+        正文和逻辑框可以先结束，剩余文字继续出现在后续页面底部。
+        \int_compare:nNnT{##1}={45}{\label{page-demo:end}}\par
+      }
+  }
+\ExplSyntaxOff
+\begin{document}
+\maketitle
+\section{框外页面脚注与窄框}
+这里先有一条普通页面脚注\footnote{它与框内释放的页面脚注共用原生 footins。}。
+下方窄框中的脚注仍使用局部编号，页面底部排版宽度不随窄框缩小。
+\begin{zframed}[footnote-placement=page,width=.82\linewidth,
+  align=center,style=open,rule-color=teal!70!black,background=teal!4]
+  \PageExamples
+\end{zframed}
+这里已离开框。
+
+\clearpage
+\section{长脚注可以晚于逻辑框结束}
+\renewcommand\thefootnote{\roman{footnote}}
+\begin{zframed}[footnote-placement=page,footnote-numbering=document,
+  style=open,rule-color=blue!65!black]
+  仅有这一段正文，带一条蓝色长脚注\footnote{\color{blue!65!black}\PageLongNote}。
+  框在正文之后结束，不为页面脚注续页绘制空框。
+\end{zframed}
+这是框后的普通正文，可以早于长脚注的末尾出现。脚注起始标签位于
+第~\pageref{page-demo:start}~页，末段标签位于第~\pageref{page-demo:end}~页。
+两者都引用编号~\ref{page-demo:start}，页码对应各自的实际节点。
+这句话所在的页与被引用的标签页可以不同；点击两个页码，应分别到达脚注的起始与末段。
+\clearpage
+
+\section{内框的页面脚注向外传递}
+外框选择框尾脚注，内框选择 page；两者共享编号，输出位置独立。
+\begin{zframed}[style=background,background=orange!6]
+  外框脚注\footnote{外框局部 1，在外框末尾。}。
+  \begin{zframed}[footnote-placement=page,footnote-numbering=inherit,
+    style=leftbar,rule-color=orange!75!black]
+    内框仍是一个整体\footnote{共享局部 2，但正文在页面底部，不在内框末尾。}。
+  \end{zframed}
+  外框继续编号\footnote{外框局部 3，在外框末尾。}。
+\end{zframed}
+\begin{zframed}[footnote-placement=page,breakable=false]
+  显式不可拆的外框也可以使用页面脚注\footnote{它的正文在框外页面脚注区。}。
+\end{zframed}
+多栏、其他插入类或替换输出例程需要另外适配；本例不验证完整 Tagged PDF。
+\end{document}

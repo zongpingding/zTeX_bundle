@@ -1,0 +1,169 @@
+% This is file 'ztex.page-context.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { page } { context }
+  { 2026/11/16 } { Effective~logical~page~context }
+% This is the narrow standard-output adapter. No copied output routine and
+% no interception of the shipout continuation is needed for this stage.
+\zlog_define:nnn { page } { page-context-adapter }
+  {The~standard~page-style~output~adapter~could~not~be~installed.}
+\hook_new:n {ztex/page/context}
+\tl_new:N \l__zpage_style_tl
+\tl_set:Nn \l__zpage_style_tl {plain}
+\tl_new:N \l__zpage_marginpar_side_tl
+\prop_new_linked:N \g__zpage_context_prop
+\prop_new_linked:N \g__zpage_layout_prop
+\bool_new:N \g__zpage_ctx_prop_dirty_bool
+\int_new:N \g__zpage_context_int
+\clist_const:Nn \c__zpage_ctx_static_keys_clist
+  {
+    logical-id,style,page-number,page-label,parity,page-kind,
+    footer-height,footer-depth,marginpar-side,
+    text-left,head-baseline,style-layers,
+    head-left,head-width,foot-left,foot-width,
+    head-rule-width,head-rule-gap,head-gap,
+    foot-rule-width,foot-rule-gap,foot-gap,layers
+  }
+\clist_const:Nn \c__zpage_ctx_native_only_keys_clist
+  {
+    head-rule-width,head-rule-gap,head-gap,
+    foot-rule-width,foot-rule-gap,foot-gap
+  }
+% Generic command hooks are installed at begin-document, too late to observe
+% preamble pagestyle calls. Keep the original operation and its local scope.
+\cs_new_eq:NN \__zpage_original_pagestyle:n \pagestyle
+\cs_set_protected:Npn \pagestyle #1
+  {
+    \__zpage_style_resolve:nN {#1}\l__zpage_style_requested_tl
+    \exp_args:NV \__zpage_apply_style:n \l__zpage_style_requested_tl
+  }
+\cs_new_protected:Npn \__zpage_apply_style:n #1
+  {\__zpage_original_pagestyle:n {#1}\tl_set:Nn \l__zpage_style_tl {#1}}
+\cs_new_eq:NN \__zpage_original_thispagestyle:n \thispagestyle
+\cs_set_protected:Npn \thispagestyle #1
+  {\__zpage_style_resolve:nN {#1}\l__zpage_style_requested_tl
+   \exp_args:NV \__zpage_original_thispagestyle:n \l__zpage_style_requested_tl}
+
+\cs_new_protected:Npn \__zpage_ctx_gset:nn #1#2
+  {
+    \tl_gset:cn { g__zpage_ctx_#1_tl } {#2}
+    \bool_gset_true:N \g__zpage_ctx_prop_dirty_bool
+  }
+\cs_generate_variant:Nn \__zpage_ctx_gset:nn { ne, nV }
+\cs_generate_variant:Nn \prop_gput:Nnn { Nnv }
+\cs_new_protected:Npn \__zpage_ctx_materialize_key:n #1
+  {
+    \cs_if_exist:cT { g__zpage_ctx_#1_tl }
+      {
+        \prop_gput:Nnv \g__zpage_context_prop {#1}
+          { g__zpage_ctx_#1_tl }
+      }
+  }
+\cs_new_protected:Npn \__zpage_ctx_materialize:
+  {
+    \bool_if:NT \g__zpage_ctx_prop_dirty_bool
+      {
+        \prop_gset_eq:NN \g__zpage_context_prop \g__zpage_layout_prop
+        \clist_map_function:NN \c__zpage_ctx_static_keys_clist
+          \__zpage_ctx_materialize_key:n
+        \seq_map_inline:Nn \g__mark_classes_seq
+          {
+            \__zpage_ctx_materialize_key:n { mark/top/##1 }
+            \__zpage_ctx_materialize_key:n { mark/first/##1 }
+            \__zpage_ctx_materialize_key:n { mark/last/##1 }
+          }
+        \bool_gset_false:N \g__zpage_ctx_prop_dirty_bool
+      }
+  }
+\cs_new:Npn \zpage_context_value:n #1
+  {
+    \cs_if_exist:cT { g__zpage_ctx_#1_tl }
+      { \exp_not:v { g__zpage_ctx_#1_tl } }
+  }
+\cs_new:Npn \zpage_context_mark:nn #1#2
+  { \zpage_context_value:n { mark/#1/#2 } }
+\cs_new_protected:Npn \zpage_context_copy:N #1
+  {
+    \__zpage_ctx_materialize:
+    \prop_set_eq:NN #1 \g__zpage_context_prop
+  }
+\NewExpandableDocumentCommand \zpagecontext {m}{\zpage_context_value:n {#1}}
+\NewExpandableDocumentCommand \zpagecontextmark {mm}
+  {\zpage_context_mark:nn {#1}{#2}}
+
+\cs_new_protected:Npn \__zpage_context_capture_marginpar:
+  {
+    \tl_set:Nn \l__zpage_marginpar_side_tl {right}
+    \if@mparswitch
+      \ifodd\c@page\else
+        \tl_set:Nn \l__zpage_marginpar_side_tl {left}
+      \fi
+    \fi
+    \if@reversemargin
+      \str_if_eq:VnTF \l__zpage_marginpar_side_tl {left}
+        {\tl_set:Nn \l__zpage_marginpar_side_tl {right}}
+        {\tl_set:Nn \l__zpage_marginpar_side_tl {left}}
+    \fi
+    \if@twocolumn
+      \tl_set:Nn \l__zpage_marginpar_side_tl {both}
+    \fi
+    \__zpage_ctx_gset:nV {marginpar-side} \l__zpage_marginpar_side_tl
+  }
+\cs_new_protected:Npn \__zpage_context_capture_marks:
+  {
+    % The kernel's class registry is read only here; all payloads are obtained
+    % through public ltmarks readers. Their one-level protection preserves
+    % mark tokens and catcodes in an e-assignment, rather than expanding them.
+    \seq_map_inline:Nn \g__mark_classes_seq
+      {
+        \tl_gset:ce { g__zpage_ctx_mark/top/##1_tl }
+          {\mark_use_top:nn {page}{##1}}
+        \tl_gset:ce { g__zpage_ctx_mark/first/##1_tl }
+          {\mark_use_first:nn {page}{##1}}
+        \tl_gset:ce { g__zpage_ctx_mark/last/##1_tl }
+          {\mark_use_last:nn {page}{##1}}
+      }
+  }
+\cs_new_protected:Npn \__zpage_context_capture:n #1
+  {
+    \zlayout_snapshot:N \g__zpage_layout_prop
+    \prop_map_inline:Nn \g__zpage_layout_prop
+      { \tl_gset:cn { g__zpage_ctx_##1_tl } {##2} }
+    \clist_map_inline:Nn \c__zpage_ctx_native_only_keys_clist
+      { \cs_undefine:c { g__zpage_ctx_##1_tl } }
+    \int_gincr:N \g__zpage_context_int
+    \__zpage_ctx_gset:ne {logical-id} {\int_use:N \g__zpage_context_int}
+    \__zpage_ctx_gset:ne {style} {#1}
+    \__zpage_ctx_gset:ne {page-number} {\int_use:N \c@page}
+    \__zpage_ctx_gset:ne {page-label} {\thepage}
+    \__zpage_ctx_gset:ne {parity} {\int_if_odd:nTF {\c@page}{odd}{even}}
+    \__zpage_ctx_gset:ne {page-kind}
+      {\if@fcolmade float-only\else not-float-only\fi}
+    \group_begin:
+      \normalfont\normalsize
+      \__zpage_ctx_gset:ne {footer-height}
+        {\dim_eval:n {\box_ht_plus_dp:N \strutbox}}
+      \__zpage_ctx_gset:ne {footer-depth} {\dim_eval:n {\box_dp:N \strutbox}}
+    \group_end:
+    \__zpage_context_capture_marginpar:
+    \__zpage_context_capture_marks:
+    \__zpage_native_prepare:
+    \hook_use:n {ztex/page/context}
+  }
+
+% Run after the output routine actually applies thispagestyle, not at a
+% shipout hook where the surrounding page-style group may already be gone.
+\ztex_code_input:n {module/page/ztex.page-backend-output.tex}
+\__zpage_context_install:

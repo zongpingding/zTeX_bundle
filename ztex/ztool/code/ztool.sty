@@ -1,58 +1,57 @@
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%% ztool.sty                                                                  %
-%% Copyright 2024, 2025 Zongping Ding.                                        %
-%                                                                             %
-% This work may be distributed and/or modified under the conditions of the    %
-% LaTeX Project Public License, either version 1.3 of this license or any     %
-% later version.                                                              %
-% The latest version of this license is in                                    %
-%                    http://www.latex-project.org/lppl.txt                    %
-% and version 1.3 or later is part of all distributions of LaTeX              %
-% version 2005/12/01 or later.                                                %
-%                                                                             %
-% This work has the LPPL maintenance status `maintained'.                     %
-%                                                                             %
-% The Current Maintainer of this work is Zongping Ding.                       %
-%                                                                             %
-% ztool.sty consists of the parts:                                            %
-%                    shell-escape,                                            %
-%                    file-io,                                                 %
-%                    box,                                                     %
-%                    zdraw.                                                   %
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\NeedsTeXFormat{LaTeX2e}
-\ProvidesExplPackage{ztool}{2025/05/20}{1.0.1}{A~pre-release~tool~package~for~LaTeX}
-
-
-%%%%%    l3keys intial patch begin   %%%%%
-% 1. https://github.com/latex3/latex3/issues/1738
-% 2. https://tex.stackexchange.com/q/742604/294585
-\cs_set_protected:Npn \__keys_initialise:n #1
-  {
-    \exp_after:wN \__keys_find_key_module:wNN
-      \l_keys_path_str \s__keys_stop
-      \l_keys_key_tl \l_keys_key_str
-    \tl_set_eq:NN \l_keys_key_tl \l_keys_key_str
-    \tl_set:Nn \l_keys_value_tl {#1}
-    \cs_if_exist:cTF { \c__keys_code_root_str \l_keys_path_str }
-      {
-        \str_clear:N \l__keys_inherit_str
-        \__keys_execute:nn \l_keys_path_str {#1}
-      }
-      {
-        \cs_if_exist:cT
-          { \c__keys_inherit_root_str \__keys_parent:o \l_keys_path_str }
-          { \__keys_execute_inherit: }
-      }
-  }
-%%%%%    l3keys intial patch end   %%%%%
+% This is file 'ztool.sty' of ztex bundle.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the conditions of the
+% LaTeX Project Public License, either version 1.3 of this license or any
+% later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+%
+% ztool.sty libraries: shell-escape, file-io, box, zdraw, debug, replace, sclist, token, cmd.
+% Requires LaTeX2e >= 2022/06/01 (l3keys inheritance bug #1738 fixed natively in TL2025+).
+\NeedsTeXFormat{LaTeX2e}[2022/06/01]
+\ProvidesExplPackage{ztool}{2026/12/02}{1.0.2}{A~pre-release~tool~package~for~LaTeX}
 
 
 \clist_new:N \g__ztool_library_loaded_clist
 \clist_gclear:N \g__ztool_library_loaded_clist
 \bool_new:N \g__ztool_lib_user_load_dupulicate_bool
 \bool_gset_false:N \g__ztool_lib_user_load_dupulicate_bool
-\cs_new_nopar:Npn \__ztool_load_library:n #1 
+% Read code without changing the caller's catcodes or hiding its definitions.
+\int_new:N \g__ztool_code_input_int
+\seq_new:N \g__ztool_code_input_seq
+\cs_new_protected:Npn \ztool_code_input:n #1
+  {
+    \bool_if:NTF \l__kernel_expl_bool
+      {\__ztool_code_input:nn {#1}{\c_true_bool}}
+      {\__ztool_code_input:nn {#1}{\c_false_bool}}
+  }
+\cs_new_protected:Npn \__ztool_code_input:nn #1#2
+  {
+    \int_gincr:N \g__ztool_code_input_int
+    \seq_gpush:Ne \g__ztool_code_input_seq {\int_use:N \g__ztool_code_input_int}
+    \cs_gset_eq:cN {__ztool_saved_syntax_\int_use:N \g__ztool_code_input_int :}\ExplSyntaxOff
+    % Start from document catcodes so any ordinary package loaded by the code
+    % receives a real ExplSyntaxOff state (in particular, meaningful spaces).
+    \cctab_begin:N \c_document_cctab
+    \char_set_catcode_letter:n {64}
+    \bool_set_false:N \l__kernel_expl_bool
+    \ExplSyntaxOn
+    \file_input:n {#1}
+    \ExplSyntaxOff
+    \cctab_end:
+    \seq_gpop:NN \g__ztool_code_input_seq \l_tmpa_tl
+    \cs_set_eq:Nc \ExplSyntaxOff {__ztool_saved_syntax_\l_tmpa_tl :}
+    \cs_undefine:c {__ztool_saved_syntax_\l_tmpa_tl :}
+    \bool_set:Nn \l__kernel_expl_bool {#2}
+  }
+\cs_new_protected:Npn \ztool_library_load:n #1
   {
     \clist_map_inline:nn {#1} {
       \clist_if_in:NnTF \g__ztool_library_loaded_clist {##1} {
@@ -68,7 +67,7 @@
       }{
         \file_if_exist:nTF {library/ztool.library.##1.tex}{
           \clist_gput_right:Nn \g__ztool_library_loaded_clist {##1}
-          \makeatletter\file_input:n {library/ztool.library.##1.tex}
+          \ztool_code_input:n {library/ztool.library.##1.tex}
         }{
           \msg_set:nnn {ztool} {library-not-found} {ztool~library~`##1'~not~found.}
           \msg_error:nnn {ztool} {library-not-found} {##1}
@@ -76,17 +75,21 @@
       }
     }
   }
+% Keep the old internal name for existing downstream code.
+\cs_new_eq:NN \__ztool_load_library:n \ztool_library_load:n
 \NewDocumentCommand\ztoolloadlib{m}
   {
-    \__ztool_load_library:n {#1}
+    \ztool_library_load:n {#1}
     \bool_gset_true:N \g__ztool_lib_user_load_dupulicate_bool
-    \ExplSyntaxOff
   }
-\keys_define:nn { ztool }
+\clist_map_inline:nn {shell-escape,file-io,box,zdraw,debug,replace,sclist,token,cmd}
   {
-    shell-escape .code:n   = { \__ztool_load_library:n {shell-escape} },
-    file-io      .code:n   = { \__ztool_load_library:n {file-io} },
-    box          .code:n   = { \__ztool_load_library:n {box} },
-    zdraw        .code:n   = { \__ztool_load_library:n {zdraw} },
+    \keys_define:nn {ztool}
+      {
+        #1 .choices:nn = {true,false}
+          { \str_if_eq:VnT \l_keys_choice_tl {true}
+              { \ztool_library_load:n {#1} } },
+        #1 .default:n = true,
+      }
   }
 \ProcessKeyOptions [ ztool ]

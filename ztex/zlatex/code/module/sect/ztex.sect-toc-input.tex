@@ -1,0 +1,205 @@
+% This is file 'ztex.sect-toc-input.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { sect } { toc-input }
+  { 2026/11/19 } { toc~input~for~sect }
+% table data setup interface
+\seq_new:N \l__ztoc_entry_lines_seq
+\cs_new_protected:Npn \__ztoc_table_filter_lines:N #1
+  {
+    \group_begin:
+    \seq_clear:N \l__ztoc_entry_lines_seq
+    \seq_map_inline:Nn #1
+      {
+        % Layout/language setup lines are not TOC entries. Do not execute
+        % arbitrary commands from an external contents file as metadata.
+        \tl_if_head_eq_meaning:nNT {##1} \contentsline
+          { \seq_put_right:Nn \l__ztoc_entry_lines_seq {##1} }
+      }
+    \seq_gset_eq:NN #1 \l__ztoc_entry_lines_seq
+    \group_end:
+  }
+\cs_new_protected:Npn \ztoc_generate_table_seq:nn #1#2
+  {
+    \exp_args:Nnncc \__ztoc_generate_table:nnNN {#1}{#2}
+      {g_ztoc_#2_seq}{g_ztoc_keyval#2_seq}
+    \__ztoc_advance_prepare:n {#2}
+  }
+\zlog_define:nnn { sect } { toc-file-missing }
+  { Custom~table~file~'#1.#2'~does~not~exist;~check~the~file~name. }
+\cs_new_protected:Npn \__ztoc_generate_table:nnNN #1#2#3#4
+  {% #1:file(no ext); #2:type(toc, lof, etc)
+    \bool_lazy_and:nnT
+      { ! \str_if_eq_p:ee  { #1 }{ \c_sys_jobname_str } }
+      { ! \file_if_exist_p:n { #1.#2 } }
+      { \zlog_error:nnnn { sect } { toc-file-missing } { #1 } { #2 } }
+    % generate global toc seq
+    % Raw entries and metadata must use the same document catcodes, even
+    % when a programming-layer caller is currently in ExplSyntaxOn.
+    \ztool_gread_file_as_seq_keep_spaces:nnN {\c_false_bool} {#1.#2} #3
+    \__ztoc_table_filter_lines:N #3
+    % generate keyval toc seq
+    \ztoc_generate_keyvaltable_seq:nN {#1.#2} #4
+    \str_if_eq:eeF { #1 }{ \c_sys_jobname_str }
+      { \__ztoc_register_foreign_from_seq:N #4 }
+  }
+\cs_new_protected:Npn \ztoc_enable_table:nn #1#2
+  {% #1:file; #2:toc, lom, etc.
+    \clist_map_inline:nn { #2 }
+      {
+        % generate (keyval) toc seq
+        \ztoc_generate_table_seq:nn { #1 }{ ##1 }
+        % dump '*.ptoc, *.plot' for debugging
+        \bool_if:NT \g__zsect_dump_ptable_bool
+          {
+            \ztex_hook_doc_end:n
+              {
+                \ztool_write_seq_to_file:nce { \c_true_bool } 
+                  { g_ztoc_keyval##1_seq   }
+                  { \c_sys_jobname_str.p##1 }
+              }
+          }
+        % stream for writing table file
+        \str_if_eq:eeT { #1 }{ \c_sys_jobname_str }
+          {
+            \bool_gset_true:c { g_ztoc_##1_iow_bool }
+            \exp_args:Nne \iow_open:cn { g_ztoc_##1_iow }
+              { \c_sys_jobname_str.##1 }
+          }
+      }
+  }
+\cs_new:Npn \ztoc_enable_table_swap:nn #1#2
+  { \ztoc_enable_table:nn { #2 }{ #1 } }
+
+% save and restore table data seq
+\seq_new:N \g__ztoc_maintable_tmp_seq
+\seq_gclear:N \g__ztoc_maintable_tmp_seq
+\seq_new:N \g__ztoc_maintable_keyvaltmp_seq
+\seq_gclear:N \g__ztoc_maintable_keyvaltmp_seq
+% NOTE: the 'save' function should before '\ztoc_generate_table_seq'
+\cs_new_protected:Npn \ztoc_maintable_seq_save:n #1
+  {
+    \seq_gset_eq:Nc \g__ztoc_maintable_tmp_seq 
+      { g_ztoc_#1_seq }
+    \seq_gset_eq:Nc \g__ztoc_maintable_keyvaltmp_seq 
+      { g_ztoc_keyval#1_seq }
+  }
+\cs_new_protected:Npn \ztoc_maintable_seq_restore:n #1
+  {
+    \seq_gset_eq:cN { g_ztoc_#1_seq }
+      \g__ztoc_maintable_tmp_seq
+    \seq_gset_eq:cN { g_ztoc_keyval#1_seq }
+      \g__ztoc_maintable_keyvaltmp_seq
+    \seq_gclear:N \g__ztoc_maintable_tmp_seq
+    \seq_gclear:N \g__ztoc_maintable_keyvaltmp_seq
+    \__ztoc_advance_prepare:n {#1}
+  }
+
+% generate keyval toc seq variables, e.g.,
+%    '\g_ztoc_keyval<toc|lof|...>_seq' from a 
+%    user-specified toc, lof, ... file.
+\seq_new:N \l__ztoc_keyvaltable_tmp_seq
+% keyval seq from raw seq
+\cs_new_protected:Npn \ztoc_generate_keyvaltable_seq:NN #1#2
+  {
+    \seq_map_inline:Nn #1
+      {
+        \tl_if_head_eq_meaning:nNT {##1} \contentsline
+          { \__ztoc_keyval_table_parser:Nw #2 ##1 \scan_stop: }
+      }
+  }
+\cs_generate_variant:Nn \ztoc_generate_keyvaltable_seq:NN 
+  { cc }
+% keyval seq from table file
+\cs_new_protected:Npn \ztoc_generate_keyvaltable_seq:nN #1#2
+  {% #1:file with ext; #2:seq
+    \seq_gclear:N #2
+    \ztool_gread_file_as_seq_keep_spaces:nnN 
+      { \c_false_bool }{ #1 }
+      \l__ztoc_keyvaltable_tmp_seq
+    \seq_map_inline:Nn \l__ztoc_keyvaltable_tmp_seq
+      {
+        \tl_if_head_eq_meaning:nNT {##1} \contentsline
+          { \__ztoc_keyval_table_parser:Nw #2 ##1 \scan_stop: }
+      }
+  }
+\cs_generate_variant:Nn \ztoc_generate_keyvaltable_seq:nN 
+  { nc, oN, eN }
+% Expandable 6-group positional TOC row accessors:
+% {class}{name}{title}{page}{anchor}{raw}
+\cs_new:Npn \ztoc_row_class:n  #1
+  { \tl_if_empty:nF {#1} { \__ztoc_row_i:nnnnnn   #1 } }
+\cs_new:Npn \ztoc_row_name:n   #1
+  { \tl_if_empty:nF {#1} { \__ztoc_row_ii:nnnnnn  #1 } }
+\cs_new:Npn \ztoc_row_title:n  #1
+  { \tl_if_empty:nF {#1} { \__ztoc_row_iii:nnnnnn #1 } }
+\cs_new:Npn \ztoc_row_page:n   #1
+  { \tl_if_empty:nF {#1} { \__ztoc_row_iv:nnnnnn  #1 } }
+\cs_new:Npn \ztoc_row_anchor:n #1
+  { \tl_if_empty:nF {#1} { \__ztoc_row_v:nnnnnn   #1 } }
+\cs_new:Npn \ztoc_row_raw:n    #1
+  { \tl_if_empty:nF {#1} { \__ztoc_row_vi:nnnnnn  #1 } }
+\cs_new:Npn \__ztoc_row_i:nnnnnn   #1#2#3#4#5#6 { \exp_not:n {#1} }
+\cs_new:Npn \__ztoc_row_ii:nnnnnn  #1#2#3#4#5#6 { \exp_not:n {#2} }
+\cs_new:Npn \__ztoc_row_iii:nnnnnn #1#2#3#4#5#6 { \exp_not:n {#3} }
+\cs_new:Npn \__ztoc_row_iv:nnnnnn  #1#2#3#4#5#6 { \exp_not:n {#4} }
+\cs_new:Npn \__ztoc_row_v:nnnnnn   #1#2#3#4#5#6 { \exp_not:n {#5} }
+\cs_new:Npn \__ztoc_row_vi:nnnnnn  #1#2#3#4#5#6 { \exp_not:n {#6} }
+\cs_generate_variant:Nn \ztoc_row_class:n  { e, o }
+\cs_generate_variant:Nn \ztoc_row_name:n   { e, o }
+\cs_generate_variant:Nn \ztoc_row_title:n  { e, o }
+\cs_generate_variant:Nn \ztoc_row_page:n   { e, o }
+\cs_generate_variant:Nn \ztoc_row_anchor:n { e, o }
+\cs_generate_variant:Nn \ztoc_row_raw:n    { e, o }
+\cs_new:Npn \ztoc_row_field:nn #1#2
+  {
+    \str_case:nn {#2}
+      {
+        { class  } { \ztoc_row_class:n  {#1} }
+        { name   } { \ztoc_row_name:n   {#1} }
+        { title  } { \ztoc_row_title:n  {#1} }
+        { page   } { \ztoc_row_page:n   {#1} }
+        { anchor } { \ztoc_row_anchor:n {#1} }
+        { raw    } { \ztoc_row_raw:n    {#1} }
+      }
+  }
+\cs_new:Npn \__ztoc_keyval_table_parser:Nw
+  #1\contentsline #2#3#4#5\scan_stop:
+  {
+    \zsect_unexpand_protect:
+    \__ztoc_entry_normalize:nN {#3} \l__ztoc_entry_tl
+    \edef\ztoc@keyvalparser@nametitle
+      {
+        \exp_args:NV \zcmd_map_expnot_tl:n \l__ztoc_entry_tl
+      }
+    \seq_gput_right:Ne #1
+      {
+        { \exp_not:n {#2} }
+        { \exp_after:wN \use_i:nn  \ztoc@keyvalparser@nametitle }
+        { \exp_after:wN \use_ii:nn \ztoc@keyvalparser@nametitle }
+        { \exp_not:n {#4} }
+        { #5 }
+        {
+          \exp_not:N \contentsline
+            { \exp_not:n {#2} }
+            { \exp_not:V \l__ztoc_entry_tl }
+            { \exp_not:n {#4} }
+            { \exp_not:n {#5} }
+        }
+      }
+    \cs_undefine:N \ztoc@keyvalparser@nametitle
+    \zsect_restore_protect:
+  }
+

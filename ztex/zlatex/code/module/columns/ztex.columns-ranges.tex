@@ -1,0 +1,429 @@
+% This is file 'ztex.columns-ranges.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { columns } { ranges }
+  { 2026/12/10 } { Native~multi-column~range~planner }
+
+% Queue records own ordinary vertical material, a deferred frame, or an
+% explicit column boundary. Candidate columns contain actions, never drawings.
+\cs_generate_variant:Nn \prop_gput:Nnn { NVn, NVV, NVx, NeV }
+\cs_generate_variant:Nn \prop_get:NnN { NVN }
+\cs_generate_variant:Nn \prop_get:NnNTF { NVNTF }
+\int_new:N \g__zcol_record_int
+\seq_new:N \g__zcol_records_seq
+\prop_new:N \g__zcol_kind_prop
+\prop_new:N \g__zcol_body_prop
+\prop_new:N \g__zcol_source_prop
+\seq_new:N \l__zcol_work_seq
+\seq_new:N \l__zcol_owned_seq
+\seq_new:N \l__zcol_plans_seq
+\seq_new:N \l__zcol_old_seq
+\prop_new:N \l__zcol_tails_prop
+\prop_new:N \l__zcol_plans_prop
+\prop_new:N \l__zcol_counts_prop
+\prop_new:N \l__zcol_columns_prop
+\seq_new:N \g__zcol_rendered_seq
+\prop_new:N \g__zcol_rendered_prop
+\tl_new:N \l__zcol_record_tl
+\tl_new:N \l__zcol_kind_tl
+\tl_new:N \l__zcol_box_tl
+\tl_new:N \l__zcol_tail_tl
+\tl_new:N \l__zcol_source_tl
+\tl_new:N \l__zcol_plan_tl
+\tl_new:N \l__zcol_actions_tl
+\tl_new:N \l__zcol_value_tl
+\tl_new:N \g__zcol_new_record_tl
+\int_new:N \l__zcol_column_int
+\int_new:N \g__zcol_render_int
+\dim_new:N \l__zcol_height_dim
+\dim_new:N \l__zcol_room_dim
+\dim_new:N \l__zcol_used_dim
+\dim_new:N \l__zcol_free_dim
+\dim_new:N \l__zcol_probe_dim
+\dim_new:N \l__zcol_topskip_dim
+\bool_new:N \l__zcol_top_bool
+\bool_new:N \l__zcol_stop_bool
+\bool_new:N \l__zcol_allow_oversize_bool
+\bool_new:N \l__zcol_oversize_bool
+\bool_set_true:N \l__zcol_allow_oversize_bool
+\bool_new:N \g__zcol_has_special_bool
+
+\cs_new_protected:Npn \__zcol_record:n #1
+  {
+    \int_gincr:N \g__zcol_record_int
+    \tl_gset:Ne \g__zcol_new_record_tl { \int_use:N \g__zcol_record_int }
+    \seq_gput_right:NV \g__zcol_records_seq \g__zcol_new_record_tl
+    \prop_gput:NVn \g__zcol_kind_prop \g__zcol_new_record_tl { #1 }
+    \str_if_eq:nnF { #1 } { ordinary }
+      { \bool_gset_true:N \g__zcol_has_special_bool }
+  }
+
+\cs_new_protected:Npn \__zcol_append_box:N #1
+  {
+    \box_if_empty:NF #1
+      {
+        \__zcol_record:n { ordinary }
+        \__zframe_deferred_pool_take:N \l__zcol_box_tl
+        \box_gset_eq:cN { \l__zcol_box_tl } #1
+        \prop_gput:NVV \g__zcol_body_prop
+          \g__zcol_new_record_tl \l__zcol_box_tl
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_append_frame:n #1
+  {
+    \__zcol_record:n { frame }
+    \prop_gput:NVx \g__zcol_source_prop
+      \g__zcol_new_record_tl { #1 }
+  }
+
+\cs_new_protected:Npn \__zcol_own_box:N #1
+  {
+    \__zframe_deferred_pool_take:N #1
+    \seq_put_right:NV \l__zcol_owned_seq #1
+  }
+
+\cs_new_protected:Npn \__zcol_trial:n #1
+  {
+    \dim_set:Nn \l__zcol_height_dim { #1 }
+    \dim_zero:N \l__zcol_free_dim
+    \bool_set_false:N \l__zcol_oversize_bool
+    \seq_set_eq:NN \l__zcol_work_seq \g__zcol_records_seq
+    \seq_clear:N \l__zcol_owned_seq
+    \seq_clear:N \l__zcol_plans_seq
+    \prop_clear:N \l__zcol_tails_prop
+    \prop_clear:N \l__zcol_plans_prop
+    \prop_clear:N \l__zcol_counts_prop
+    \prop_clear:N \l__zcol_columns_prop
+    \int_step_inline:nn { \l__zcol_count_int }
+      { \__zcol_trial_column:n { ##1 } }
+  }
+
+\cs_new_protected:Npn \__zcol_trial_column:n #1
+  {
+    \int_set:Nn \l__zcol_column_int { #1 }
+    \dim_set_eq:NN \l__zcol_room_dim \l__zcol_height_dim
+    \tl_clear:N \l__zcol_actions_tl
+    \bool_set_true:N \l__zcol_top_bool
+    \bool_set_false:N \l__zcol_stop_bool
+    \bool_until_do:nn
+      { \l__zcol_stop_bool || \seq_if_empty_p:N \l__zcol_work_seq }
+      { \__zcol_take: }
+    \prop_put:NnV \l__zcol_columns_prop { #1 } \l__zcol_actions_tl
+    \dim_add:Nn \l__zcol_free_dim
+      { \dim_max:nn { 0pt } { \l__zcol_room_dim } }
+  }
+
+\cs_new_protected:Npn \__zcol_take:
+  {
+    \seq_get_left:NN \l__zcol_work_seq \l__zcol_record_tl
+    \prop_get:NVN \g__zcol_kind_prop \l__zcol_record_tl \l__zcol_kind_tl
+    \str_case:Vn \l__zcol_kind_tl
+      {
+        { ordinary } { \__zcol_take_ordinary: }
+        { frame }    { \__zcol_take_frame: }
+        { break }
+          {
+            \seq_pop_left:NN \l__zcol_work_seq \l__zcol_record_tl
+            \bool_set_true:N \l__zcol_stop_bool
+            \dim_zero:N \l__zcol_room_dim
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_take_ordinary:
+  {
+    \__zcol_ensure_ordinary_tail:
+    \bool_if:NT \l__zcol_top_bool { \__zcol_prune_top: }
+    \box_set_eq:Nc \l__zframe_body_box { \l__zcol_tail_tl }
+    \dim_set:Nn \l__zframe_room_dim { \l__zcol_room_dim }
+    \dim_compare:nNnTF { \box_ht_plus_dp:N \l__zframe_body_box }
+      > { \l__zcol_room_dim }
+      {
+        \dim_set_eq:NN \l__zframe_budget_dim \l__zcol_room_dim
+        \__zframe_trial:
+        \bool_if:NTF \l__zframe_progress_bool
+          { \__zcol_accept_ordinary: }
+          { \__zcol_no_fit:n { ordinary } }
+      }
+      {
+        \box_set_eq:NN \l__zframe_piece_box \l__zframe_body_box
+        \box_clear:N \l__zframe_trial_box
+        \__zcol_accept_ordinary:
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_ensure_ordinary_tail:
+  {
+    \prop_get:NVNTF \l__zcol_tails_prop \l__zcol_record_tl \l__zcol_tail_tl
+      { }
+      {
+        \__zcol_own_box:N \l__zcol_tail_tl
+        \prop_get:NVN \g__zcol_body_prop \l__zcol_record_tl \l__zcol_box_tl
+        \box_gset_eq:cc { \l__zcol_tail_tl } { \l__zcol_box_tl }
+        \prop_put:NVV \l__zcol_tails_prop
+          \l__zcol_record_tl \l__zcol_tail_tl
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_prune_top:
+  {
+    \splittopskip = \l__zcol_topskip_dim
+    \bool_if:NT \l__zcol_balancing_bool
+      {
+        \splittopskip = \l__zcol_topskip_dim
+          plus \l__zcol_undershoot_dim minus \l__zcol_overshoot_dim
+      }
+    \splitmaxdepth = \@maxdepth
+    \vbox_set:Nn \l__zframe_trial_box
+      { \penalty -10000 \vbox_unpack:c { \l__zcol_tail_tl } }
+    \vbox_set_split_to_ht:NNn
+      \l__zframe_trial_piece_box \l__zframe_trial_box { 0pt }
+    \box_gset_eq:cN { \l__zcol_tail_tl } \l__zframe_trial_box
+  }
+
+\cs_new_protected:Npn \__zcol_accept_ordinary:
+  {
+    \dim_set:Nn \l__zcol_used_dim
+      { \box_ht_plus_dp:N \l__zframe_piece_box }
+    \__zcol_own_box:N \l__zcol_box_tl
+    \box_gset_eq:cN { \l__zcol_box_tl } \l__zframe_piece_box
+    \box_gset_eq:cN { \l__zcol_tail_tl } \l__zframe_trial_box
+    \tl_put_right:Ne \l__zcol_actions_tl
+      { \exp_not:N \__zcol_ordinary:n { \l__zcol_box_tl } }
+    \__zcol_use_room:
+    \box_if_empty:cTF { \l__zcol_tail_tl }
+      { \seq_pop_left:NN \l__zcol_work_seq \l__zcol_record_tl }
+      { \bool_set_true:N \l__zcol_stop_bool }
+  }
+
+\cs_new_protected:Npn \__zcol_take_frame:
+  {
+    \prop_get:NVN \g__zcol_source_prop \l__zcol_record_tl \l__zcol_source_tl
+    \prop_get:NVNTF \l__zcol_plans_prop \l__zcol_source_tl \l__zcol_plan_tl
+      { }
+      {
+        \__zframe_deferred_plan:nN { \l__zcol_source_tl } \l__zcol_plan_tl
+        \prop_put:NVV \l__zcol_plans_prop
+          \l__zcol_source_tl \l__zcol_plan_tl
+        \prop_put:NVn \l__zcol_counts_prop \l__zcol_plan_tl { 0 }
+        \seq_put_right:NV \l__zcol_plans_seq \l__zcol_plan_tl
+      }
+    \__zframe_deferred_take:nnTF { \l__zcol_plan_tl } { \l__zcol_room_dim }
+      { \__zcol_accept_frame: }
+      { \__zcol_no_fit:n { frame } }
+  }
+
+\cs_new_protected:Npn \__zcol_accept_frame:
+  {
+    \prop_get:NVN \g__zframe_deferred_plan_height_prop
+      \l__zcol_plan_tl \l__zcol_value_tl
+    \dim_set:Nn \l__zcol_used_dim { \l__zcol_value_tl }
+    \prop_get:NVN \l__zcol_counts_prop \l__zcol_plan_tl \l__zcol_value_tl
+    \tl_set:Ne \l__zcol_value_tl { \int_eval:n { \l__zcol_value_tl + 1 } }
+    \prop_put:NVV \l__zcol_counts_prop \l__zcol_plan_tl \l__zcol_value_tl
+    \tl_put_right:Ne \l__zcol_actions_tl
+      {
+        \exp_not:N \__zcol_frame:nn
+          { \l__zcol_plan_tl } { \l__zcol_value_tl }
+      }
+    \__zcol_use_room:
+    \__zframe_deferred_plan_if_done:nTF { \l__zcol_plan_tl }
+      { \seq_pop_left:NN \l__zcol_work_seq \l__zcol_record_tl }
+      { \bool_set_true:N \l__zcol_stop_bool }
+  }
+
+\cs_new_protected:Npn \__zcol_use_room:
+  {
+    \dim_sub:Nn \l__zcol_room_dim { \l__zcol_used_dim }
+    \dim_compare:nNnT { \l__zcol_used_dim } > { 0pt }
+      { \bool_set_false:N \l__zcol_top_bool }
+  }
+
+\cs_new_protected:Npn \__zcol_no_fit:n #1
+  {
+    \bool_if:nTF { \l__zcol_top_bool && \l__zcol_allow_oversize_bool }
+      { \__zcol_probe_oversize:n { #1 } }
+      { \bool_set_true:N \l__zcol_stop_bool }
+  }
+
+\cs_new_protected:Npn \__zcol_probe_oversize:n #1
+  {
+    \dim_set:Nn \l__zcol_probe_dim
+      { \dim_max:nn { 1pt } { \l__zcol_height_dim } }
+    \bool_set_false:N \l__zframe_progress_bool
+    \int_step_inline:nn { 20 }
+      { \__zcol_probe_step:n { #1 } }
+    \bool_if:NTF \l__zframe_progress_bool
+      {
+        \bool_set_true:N \l__zcol_oversize_bool
+        \str_if_eq:nnTF { #1 } { frame }
+          { \__zcol_accept_frame: }
+          { \__zcol_accept_ordinary: }
+      }
+      { \zlog_fatal:nn { columns } { stalled } }
+  }
+
+\cs_new_protected:Npn \__zcol_probe_step:n #1
+  {
+    \bool_if:NF \l__zframe_progress_bool
+      {
+        \dim_compare:nNnTF { \l__zcol_probe_dim } < { 0.5\c_max_dim }
+          { \dim_set:Nn \l__zcol_probe_dim { 2\l__zcol_probe_dim } }
+          { \dim_set:Nn \l__zcol_probe_dim { \c_max_dim } }
+        \str_if_eq:nnTF { #1 } { frame }
+          {
+            \__zframe_deferred_take:nnTF
+              { \l__zcol_plan_tl } { \l__zcol_probe_dim }
+              { \bool_set_true:N \l__zframe_progress_bool } { }
+          }
+          {
+            \dim_set_eq:NN \l__zframe_budget_dim \l__zcol_probe_dim
+            \__zframe_trial:
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_cancel:
+  {
+    \seq_map_inline:Nn \l__zcol_plans_seq
+      { \__zframe_deferred_cancel:n { ##1 } }
+    \seq_map_inline:Nn \l__zcol_owned_seq
+      { \__zframe_deferred_pool_free:n { ##1 } }
+    \seq_clear:N \l__zcol_plans_seq
+    \seq_clear:N \l__zcol_owned_seq
+  }
+
+\cs_new_protected:Npn \__zcol_render:n #1
+  {
+    \int_gincr:N \g__zcol_render_int
+    \__zframe_deferred_pool_take:N \l__zcol_box_tl
+    \vbox_gset:cn { \l__zcol_box_tl } { #1 }
+    \seq_gput_right:NV \g__zcol_rendered_seq \l__zcol_box_tl
+    \prop_gput:NeV \g__zcol_rendered_prop
+      { \l__zcol_plan_tl / \int_use:N \g__zcol_render_int }
+      \l__zcol_box_tl
+  }
+
+\cs_new_protected:Npn \__zcol_ordinary:n #1
+  { \vbox_unpack:c { #1 } }
+
+\cs_new_protected:Npn \__zcol_frame:nn #1#2
+  {
+    \prop_get:NnN \g__zcol_rendered_prop { #1 / #2 } \l__zcol_value_tl
+    \vbox_unpack:c { \l__zcol_value_tl }
+  }
+
+\cs_new_protected:Npn \__zcol_commit:
+  {
+    \bool_if:NT \l__zcol_oversize_bool
+      { \zlog_warn:nnn { box } { frame-oversize } { columns } }
+    \__zcol_commit_plans:
+    \__zcol_commit_columns:
+    \__zcol_commit_cleanup:
+  }
+
+\cs_new_protected:Npn \__zcol_commit_plans:
+  {
+    \seq_gclear:N \g__zcol_rendered_seq
+    \prop_gclear:N \g__zcol_rendered_prop
+    \seq_map_inline:Nn \l__zcol_plans_seq
+      {
+        \prop_get:NnN \l__zcol_counts_prop { ##1 } \l__zcol_value_tl
+        \int_compare:nNnTF { \l__zcol_value_tl } > { 0 }
+          {
+            \tl_set:Nn \l__zcol_plan_tl { ##1 }
+            \int_gzero:N \g__zcol_render_int
+            \__zframe_deferred_commit:nN { ##1 } \__zcol_render:n
+          }
+          { \__zframe_deferred_cancel:n { ##1 } }
+      }
+    \seq_clear:N \l__zcol_plans_seq
+    \prop_map_inline:Nn \l__zcol_tails_prop
+      {
+        \prop_get:NnN \g__zcol_body_prop { ##1 } \l__zcol_box_tl
+        \box_gset_eq:cc { \l__zcol_box_tl } { ##2 }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_commit_columns:
+  {
+    \prop_gclear:N \g__zcol_col_nonempty_prop
+    \int_step_inline:nn { \l__zcol_count_int }
+      {
+        \prop_get:NnN \l__zcol_columns_prop { ##1 } \l__zcol_actions_tl
+        \tl_if_empty:NF \l__zcol_actions_tl
+          { \prop_gput:Nnn \g__zcol_col_nonempty_prop { ##1 } { 1 } }
+        \vbox_gset_to_ht:cnn { g__zcol_col_##1_box }
+          { \l__zcol_height_dim }
+          {
+            \bool_if:NT \l__zcol_balancing_bool
+              {
+                \vskip 0pt plus -\l__zcol_undershoot_dim
+                  minus -\l__zcol_overshoot_dim
+              }
+            \l__zcol_actions_tl
+            \bool_if:NT \l__zcol_ragged_bool { \vfil }
+            \bool_if:nT
+              {
+                \l__zcol_balancing_bool
+                && \l__zcol_final_ragged_bool
+                && \int_compare_p:nNn { ##1 } = { \l__zcol_count_int }
+              }
+              { \vfil }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__zcol_commit_cleanup:
+  {
+    \seq_set_eq:NN \l__zcol_old_seq \g__zcol_records_seq
+    \seq_gset_eq:NN \g__zcol_records_seq \l__zcol_work_seq
+    \seq_map_inline:Nn \l__zcol_old_seq
+      {
+        \seq_if_in:NnF \l__zcol_work_seq { ##1 }
+          { \__zcol_release_record:n { ##1 } }
+      }
+    \seq_map_inline:Nn \l__zcol_owned_seq
+      { \__zframe_deferred_pool_free:n { ##1 } }
+    \seq_map_inline:Nn \g__zcol_rendered_seq
+      { \__zframe_deferred_pool_free:n { ##1 } }
+    \seq_clear:N \l__zcol_owned_seq
+    \seq_gclear:N \g__zcol_rendered_seq
+    \prop_gclear:N \g__zcol_rendered_prop
+    \seq_if_empty:NT \g__zcol_records_seq
+      { \bool_gset_false:N \g__zcol_has_special_bool }
+  }
+
+\cs_new_protected:Npn \__zcol_release_record:n #1
+  {
+    \prop_get:NnN \g__zcol_kind_prop { #1 } \l__zcol_kind_tl
+    \str_case:Vn \l__zcol_kind_tl
+      {
+        { ordinary }
+          {
+            \prop_get:NnN \g__zcol_body_prop { #1 } \l__zcol_box_tl
+            \exp_args:NV \__zframe_deferred_pool_free:n \l__zcol_box_tl
+            \prop_gremove:Nn \g__zcol_body_prop { #1 }
+          }
+        { frame }
+          {
+            \prop_get:NnN \g__zcol_source_prop { #1 } \l__zcol_source_tl
+            \__zframe_deferred_release:n { \l__zcol_source_tl }
+            \prop_gremove:Nn \g__zcol_source_prop { #1 }
+          }
+      }
+    \prop_gremove:Nn \g__zcol_kind_prop { #1 }
+  }

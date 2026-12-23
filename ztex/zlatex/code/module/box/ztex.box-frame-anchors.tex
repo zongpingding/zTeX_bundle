@@ -1,0 +1,161 @@
+% This is file 'ztex.box-frame-anchors.tex' of ztex bundle.
+% The following code is experimental and will likely change.
+% Copyright 2024, 2025, 2026 Zongping Ding.
+%
+% This work may be distributed and/or modified under the
+% conditions of the LaTeX Project Public License, either
+% version 1.3 of this license or any later version.
+% The latest version of this license is in
+%                    http://www.latex-project.org/lppl.txt
+% and version 1.3 or later is part of all distributions of LaTeX
+% version 2005/12/01 or later.
+%
+% This work has the LPPL maintenance status `maintained'.
+%
+% The Current Maintainer of this work is Zongping Ding.
+\ztex_provide_submodule:nnnn { box } { frame-anchors }
+  { 2026/11/15 } { Local~frame~anchors~and~decoration~placement }
+% freeze geometry before the core consumes the piece; never copy its nodes
+\dim_new:N \l__zframe_anchor_body_width_dim
+\dim_new:N \l__zframe_anchor_body_height_dim
+\dim_new:N \l__zframe_anchor_body_depth_dim
+\dim_new:N \l__zframe_anchor_body_left_dim
+\dim_new:N \l__zframe_anchor_body_top_dim
+\cs_new_protected:Npn \__zframe_anchors_prepare:
+  {
+    \dim_set:Nn \l__zframe_anchor_body_width_dim { \box_wd:N \l__zframe_piece_box }
+    \dim_set:Nn \l__zframe_anchor_body_height_dim { \box_ht_plus_dp:N \l__zframe_piece_box }
+    \dim_set:Nn \l__zframe_anchor_body_depth_dim { \box_dp:N \l__zframe_piece_box }
+    \dim_set_eq:NN \l__zframe_anchor_body_left_dim \l__zframe_left_dim
+    \dim_set_eq:NN \l__zframe_anchor_body_top_dim \l__zframe_top_dim
+    \bool_set_true:N \l__zframe_anchor_active_bool
+    \bool_set_false:N \l__zframe_place_active_bool
+  }
+
+\prop_const_from_keyval:Nn \c__zframe_anchor_x_prop
+  {
+    frame/north-west = 0pt, frame/north = .5\l__zframe_outer_width_dim,
+    frame/north-east = \l__zframe_outer_width_dim,
+    frame/west = 0pt, frame/center = .5\l__zframe_outer_width_dim,
+    frame/east = \l__zframe_outer_width_dim,
+    frame/south-west = 0pt, frame/south = .5\l__zframe_outer_width_dim,
+    frame/south-east = \l__zframe_outer_width_dim,
+    body/north-west = \l__zframe_anchor_body_left_dim,
+    body/north = \l__zframe_anchor_body_left_dim + .5\l__zframe_anchor_body_width_dim,
+    body/north-east = \l__zframe_anchor_body_left_dim + \l__zframe_anchor_body_width_dim,
+    body/west = \l__zframe_anchor_body_left_dim,
+    body/center = \l__zframe_anchor_body_left_dim + .5\l__zframe_anchor_body_width_dim,
+    body/east = \l__zframe_anchor_body_left_dim + \l__zframe_anchor_body_width_dim,
+    body/south-west = \l__zframe_anchor_body_left_dim,
+    body/south = \l__zframe_anchor_body_left_dim + .5\l__zframe_anchor_body_width_dim,
+    body/south-east = \l__zframe_anchor_body_left_dim + \l__zframe_anchor_body_width_dim,
+  }
+\prop_const_from_keyval:Nn \c__zframe_anchor_y_prop
+  {
+    frame/north-west = 0pt, frame/north = 0pt, frame/north-east = 0pt,
+    frame/west = -.5\l__zframe_piece_height_dim,
+    frame/center = -.5\l__zframe_piece_height_dim,
+    frame/east = -.5\l__zframe_piece_height_dim,
+    frame/south-west = -\l__zframe_piece_height_dim,
+    frame/south = -\l__zframe_piece_height_dim,
+    frame/south-east = -\l__zframe_piece_height_dim,
+    body/north-west = -\l__zframe_anchor_body_top_dim,
+    body/north = -\l__zframe_anchor_body_top_dim,
+    body/north-east = -\l__zframe_anchor_body_top_dim,
+    body/west = -\l__zframe_anchor_body_top_dim - .5\l__zframe_anchor_body_height_dim,
+    body/center = -\l__zframe_anchor_body_top_dim - .5\l__zframe_anchor_body_height_dim,
+    body/east = -\l__zframe_anchor_body_top_dim - .5\l__zframe_anchor_body_height_dim,
+    body/south-west = -\l__zframe_anchor_body_top_dim - \l__zframe_anchor_body_height_dim,
+    body/south = -\l__zframe_anchor_body_top_dim - \l__zframe_anchor_body_height_dim,
+    body/south-east = -\l__zframe_anchor_body_top_dim - \l__zframe_anchor_body_height_dim,
+  }
+\zlog_define:nnn { box } { frame-anchor-context }
+  { Frame~anchors~are~available~only~during~actual~piece~callbacks. }
+\zlog_define:nnn { box } { frame-anchor-name }
+  { Unknown~frame~anchor~'#1'. }
+\zlog_define:nnn { box } { frame-put-context }
+  { Frame~placement~needs~a~decoration~or~overlay~callback. }
+\cs_new:Npn \__zframe_anchor_get:Nn #1#2
+  {
+    \bool_if:NTF \l__zframe_anchor_active_bool
+      {
+        \prop_if_in:NnTF #1 {#2}
+          { \dim_eval:n { \prop_item:Nn #1 {#2} } }
+          { \msg_expandable_error:nnn { ztex } { frame-anchor-name } {#2} 0pt }
+      }
+      { \msg_expandable_error:nn { ztex } { frame-anchor-context } 0pt }
+  }
+\cs_generate_variant:Nn \__zframe_anchor_get:Nn { Ne }
+\NewExpandableDocumentCommand \zframeanchorx { m }
+  { \__zframe_anchor_get:Ne \c__zframe_anchor_x_prop {#1} }
+\NewExpandableDocumentCommand \zframeanchory { m }
+  { \__zframe_anchor_get:Ne \c__zframe_anchor_y_prop {#1} }
+
+
+% place one independent object; its own baseline is included in alignment
+\prop_const_from_keyval:Nn \c__zframe_put_x_prop
+  {
+    north-west=0, north=.5, north-east=1,
+    west=0, center=.5, east=1,
+    south-west=0, south=.5, south-east=1,
+  }
+\prop_const_from_keyval:Nn \c__zframe_put_y_prop
+  {
+    north-west=0, north=0, north-east=0,
+    west=.5, center=.5, east=.5,
+    south-west=1, south=1, south-east=1,
+  }
+\str_new:N \l__zframe_put_anchor_str
+\dim_new:N \l__zframe_put_xshift_dim
+\dim_new:N \l__zframe_put_yshift_dim
+\dim_new:N \l__zframe_put_x_dim
+\dim_new:N \l__zframe_put_y_dim
+\dim_new:N \l__zframe_put_total_dim
+\box_new:N \l__zframe_put_body_box
+\box_new:N \l__zframe_put_output_box
+\ztex_keys_define:nn { box / frame / put }
+  {
+    anchor .choices:nn =
+      { north-west,north,north-east,west,center,east,south-west,south,south-east }
+      { \str_set_eq:NN \l__zframe_put_anchor_str \l_keys_choice_tl },
+    xshift .dim_set:N = \l__zframe_put_xshift_dim,
+    yshift .dim_set:N = \l__zframe_put_yshift_dim,
+  }
+\NewDocumentCommand \zframeput { O{} m m }
+  {
+    \bool_if:NTF \l__zframe_place_active_bool
+      {
+        \group_begin:
+          \keys_set:nn { ztex / box / frame / put }
+            { anchor=center,xshift=0pt,yshift=0pt,#1 }
+          % Resolve the target before executing the object. Nested objects
+          % must not change which frame the target coordinates refer to.
+          \dim_set:Nn \l__zframe_put_x_dim { \zframeanchorx{#2} + \l__zframe_put_xshift_dim }
+          \dim_set:Nn \l__zframe_put_y_dim { \zframeanchory{#2} + \l__zframe_put_yshift_dim }
+          \hbox_set:Nn \l__zframe_put_body_box {#3}
+          \dim_set:Nn \l__zframe_put_total_dim { \box_ht_plus_dp:N \l__zframe_put_body_box }
+          \dim_sub:Nn \l__zframe_put_x_dim
+            {
+              \prop_item:Ne \c__zframe_put_x_prop { \l__zframe_put_anchor_str }
+              \box_wd:N \l__zframe_put_body_box
+            }
+          \dim_add:Nn \l__zframe_put_y_dim
+            {
+              -\box_ht:N \l__zframe_put_body_box
+              + \prop_item:Ne \c__zframe_put_y_prop { \l__zframe_put_anchor_str }
+                \l__zframe_put_total_dim
+            }
+          \hbox_set:Nn \l__zframe_put_output_box
+            {
+              \kern \l__zframe_put_x_dim
+              \box_move_up:nn { \l__zframe_put_y_dim }
+                { \box_use_drop:N \l__zframe_put_body_box }
+            }
+          \box_set_wd:Nn \l__zframe_put_output_box { 0pt }
+          \box_set_ht:Nn \l__zframe_put_output_box { 0pt }
+          \box_set_dp:Nn \l__zframe_put_output_box { 0pt }
+          \box_use_drop:N \l__zframe_put_output_box
+        \group_end:
+      }
+      { \zlog_error:nn { box } { frame-put-context } }
+  }
